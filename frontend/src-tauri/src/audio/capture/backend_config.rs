@@ -51,7 +51,8 @@ impl AudioCaptureBackend {
         }
     }
 
-    /// Convert to string (lowercase)
+    /// Convert to string (lowercase id; intentionally differs from `Display`, which shows the name)
+    #[allow(clippy::inherent_to_string_shadow_display)]
     pub fn to_string(&self) -> String {
         match self {
             AudioCaptureBackend::ScreenCaptureKit => "screencapturekit".to_string(),
