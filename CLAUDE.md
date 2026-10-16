@@ -1,6 +1,7 @@
 # CLAUDE.md — working on Clueless
 
-**Read [docs/SPEC.md](docs/SPEC.md) and [docs/ROADMAP.md](docs/ROADMAP.md) first.**
+**Read [docs/HANDOVER.md](docs/HANDOVER.md), [docs/SPEC.md](docs/SPEC.md) and
+[docs/ROADMAP.md](docs/ROADMAP.md) first.**
 SPEC is the source of truth for product behavior; if it doesn't answer a product
 question, ask the maintainer — don't guess. Tick ROADMAP items as they land.
 
