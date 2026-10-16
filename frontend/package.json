@@ -6,7 +6,6 @@
     "scripts": {
         "dev": "next dev -p 3118",
         "build": "next build",
-        "export": "next export",
         "start": "next start -p 3118",
         "tauri": "tauri",
         "tauri:dev": "node scripts/tauri-auto.js dev",
@@ -25,12 +24,17 @@
         "tauri:build:coreml": "tauri build -- --features coreml",
         "tauri:build:openblas": "tauri build -- --features openblas",
         "tauri:build:hipblas": "tauri build -- --features hipblas",
-        "lint": "next lint"
+        "lint": "next lint",
+        "bindings": "cargo test --manifest-path ../Cargo.toml -p clueless-core --lib export_bindings --quiet",
+        "bindings:check": "pnpm bindings && git diff --exit-code -- src/bindings"
     },
     "dependencies": {
         "@blocknote/core": "0.36.0",
         "@blocknote/react": "0.36.0",
         "@blocknote/shadcn": "0.36.0",
+        "@dnd-kit/core": "^6.3.1",
+        "@dnd-kit/sortable": "^10.0.0",
+        "@dnd-kit/utilities": "^3.2.2",
         "@heroicons/react": "^2.2.0",
         "@hookform/resolvers": "^5.1.1",
         "@radix-ui/react-accordion": "^1.2.12",
@@ -58,7 +62,9 @@
         "clsx": "^2.1.1",
         "cmdk": "^1.1.1",
         "date-fns": "^4.1.0",
+        "fractional-indexing": "^4.0.0",
         "framer-motion": "^11.15.0",
+        "i18next": "^26.4.5",
         "lodash": "^4.17.21",
         "lucide-react": "^0.469.0",
         "next": "^14.2.25",
@@ -66,6 +72,7 @@
         "react": "^18.2.0",
         "react-dom": "^18.2.0",
         "react-hook-form": "^7.59.0",
+        "react-i18next": "^17.0.16",
         "react-markdown": "^9.0.1",
         "remark-gfm": "^4.0.1",
         "sonner": "^2.0.7",
@@ -74,6 +81,7 @@
         "zod": "^3.25.71"
     },
     "devDependencies": {
+        "@playwright/test": "^1.64.1",
         "@tailwindcss/container-queries": "^0.1.1",
         "@tailwindcss/typography": "^0.5.15",
         "@tauri-apps/cli": "^2.1.0",
@@ -85,6 +93,9 @@
         "@types/react-test-renderer": "18.3.1",
         "autoprefixer": "^10.0.1",
         "concurrently": "^8.2.2",
+        "eslint": "^8.57.1",
+        "eslint-config-next": "^14.2.35",
+        "eslint-plugin-i18next": "^6.1.5",
         "postcss": "^8",
         "react-test-renderer": "18.3.1",
         "tailwindcss": "^3.4.1",

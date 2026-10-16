@@ -14,6 +14,12 @@ const nextConfig = {
   basePath: '',
   assetPrefix: '/',
 
+  // Lint the Clueless code during builds. Legacy Meetily screens are tracked by the
+  // style ratchet (scripts/check-style.mjs) and rebuilt in later phases.
+  eslint: {
+    dirs: ['src/features', 'src/components/shell', 'src/lib/api', 'src/mocks', 'src/i18n'],
+  },
+
   // Add webpack configuration for Tauri
   webpack: (config, { isServer }) => {
     if (!isServer) {

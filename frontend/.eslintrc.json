@@ -1,0 +1,21 @@
+{
+  "root": true,
+  "extends": ["next/core-web-vitals", "next/typescript"],
+  "plugins": ["i18next"],
+  "overrides": [
+    {
+      "files": ["src/features/**/*.tsx", "src/components/shell/**/*.tsx"],
+      "rules": {
+        "i18next/no-literal-string": [
+          "error",
+          {
+            "mode": "jsx-only",
+            "jsx-attributes": {
+              "include": ["title", "aria-label", "placeholder", "alt"]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

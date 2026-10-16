@@ -6,3 +6,7 @@ overrides:
   prosemirror-view: 1.41.3
   prosemirror-transform: 1.10.4
   prosemirror-tables: 1.8.1
+
+# Dependency install scripts: unrs-resolver ships prebuilt binaries, so its script isn't needed.
+allowBuilds:
+  unrs-resolver: false
