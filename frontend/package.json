@@ -26,7 +26,8 @@
         "tauri:build:hipblas": "tauri build -- --features hipblas",
         "lint": "next lint",
         "bindings": "cargo test --manifest-path ../Cargo.toml -p clueless-core --lib export_bindings --quiet",
-        "bindings:check": "pnpm bindings && git diff --exit-code -- src/bindings"
+        "bindings:check": "pnpm bindings && git diff --exit-code -- src/bindings",
+        "check:style": "node scripts/check-style.mjs"
     },
     "dependencies": {
         "@blocknote/core": "0.36.0",
