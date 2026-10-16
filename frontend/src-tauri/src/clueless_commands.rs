@@ -29,6 +29,9 @@ macro_rules! commands {
             }
         )*
 
+        /// Every command in this module, for the drift test below.
+        #[cfg(test)]
+        pub const COMMAND_NAMES: &[&str] = &[$(stringify!($name)),*];
     };
 }
 
@@ -88,4 +91,24 @@ commands! {
     // activity and search
     activity_for_task(task_id: String, limit: Option<i64>) -> Vec<ActivityEntry>;
     search_tasks(query: String, limit: Option<i64>) -> Vec<SearchHit>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::COMMAND_NAMES;
+
+    /// Every command must be registered in lib.rs and exposed by the typed frontend
+    /// client and the browser mock, so the three lists never drift apart.
+    #[test]
+    fn commands_are_registered_and_exposed() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+        let lib = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs")).unwrap();
+        let client = std::fs::read_to_string(format!("{root}/src/lib/api/clueless.ts")).unwrap();
+        let mock = std::fs::read_to_string(format!("{root}/src/mocks/clueless-mock.ts")).unwrap();
+        for name in COMMAND_NAMES {
+            assert!(lib.contains(&format!("clueless_commands::{name},")), "{name} not registered in lib.rs");
+            assert!(client.contains(&format!("'{name}'")), "{name} missing from src/lib/api/clueless.ts");
+            assert!(mock.contains(&format!("{name}:")) || mock.contains(&format!("{name}(")), "{name} missing from the browser mock");
+        }
+    }
 }

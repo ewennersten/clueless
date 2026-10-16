@@ -80,3 +80,7 @@ frontend/src-tauri/binaries/
 # Local tooling
 graft/
 .claude/settings.local.json
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/

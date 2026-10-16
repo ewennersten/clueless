@@ -178,8 +178,13 @@ export function TaskPanel({ taskId, onClose }: { taskId: string; onClose: () => 
   if (!detail) return null;
   const task = detail.task;
   const values = new Map(detail.values.map((v) => [v.propertyId, v.value]));
-  const dueDate = task.dueAt ? task.dueAt.slice(0, 10) : '';
-  const dueTime = task.dueHasTime && task.dueAt ? new Date(task.dueAt).toTimeString().slice(0, 5) : '';
+  // Timed due dates are stored in UTC; show them in local time.
+  const dueLocal = task.dueAt && task.dueHasTime ? new Date(task.dueAt) : null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const dueDate = dueLocal
+    ? `${dueLocal.getFullYear()}-${pad(dueLocal.getMonth() + 1)}-${pad(dueLocal.getDate())}`
+    : (task.dueAt ?? '');
+  const dueTime = dueLocal ? `${pad(dueLocal.getHours())}:${pad(dueLocal.getMinutes())}` : '';
   const setDue = (date: string, time: string) =>
     mutate(() =>
       clueless.tasks.update(task.id, {
@@ -239,9 +244,10 @@ export function TaskPanel({ taskId, onClose }: { taskId: string; onClose: () => 
             </Select>
           </Field>
           <Field label={t('task.due')} htmlFor="task-due">
-            <div className="flex gap-1">
-              <TextInput id="task-due" type="date" value={dueDate} onChange={(e) => setDue(e.target.value, dueTime)} />
+            <div className="flex min-w-0 gap-1">
+              <TextInput id="task-due" type="date" className="min-w-0 flex-1" value={dueDate} onChange={(e) => setDue(e.target.value, dueTime)} />
               <TextInput
+                className="w-24 shrink-0"
                 type="time"
                 aria-label={t('task.dueTime')}
                 disabled={!dueDate}
