@@ -308,12 +308,13 @@ fn build_menu<R: Runtime>(
     state: RecordingState,
     can_record: bool, // True if recording is allowed (onboarding complete OR transcription model ready)
 ) -> tauri::Result<tauri::menu::Menu<R>> {
+    let l = labels(app);
     let mut builder = MenuBuilder::new(app);
 
     // If recording is not allowed (during onboarding, no transcription model), show disabled message
     if !can_record {
         builder = builder.item(
-            &MenuItemBuilder::new("⏳ Downloading transcription model...")
+            &MenuItemBuilder::new(l.downloading_model)
                 .enabled(false)
                 .build(app)?,
         );
@@ -321,49 +322,49 @@ fn build_menu<R: Runtime>(
         match state {
             RecordingState::Stopped => {
                 builder = builder
-                    .item(&MenuItemBuilder::with_id("toggle_recording", "Start Recording").build(app)?);
+                    .item(&MenuItemBuilder::with_id("toggle_recording", l.start_recording).build(app)?);
             }
             RecordingState::Starting => {
                 builder = builder.item(
-                    &MenuItemBuilder::new("🔄 Starting Recording...")
+                    &MenuItemBuilder::new(l.starting)
                         .enabled(false)
                         .build(app)?,
                 );
             }
             RecordingState::Recording => {
                 builder = builder
-                    .item(&MenuItemBuilder::with_id("pause_recording", "⏸ Pause Recording").build(app)?)
-                    .item(&MenuItemBuilder::with_id("stop_recording", "⏹ Stop Recording").build(app)?);
+                    .item(&MenuItemBuilder::with_id("pause_recording", l.pause_recording).build(app)?)
+                    .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
             }
             RecordingState::Pausing => {
                 builder = builder
                     .item(
-                        &MenuItemBuilder::new("⏸ Pausing...")
+                        &MenuItemBuilder::new(l.pausing)
                             .enabled(false)
                             .build(app)?,
                     )
-                    .item(&MenuItemBuilder::with_id("stop_recording", "⏹ Stop Recording").build(app)?);
+                    .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
             }
             RecordingState::Paused => {
                 builder = builder
                     .item(
-                        &MenuItemBuilder::with_id("resume_recording", "▶ Resume Recording")
+                        &MenuItemBuilder::with_id("resume_recording", l.resume_recording)
                             .build(app)?,
                     )
-                    .item(&MenuItemBuilder::with_id("stop_recording", "⏹ Stop Recording").build(app)?);
+                    .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
             }
             RecordingState::Resuming => {
                 builder = builder
                     .item(
-                        &MenuItemBuilder::new("▶ Resuming...")
+                        &MenuItemBuilder::new(l.resuming)
                             .enabled(false)
                             .build(app)?,
                     )
-                    .item(&MenuItemBuilder::with_id("stop_recording", "⏹ Stop Recording").build(app)?);
+                    .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
             }
             RecordingState::Stopping => {
                 builder = builder.item(
-                    &MenuItemBuilder::new("⏹ Stopping...")
+                    &MenuItemBuilder::new(l.stopping)
                         .enabled(false)
                         .build(app)?,
                 );
@@ -373,10 +374,10 @@ fn build_menu<R: Runtime>(
 
     builder
         .item(&PredefinedMenuItem::separator(app)?)
-        .item(&MenuItemBuilder::with_id("open_window", "Open Main Window").build(app)?)
-        .item(&MenuItemBuilder::with_id("settings", "Settings").build(app)?)
+        .item(&MenuItemBuilder::with_id("open_window", l.open_window).build(app)?)
+        .item(&MenuItemBuilder::with_id("settings", l.settings).build(app)?)
         .item(&PredefinedMenuItem::separator(app)?)
-        .item(&MenuItemBuilder::with_id("quit", "Quit").build(app)?)
+        .item(&MenuItemBuilder::with_id("quit", l.quit).build(app)?)
         .build()
 }
 
@@ -400,4 +401,70 @@ pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
     } else {
         log::warn!("Could not find main window");
     }
+}
+
+/// Tray menu texts. The tray follows the UI language saved in `ui.json`
+/// (see frontend/src/i18n), falling back to English.
+struct TrayLabels {
+    downloading_model: &'static str,
+    start_recording: &'static str,
+    starting: &'static str,
+    pause_recording: &'static str,
+    stop_recording: &'static str,
+    pausing: &'static str,
+    resume_recording: &'static str,
+    resuming: &'static str,
+    stopping: &'static str,
+    open_window: &'static str,
+    settings: &'static str,
+    quit: &'static str,
+}
+
+const LABELS_EN: TrayLabels = TrayLabels {
+    downloading_model: "⏳ Downloading transcription model…",
+    start_recording: "Start Recording",
+    starting: "🔄 Starting Recording…",
+    pause_recording: "⏸ Pause Recording",
+    stop_recording: "⏹ Stop Recording",
+    pausing: "⏸ Pausing…",
+    resume_recording: "▶ Resume Recording",
+    resuming: "▶ Resuming…",
+    stopping: "⏹ Stopping…",
+    open_window: "Open Clueless",
+    settings: "Settings",
+    quit: "Quit",
+};
+
+const LABELS_SV: TrayLabels = TrayLabels {
+    downloading_model: "⏳ Laddar ned transkriberingsmodell…",
+    start_recording: "Starta inspelning",
+    starting: "🔄 Startar inspelning…",
+    pause_recording: "⏸ Pausa inspelning",
+    stop_recording: "⏹ Stoppa inspelning",
+    pausing: "⏸ Pausar…",
+    resume_recording: "▶ Fortsätt inspelning",
+    resuming: "▶ Fortsätter…",
+    stopping: "⏹ Stoppar…",
+    open_window: "Öppna Clueless",
+    settings: "Inställningar",
+    quit: "Avsluta",
+};
+
+fn labels<R: Runtime>(app: &AppHandle<R>) -> &'static TrayLabels {
+    use tauri_plugin_store::StoreExt;
+    let language = app
+        .store("ui.json")
+        .ok()
+        .and_then(|store| store.get("language"))
+        .and_then(|value| value.as_str().map(str::to_owned));
+    match language.as_deref() {
+        Some("sv") => &LABELS_SV,
+        _ => &LABELS_EN,
+    }
+}
+
+/// Rebuild the tray menu, e.g. after the UI language changed.
+#[tauri::command]
+pub fn refresh_tray_menu<R: Runtime>(app: AppHandle<R>) {
+    update_tray_menu(&app);
 }

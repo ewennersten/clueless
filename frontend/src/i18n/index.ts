@@ -48,6 +48,9 @@ export async function setLanguage(language: Language): Promise<void> {
     const store = await Store.load(UI_STORE);
     await store.set('language', language);
     await store.save();
+    // The tray menu reads the same preference; rebuild it in the new language.
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('refresh_tray_menu');
   } catch (error) {
     console.warn('Could not save the language preference', error);
   }

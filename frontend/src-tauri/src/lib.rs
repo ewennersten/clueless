@@ -725,6 +725,7 @@ pub fn run() {
             ollama::delete_ollama_model,
             ollama::get_ollama_model_context,
             ollama::ollama_is_local_endpoint,
+            tray::refresh_tray_menu,
             api::api_get_meetings,
             api::api_search_transcripts,
             api::api_get_model_config,
