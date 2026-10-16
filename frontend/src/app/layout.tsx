@@ -2,9 +2,10 @@
 
 import './globals.css'
 import { Source_Sans_3 } from 'next/font/google'
-import Sidebar from '@/components/Sidebar'
 import { SidebarProvider } from '@/components/Sidebar/SidebarProvider'
-import MainContent from '@/components/MainContent'
+import { AppShell } from '@/components/shell/AppShell'
+import { AreaRouter } from '@/components/shell/AreaRouter'
+import { I18nProvider } from '@/i18n/I18nProvider'
 import { Toaster, toast } from 'sonner'
 import "sonner/dist/styles.css"
 import { useState, useEffect, useCallback } from 'react'
@@ -16,7 +17,6 @@ import { OllamaDownloadProvider } from '@/contexts/OllamaDownloadContext'
 import { TranscriptProvider } from '@/contexts/TranscriptContext'
 import { ConfigProvider, useConfig } from '@/contexts/ConfigContext'
 import { OnboardingProvider } from '@/contexts/OnboardingContext'
-import { OnboardingFlow } from '@/components/onboarding'
 import { loadBetaFeatures } from '@/types/betaFeatures'
 import { DownloadProgressToastProvider } from '@/components/shared/DownloadProgressToast'
 import { RecordingPostProcessingProvider } from '@/contexts/RecordingPostProcessingProvider'
@@ -66,8 +66,8 @@ export default function RootLayout({
 }: {
   children: React.ReactNode
 }) {
+  // Meeting onboarding (permissions, model download) only gates the Meetings area.
   const [showOnboarding, setShowOnboarding] = useState(false)
-  const [onboardingCompleted, setOnboardingCompleted] = useState(false)
 
   // Import audio state
   const [showDropOverlay, setShowDropOverlay] = useState(false)
@@ -78,21 +78,12 @@ export default function RootLayout({
     // Check onboarding status first
     invoke<{ completed: boolean } | null>('get_onboarding_status')
       .then((status) => {
-        const isComplete = status?.completed ?? false
-        setOnboardingCompleted(isComplete)
-
-        if (!isComplete) {
-          console.log('[Layout] Onboarding not completed, showing onboarding flow')
-          setShowOnboarding(true)
-        } else {
-          console.log('[Layout] Onboarding completed, showing main app')
-        }
+        setShowOnboarding(!(status?.completed ?? false))
       })
       .catch((error) => {
         console.error('[Layout] Failed to check onboarding status:', error)
-        // Default to showing onboarding if we can't check
+        // Default to showing onboarding (in the Meetings area) if we can't check
         setShowOnboarding(true)
-        setOnboardingCompleted(false)
       })
   }, [])
 
@@ -223,14 +214,14 @@ export default function RootLayout({
   const handleOnboardingComplete = () => {
     console.log('[Layout] Onboarding completed, reloading app')
     setShowOnboarding(false)
-    setOnboardingCompleted(true)
-    // Optionally reload the window to ensure all state is fresh
+    // Reload so the meeting providers start with the new models
     window.location.reload()
   }
 
   return (
-    <html lang="en">
+    <html lang="en" data-theme="dark">
       <body className={`${sourceSans3.variable} font-sans antialiased`}>
+        <I18nProvider>
         <RecordingStateProvider>
           <TranscriptProvider>
             <ConfigProvider>
@@ -243,15 +234,14 @@ export default function RootLayout({
                           {/* Download progress toast provider - listens for background downloads */}
                           <DownloadProgressToastProvider />
 
-                          {/* Show onboarding or main app */}
-                          {showOnboarding ? (
-                            <OnboardingFlow onComplete={handleOnboardingComplete} />
-                          ) : (
-                            <div className="flex">
-                              <Sidebar />
-                              <MainContent>{children}</MainContent>
-                            </div>
-                          )}
+                          <AppShell>
+                            <AreaRouter
+                              showOnboarding={showOnboarding}
+                              onOnboardingComplete={handleOnboardingComplete}
+                            >
+                              {children}
+                            </AreaRouter>
+                          </AppShell>
                           {/* Import audio overlay and dialog */}
                           <ImportDropOverlay visible={showDropOverlay} />
                           <ConditionalImportDialog
@@ -269,8 +259,9 @@ export default function RootLayout({
             </ConfigProvider>
           </TranscriptProvider>
         </RecordingStateProvider>
+        </I18nProvider>
 
-        <Toaster position="bottom-center" richColors closeButton />
+        <Toaster position="bottom-center" closeButton />
       </body>
     </html>
   )

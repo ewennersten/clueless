@@ -9,6 +9,7 @@ import { RecordingSettings } from '@/components/RecordingSettings';
 import { PreferenceSettings } from '@/components/PreferenceSettings';
 import { SummaryModelSettings } from '@/components/SummaryModelSettings';
 import { BetaSettings } from '@/components/BetaSettings';
+import { LanguageSettings } from '@/features/settings/LanguageSettings';
 import { useConfig } from '@/contexts/ConfigContext';
 import { configService } from '@/services/configService';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -106,7 +107,10 @@ export default function SettingsPage() {
             </TabsList>
 
             <TabsContent value="general">
-              <PreferenceSettings />
+              <div className="mt-6 space-y-8">
+                <LanguageSettings />
+                <PreferenceSettings />
+              </div>
             </TabsContent>
             <TabsContent value="recording">
               <RecordingSettings />
