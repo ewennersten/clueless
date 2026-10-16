@@ -73,8 +73,7 @@ export function SetupOverviewStep() {
                                 </button>
                                 </TooltipTrigger>
                                 <TooltipContent className="max-w-xs text-sm">
-                                You can also select external AI providers like OpenAI, Claude, or
-                                Ollama for summary generation in settings.
+                                You can also select a local Ollama model for summary generation in settings.
                                 </TooltipContent>
                             </Tooltip>
                             </TooltipProvider>

@@ -7,6 +7,7 @@ import { ModelConfig, ModelSettingsModal } from '@/components/ModelSettingsModal
 import { SummaryLanguageSettings } from '@/components/SummaryLanguageSettings';
 import { Switch } from './ui/switch';
 import { useConfig } from '@/contexts/ConfigContext';
+import { configService, normalizeModelConfig } from '@/services/configService';
 
 interface SummaryModelSettingsProps {
   refetchTrigger?: number; // Change this to trigger refetch
@@ -17,7 +18,6 @@ export function SummaryModelSettings({ refetchTrigger }: SummaryModelSettingsPro
     provider: 'ollama',
     model: 'llama3.2:latest',
     whisperModel: 'large-v3',
-    apiKey: null,
     ollamaEndpoint: null
   });
 
@@ -26,38 +26,8 @@ export function SummaryModelSettings({ refetchTrigger }: SummaryModelSettingsPro
   // Reusable fetch function
   const fetchModelConfig = useCallback(async () => {
     try {
-      const data = await invoke('api_get_model_config') as any;
+      const data = await configService.getModelConfig();
       if (data && data.provider !== null) {
-        // Fetch API key if not included and provider requires it
-        if (data.provider !== 'ollama' && data.provider !== 'builtin-ai' && !data.apiKey) {
-          try {
-            const apiKeyData = await invoke('api_get_api_key', {
-              provider: data.provider
-            }) as string;
-            data.apiKey = apiKeyData;
-          } catch (err) {
-            console.error('Failed to fetch API key:', err);
-          }
-        }
-        // Fetch Custom OpenAI config if that's the active provider
-        if (data.provider === 'custom-openai') {
-          try {
-            const customConfig = (await invoke('api_get_custom_openai_config')) as any;
-            if (customConfig) {
-              data.customOpenAIDisplayName = customConfig.displayName || null;
-              data.customOpenAIEndpoint = customConfig.endpoint || null;
-              data.customOpenAIModel = customConfig.model || null;
-              data.customOpenAIApiKey = customConfig.apiKey || null;
-              data.maxTokens = customConfig.maxTokens || null;
-              data.temperature = customConfig.temperature || null;
-              data.topP = customConfig.topP || null;
-              // For custom-openai, model field should match customOpenAIModel
-              data.model = customConfig.model || data.model;
-            }
-          } catch (err) {
-            console.error('Failed to fetch custom OpenAI config:', err);
-          }
-        }
         setModelConfig(data);
       }
     } catch (error) {
@@ -84,7 +54,7 @@ export function SummaryModelSettings({ refetchTrigger }: SummaryModelSettingsPro
       const { listen } = await import('@tauri-apps/api/event');
       const unlisten = await listen<ModelConfig>('model-config-updated', (event) => {
         console.log('SummaryModelSettings received model-config-updated event:', event.payload);
-        setModelConfig(event.payload);
+        setModelConfig(normalizeModelConfig(event.payload));
       });
 
       return unlisten;
@@ -105,7 +75,6 @@ export function SummaryModelSettings({ refetchTrigger }: SummaryModelSettingsPro
         provider: config.provider,
         model: config.model,
         whisperModel: config.whisperModel,
-        apiKey: config.apiKey,
         ollamaEndpoint: config.ollamaEndpoint,
       });
 
