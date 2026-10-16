@@ -1,0 +1,221 @@
+# Clueless — product specification
+
+Clueless is an open-source, local-only task manager with Kanban boards. Meetings you
+record are transcribed and summarized on your own computer, and turned into suggested
+tasks that you triage into your boards.
+
+This document is the source of truth for product behavior. If something is not
+answered here, ask the maintainer before implementing it — do not guess. Progress is
+tracked in [ROADMAP.md](ROADMAP.md); network hosts are listed in [NETWORK.md](NETWORK.md).
+
+Clueless is based on [Meetily](https://github.com/Zackriya-Solutions/meeting-minutes)
+by Zackriya Solutions (MIT). It is an independent project, not a fork that contributes
+back.
+
+---
+
+## 1. Product principles
+
+### Distribution and scope
+- Single-user desktop app, published open source on GitHub. Everyone runs their own
+  copy with their own data. There is **no sync, no accounts and no server**.
+- **macOS first.** Windows comes later: platform-specific code lives behind traits or
+  `#[cfg]` modules, and Meetily's Windows audio code is kept. Linux is not a goal.
+- The UI is available in **English (default) and Swedish**. Every UI string goes
+  through i18n; none are hard-coded.
+
+### Privacy (hard requirement)
+- **Nothing leaves the computer.** The only network traffic allowed is model downloads
+  that the user starts explicitly, from Hugging Face.
+- Ollama counts as local. Its endpoint defaults to `localhost`, and the app warns if a
+  non-loopback host is configured.
+- There is no telemetry, no auto-updater, no cloud LLM provider and no licensing code.
+- Audio is never kept beyond processing. Recording preferences default to *not* saving
+  audio (`auto_save = false`). Phase 2 introduces short-lived temporary audio for the
+  high-accuracy pass, which is deleted afterwards.
+- Every new network host must be added to [NETWORK.md](NETWORK.md) with a reason.
+
+---
+
+## 2. Boards and tasks
+
+### Boards and columns
+- The hierarchy is free: the user creates boards, and each board has its own
+  user-created, named, reorderable columns.
+- A column may be flagged **"marks complete"** and may have an optional WIP limit and
+  color.
+- Archiving a board never deletes its tasks. Tasks that end up on no board remain
+  reachable in **All tasks**.
+- A non-empty column can only be deleted by naming a target column on the same board;
+  its cards move there.
+
+### One task, many boards
+- A task can live on several boards. It is **the same task, not a copy**.
+- **Per board:** the column and the position within the column.
+- **Global (shared across boards):** title, description, property values, checklist,
+  comments, assignee, due date, completion and source.
+- Removing a task from one board leaves it on the others.
+
+### Built-in task fields
+| Field | Notes |
+|---|---|
+| title | required, plain text |
+| description | rich text, stored as Markdown (edited with BlockNote) |
+| checklist | nested; items can have children |
+| comments | Markdown bodies, editable |
+| activity log | every change, append-only |
+| assignee | a person from the people registry |
+| due date | date only, or date and time (`due_has_time`) |
+| completed_at | set when the task is completed |
+| source | meeting id, a verbatim quote, start/end timestamps in ms (phase 2) |
+
+### Completion (global, symmetric)
+- **Completing** a task — via its checkbox, or by moving its card into a
+  "marks complete" column — sets `completed_at` and moves the card to the **top of the
+  first** "marks complete" column on **every other board** where one exists (unless it
+  is already in a "marks complete" column there). On the board where the user dropped
+  it, it stays where they dropped it.
+- **Un-completing** a task — unchecking it, or moving its card out of a
+  "marks complete" column into a normal column — clears `completed_at`. On every other
+  board where the card sits in a "marks complete" column, it moves to the **top of
+  that board's first normal column**.
+- Boards with no "marks complete" column never move cards because of completion.
+- Adding an already-completed task to a board places it in that board's first
+  "marks complete" column if one exists.
+- Toggling the "marks complete" flag on an existing column never changes the
+  completion state of tasks already in it.
+
+### Checklist
+- Toggling a parent item sets **all of its descendants** to the same state.
+- Unchecking a child unchecks all of its ancestors.
+- Checking the last unchecked child does **not** auto-check the parent.
+- Items can be reordered and re-parented.
+
+### Custom properties
+- Properties live in **one global library**. Each board chooses which properties it
+  shows, and in what order, on cards and in the list view (`show_on_card`,
+  `show_in_list`).
+- Property values belong to the **task**, so they survive when a board stops showing
+  that property, and are the same on every board.
+- Types and their values:
+
+| Type | Config | Value |
+|---|---|---|
+| `select` | options | one option id |
+| `multi_select` (tags) | options | array of option ids |
+| `checkbox` | — | boolean |
+| `slider` | `min`, `max`, `step`, `unit` | number within range, snapped to step |
+| `number` | optional `unit` | number |
+| `text` | — | string |
+| `date` | — | ISO date, or date-time |
+| `person` | — | a person id |
+| `url` | — | an absolute URL |
+
+- Select and tag options have a label, a color key from the board palette and a
+  position.
+- Deleting an option removes it from every task value in the same transaction.
+- Archiving a property hides it everywhere but keeps its values.
+
+### People
+- A registry of people: display name, organization, email, aliases and notes.
+- There is exactly one built-in **"Me"** person, the user. Its label is localized from
+  the `is_me` flag.
+
+### Views
+- **Per board:** Kanban and list/table (phase 1), calendar (phase 3).
+- **Global:** All tasks (every task, including ones on no board) and My day (phase 3).
+
+### Phase 3 extras
+Reminders, recurrence, dependencies (blocked by / blocks) and time tracking — see the
+roadmap.
+
+---
+
+## 3. Input
+- ⌘K command palette for everything (search tasks, boards and people, plus every
+  command).
+- Full keyboard navigation: moving between cards and columns, moving cards, opening,
+  editing and creating.
+- A global shortcut for quick-add task (phase 1) and for start/stop recording
+  (phase 2).
+- A menu bar icon (the tray), extended in phase 2 with recording status and the inbox
+  count.
+
+---
+
+## 4. Meetings (phase 2 — summarized so the architecture accounts for it)
+- Live transcription during the meeting. Afterwards a high-accuracy pass with a better
+  model plus speaker diarization runs on temporary audio, which is then deleted.
+- The microphone channel is "Me". System audio is diarized into speakers that the user
+  maps to people. No voiceprints are stored across meetings.
+- The meeting page has a summary, decisions, open questions, a searchable transcript,
+  the user's own notes and the extracted tasks.
+- Extraction covers **everyone's** tasks in the meeting. They land in an **inbox**,
+  where the user accepts each onto one or more boards, edits it or dismisses it. There
+  is no automatic meeting → board mapping.
+- The language model runs in the built-in engine by default (the `llama-helper`
+  sidecar). Ollama is an optional provider.
+- Calendar (phase 3): read the current event's title and attendees locally, and notify
+  at event start: "Record this meeting?".
+- Transcript retention (phase 3): transcripts are kept by default, with a setting to
+  delete those older than N days. Summaries, tasks and quotes are kept.
+
+---
+
+## 5. Architecture
+
+### Stack
+Tauri 2 + a Rust core, Next.js 14 (static export) + React 18 + Tailwind 3 +
+shadcn/ui + Radix.
+
+### Persistence
+- **All persistence goes through Rust**, in SQLite via sqlx migrations. The frontend
+  talks to Rust only through Tauri commands and events.
+- The domain lives in the `crates/clueless-core` crate (no Tauri or audio
+  dependencies), with one repository per aggregate: boards, columns, tasks, board
+  membership, properties, options, property values, checklist, comments, people,
+  activity, search. Tauri commands in the app crate are thin wrappers.
+- **Every mutation writes to `activity_log` in the same transaction.**
+- IDs are TEXT UUIDs (v4, no prefix). Timestamps are ISO-8601 UTC strings with
+  milliseconds and a `Z` suffix.
+- Ordering uses **fractional index keys** (base-62 strings), so a reorder updates a
+  single row. Callers pass neighbour ids; Rust computes the key.
+- Full-text search uses SQLite **FTS5** over task title and description
+  (`unicode61`, diacritics preserved so å/ä/ö stay distinct). Transcripts are added in
+  phase 2.
+- The database opens at app start; meeting onboarding (permissions, model download) is
+  only required for the Meetings area and never blocks the task manager.
+
+### Schema (phase 1)
+- `boards(id, name, color_key, position, archived_at, created_at, updated_at)`
+- `board_columns(id, board_id, name, color_key, position, marks_complete, wip_limit, created_at, updated_at)`
+- `tasks(id, title, description_md, assignee_person_id, due_at, due_has_time, completed_at, source_meeting_id, source_quote, source_start_ms, source_end_ms, archived_at, created_at, updated_at)`
+- `board_tasks(board_id, task_id, column_id, position, added_at)`, PK `(board_id, task_id)`
+- `property_defs(id, name, type, config_json, position, archived_at, created_at, updated_at)`
+- `property_options(id, property_id, label, color_key, position)`
+- `board_properties(board_id, property_id, position, show_on_card, show_in_list)`
+- `task_property_values(task_id, property_id, value_json, updated_at)`, PK `(task_id, property_id)`
+- `checklist_items(id, task_id, parent_id, text, done, position, created_at, updated_at)`
+- `comments(id, task_id, body_md, created_at, updated_at)`
+- `activity_log(id, task_id, entity_type, entity_id, action, payload_json, created_at)`
+- `people(id, display_name, organization, email, aliases_json, notes, is_me, created_at, updated_at)`
+- `tasks_fts` — FTS5 external-content index over `tasks(title, description_md)`
+
+### Type-safe boundary
+- DTOs are generated to TypeScript with **ts-rs** into `frontend/src/bindings/`.
+- One hand-written typed client (`frontend/src/lib/api/clueless.ts`) exposes every
+  command through a `CluelessApi` interface. The browser mock implements the same
+  interface, so the compiler catches drift.
+- Command errors are structured (`{ code, message }`) so the UI can translate them.
+
+### Frontend
+- Drag and drop: `@dnd-kit`. Long lists: `@tanstack/react-virtual`.
+- i18n: `react-i18next` with bundled JSON resources (`en`, `sv`).
+- Rich text: BlockNote is the only editor.
+- **Theming:** a semantic token layer of CSS variables in `globals.css`, mapped in
+  `tailwind.config.js` and onto shadcn's variable names. Components never use raw
+  colors; `scripts/check-style.mjs` enforces this (legacy Meetily files are listed in
+  a baseline that may only shrink). Light mode is a token swap (phase 3).
+- **Browser mock:** in development, `pnpm dev` in a plain browser runs the UI against
+  an in-memory implementation of the command layer with seeded demo data. Inside Tauri
+  the real commands are used.

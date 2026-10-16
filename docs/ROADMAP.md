@@ -1,0 +1,64 @@
+# Clueless — roadmap
+
+Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on `main`.
+
+## Phase 1 — boards and tasks
+
+### 1A — fork, data model, backend
+- [x] Import Meetily v0.4.1 (MIT) as the base, with history starting from the untouched import
+- [x] Toolchain and baseline build (cargo check/clippy/test, pnpm build)
+- [x] Remove dead weight (legacy Python backend, old sources, unused templates)
+- [x] Remove telemetry (PostHog module, consent UI, all tracking calls)
+- [x] Remove the auto-updater
+- [x] Remove cloud LLM providers and licensing; squash migrations into a clean baseline
+- [x] Network hardening: Hugging Face model sources with pinned revisions and checksums, strict CSP, Ollama loopback warning, [NETWORK.md](NETWORK.md)
+- [x] Rebrand to Clueless (product name, bundle id, tray, icons, README, privacy policy, license)
+- [x] Audio is not saved by default (`auto_save = false`)
+- [x] Remove unused editor dependencies (Remirror, TipTap extras)
+- [x] Docs: SPEC, ROADMAP, NETWORK, CLAUDE.md
+- [ ] `clueless-core` crate: migrations, repositories and services for boards, columns, tasks, board membership, properties and options, property values, checklist, comments, people, activity log
+- [ ] FTS5 search over tasks
+- [ ] Completion semantics with "marks complete" columns
+- [ ] Rust tests on in-memory SQLite for the core rules
+- [ ] Tauri commands for the data model; database opens at startup (onboarding no longer blocks)
+- [ ] Typed TS bindings (ts-rs) and the `CluelessApi` client
+- [ ] Semantic token layer and style check
+- [ ] i18n (English, Swedish)
+- [ ] Browser mock of the command layer with seed data
+- [ ] New app shell: All tasks, Boards, Inbox (placeholder), Meetings, People, Settings
+- [ ] Functional, unstyled Kanban and list views
+- [ ] Playwright smoke test against the mock
+
+### 1B — board UI from the design
+- [ ] Design tokens from the handoff; locally bundled fonts with licenses
+- [ ] App shell and board folder tabs (tab shape, board color band)
+- [ ] Kanban: drag and drop within and across columns and onto other boards' tabs; column add/rename/recolor/reorder; inline add; "marks complete"; multi-board index tabs on cards
+- [ ] List/table view: properties as columns, inline editing for every type, sort, filter, group-by, saved per-board view settings
+- [ ] Task drawer: all built-in fields, board memberships, nested checklist with cascade animation, comments, activity, source placeholder
+- [ ] Board settings and the global property library editor
+- [ ] People registry screens (list, detail, Me)
+- [ ] ⌘K palette and quick-add window on a configurable global shortcut
+- [ ] Keyboard navigation, "?" shortcut sheet, visible focus ring
+- [ ] Motion spec with Framer Motion, respecting prefers-reduced-motion
+- [ ] Playwright screenshots of every screen at 1440×900 and 1280×800, compared with the design
+
+## Phase 2 — meetings
+- [ ] Fine pass, diarization and audio deletion (temporary audio, crash-safe cleanup, "never keep audio" option)
+- [ ] Meeting page (summary, decisions, open questions, transcript, notes, extracted tasks)
+- [ ] LLM extraction with structured output (chunk → extract → merge/dedupe → summarize; verbatim quote check)
+- [ ] Inbox (per meeting and global; accept onto boards, edit, dismiss, bulk, keyboard triage)
+- [ ] Menu bar status and recording shortcut
+- [ ] Swedish models (KB-Whisper) and per-meeting language
+- [ ] Transcripts in FTS5
+- [ ] Extraction evaluation harness with synthetic Swedish meetings
+
+## Phase 3 — the rest
+- [ ] Calendar integration (EventKit) and "Record this meeting?" prompt
+- [ ] My day
+- [ ] Calendar view (month and week, drag to reschedule)
+- [ ] Reminders, recurrence, dependencies, time tracking
+- [ ] Transcript retention setting
+- [ ] JSON export/import and Markdown export
+- [ ] Light mode
+- [ ] Replace the build-time ffmpeg download (currently Meetily's release page) with an official source
+- [ ] Windows readiness audit
