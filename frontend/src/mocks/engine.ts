@@ -1,0 +1,1489 @@
+/**
+ * In-memory implementation of every Clueless command, mirroring the Rust Store
+ * (crates/clueless-core/src/repo/*.rs) rule for rule: validation and error codes,
+ * fractional positions, global symmetric completion, checklist cascades, property
+ * value normalization and the activity log.
+ *
+ * The engine works on a plain JSON-serializable `MockDb`. The command layer and
+ * persistence live in clueless-mock.ts; the demo data in seed.ts is built through the
+ * same commands, so it is always valid.
+ *
+ * Integer fields (`wipLimit`, `sourceStartMs`, checklist counts) are JSON numbers, as
+ * over Tauri. `toNum` also accepts a stray bigint defensively.
+ */
+import { generateKeyBetween } from 'fractional-indexing';
+
+import type { ActivityEntry } from '@/bindings/ActivityEntry';
+import type { Board } from '@/bindings/Board';
+import type { BoardPlacement } from '@/bindings/BoardPlacement';
+import type { BoardProperty } from '@/bindings/BoardProperty';
+import type { BoardPropertyView } from '@/bindings/BoardPropertyView';
+import type { ChecklistItem } from '@/bindings/ChecklistItem';
+import type { Column } from '@/bindings/Column';
+import type { CommandError } from '@/bindings/CommandError';
+import type { Comment } from '@/bindings/Comment';
+import type { CreateColumnInput } from '@/bindings/CreateColumnInput';
+import type { Membership } from '@/bindings/Membership';
+import type { NewOptionSpec } from '@/bindings/NewOptionSpec';
+import type { Person } from '@/bindings/Person';
+import type { PersonInput } from '@/bindings/PersonInput';
+import type { Placement } from '@/bindings/Placement';
+import type { PropertyDef } from '@/bindings/PropertyDef';
+import type { PropertyOption } from '@/bindings/PropertyOption';
+import type { PropertyType } from '@/bindings/PropertyType';
+import type { PropertyValue } from '@/bindings/PropertyValue';
+import type { SearchHit } from '@/bindings/SearchHit';
+import type { JsonValue } from '@/bindings/serde_json/JsonValue';
+import type { Task } from '@/bindings/Task';
+import type { TaskDetail } from '@/bindings/TaskDetail';
+import type { TaskSummary } from '@/bindings/TaskSummary';
+import type { ArgsOf, CommandName, ResultOf } from '@/lib/api/clueless';
+
+// ---------------------------------------------------------------------------
+// Database shape
+// ---------------------------------------------------------------------------
+
+/** `T` with any `bigint` replaced by `number` (the JSON wire form). */
+export type Wire<T> = T extends bigint
+  ? number
+  : T extends (infer U)[]
+    ? Wire<U>[]
+    : T extends object
+      ? { [K in keyof T]: Wire<T[K]> }
+      : T;
+
+type ColumnRow = Wire<Column>;
+type TaskRow = Wire<Task>;
+type PropertyRow = Omit<PropertyDef, 'options'>;
+
+export const MOCK_DB_VERSION = 1;
+
+/** Every table of the Rust schema, as arrays in insertion (rowid) order. */
+export interface MockDb {
+  version: number;
+  boards: Board[];
+  columns: ColumnRow[];
+  tasks: TaskRow[];
+  boardTasks: Membership[];
+  properties: PropertyRow[];
+  options: PropertyOption[];
+  boardProperties: BoardProperty[];
+  values: PropertyValue[];
+  checklist: ChecklistItem[];
+  comments: Comment[];
+  people: Person[];
+  activity: ActivityEntry[];
+}
+
+/** Source of ids and timestamps; the seed uses a deterministic one. */
+export interface Clock {
+  now(): string;
+  newId(): string;
+}
+
+/** A UUID v4 string built from a random source in [0, 1). */
+export function uuidFrom(random: () => number): string {
+  const hex = '0123456789abcdef';
+  let out = '';
+  for (let i = 0; i < 36; i++) {
+    if (i === 8 || i === 13 || i === 18 || i === 23) out += '-';
+    else if (i === 14) out += '4';
+    else {
+      const r = Math.floor(random() * 16);
+      out += hex[i === 19 ? (r & 0x3) | 0x8 : r];
+    }
+  }
+  return out;
+}
+
+export const systemClock: Clock = {
+  // toISOString() is always UTC with milliseconds and a `Z`, like util::now_iso.
+  now: () => new Date().toISOString(),
+  newId: () =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : uuidFrom(Math.random),
+};
+
+/** A database with only the built-in "Me" person (what the migration creates). */
+export function emptyDb(clock: Clock): MockDb {
+  const now = clock.now();
+  return {
+    version: MOCK_DB_VERSION,
+    boards: [],
+    columns: [],
+    tasks: [],
+    boardTasks: [],
+    properties: [],
+    options: [],
+    boardProperties: [],
+    values: [],
+    checklist: [],
+    comments: [],
+    people: [
+      {
+        id: clock.newId(),
+        displayName: 'Me',
+        organization: null,
+        email: null,
+        aliases: [],
+        notes: null,
+        isMe: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    activity: [],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+/** Deep copy through JSON, which is also the cast from stored rows to wire types. */
+export function out<T>(value: unknown): T {
+  return value === undefined ? (null as T) : (JSON.parse(JSON.stringify(value)) as T);
+}
+
+function fail(code: string, message: string): never {
+  const error: CommandError = { code, message };
+  throw error;
+}
+
+function notFound(entity: string, id: string): never {
+  return fail('not_found', `${entity} not found: ${id}`);
+}
+
+/** repo::required — trim, and reject blanks with `code`. */
+function required(value: unknown, code: string, what: string): string {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (!trimmed) fail(code, `${what} must not be empty`);
+  return trimmed;
+}
+
+/** Binary string order, like SQLite's default collation for ASCII keys. */
+function cmp(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function byPosition<T extends { position: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => cmp(a.position, b.position));
+}
+
+/** JSON value with object keys sorted, for structural equality. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value).sort()) {
+      sorted[key] = canonical((value as Record<string, unknown>)[key]);
+    }
+    return sorted;
+  }
+  return value === undefined ? null : value;
+}
+
+function jsonEqual(a: unknown, b: unknown): boolean {
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+}
+
+/** A number from a JSON number or a bigint (ts-rs types i64 as bigint). */
+function toNum(value: unknown): number | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'bigint') return Number(value);
+  return typeof value === 'number' ? value : Number(value);
+}
+
+/** f64::round: half away from zero. */
+function roundHalfAway(n: number): number {
+  return Math.sign(n) * Math.round(Math.abs(n));
+}
+
+/** Collects `{ field: { from, to } }` for an `updated` entry (activity::Changes). */
+class Changes {
+  private readonly map: Record<string, { from: unknown; to: unknown }> = {};
+  track(field: string, from: unknown, to: unknown) {
+    if (!jsonEqual(from, to)) this.map[field] = { from: from ?? null, to: to ?? null };
+  }
+  isEmpty() {
+    return Object.keys(this.map).length === 0;
+  }
+  payload(): JsonValue {
+    return out<JsonValue>({ changes: this.map });
+  }
+}
+
+// --- fractional ordering (order.rs) -----------------------------------------
+
+function keyBetween(a: string | null, b: string | null): string {
+  try {
+    return generateKeyBetween(a, b);
+  } catch (error) {
+    return fail('invalid_order_key', error instanceof Error ? error.message : String(error));
+  }
+}
+
+const END: Placement = { kind: 'end' };
+
+/** order::place — the key for `movingId` among `(id, key)` siblings sorted by key. */
+function place(siblings: [string, string][], placement: Placement | undefined, movingId: string): string {
+  const others = siblings.filter(([id]) => id !== movingId);
+  const indexOf = (target: string) => {
+    const i = others.findIndex(([id]) => id === target);
+    if (i < 0) notFound('sibling', target);
+    return i;
+  };
+  const p = placement ?? END;
+  switch (p.kind) {
+    case 'start':
+      return keyBetween(null, others[0]?.[1] ?? null);
+    case 'end':
+      return keyBetween(others[others.length - 1]?.[1] ?? null, null);
+    case 'before': {
+      const i = indexOf(p.id);
+      return keyBetween(i > 0 ? others[i - 1][1] : null, others[i][1]);
+    }
+    case 'after': {
+      const i = indexOf(p.id);
+      return keyBetween(others[i][1], others[i + 1]?.[1] ?? null);
+    }
+    default:
+      return fail('invalid_placement', 'unknown placement');
+  }
+}
+
+function pairs<T extends { position: string }>(items: T[], id: (item: T) => string): [string, string][] {
+  return byPosition(items).map((item) => [id(item), item.position]);
+}
+
+// --- dates (tasks::validate_due, properties::validate_value) ----------------
+
+function validYmd(y: number, m: number, d: number): boolean {
+  if (m < 1 || m > 12 || d < 1) return false;
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return d <= days;
+}
+
+/** chrono `%Y-%m-%d`. */
+function isIsoDate(s: string): boolean {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  return !!m && validYmd(+m[1], +m[2], +m[3]);
+}
+
+/** chrono `DateTime::parse_from_rfc3339`. */
+function isRfc3339(s: string): boolean {
+  const m =
+    /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(\.\d+)?([Zz]|[+-](\d{2}):(\d{2}))$/.exec(s);
+  if (!m || !validYmd(+m[1], +m[2], +m[3])) return false;
+  if (+m[4] > 23 || +m[5] > 59 || +m[6] > 60) return false;
+  if (m[9] !== undefined && (+m[9] > 23 || +m[10] > 59)) return false;
+  return true;
+}
+
+// --- search tokenizer (FTS5 unicode61, diacritics kept) ---------------------
+
+interface Token {
+  text: string;
+  start: number;
+  end: number;
+}
+
+function tokenize(text: string): Token[] {
+  // Built with the constructor: the `u` flag needs a newer TS target as a literal.
+  const re = new RegExp('[\\p{L}\\p{N}\\p{Co}]+', 'gu');
+  const tokens: Token[] = [];
+  for (const m of text.matchAll(re)) {
+    const start = m.index ?? 0;
+    tokens.push({ text: m[0].toLowerCase(), start, end: start + m[0].length });
+  }
+  return tokens;
+}
+
+/** Spans `[first, last]` of token indexes where `phrase` matches (last word as prefix). */
+function phraseMatches(tokens: Token[], phrase: string[]): [number, number][] {
+  const spans: [number, number][] = [];
+  const k = phrase.length - 1;
+  for (let i = 0; i + k < tokens.length; i++) {
+    let ok = true;
+    for (let j = 0; j < k && ok; j++) ok = tokens[i + j].text === phrase[j];
+    if (ok && tokens[i + k].text.startsWith(phrase[k])) spans.push([i, i + k]);
+  }
+  return spans;
+}
+
+/** FTS5 `snippet(..., '[', ']', '…', 12)` for one column. */
+function snippet(text: string, tokens: Token[], spans: [number, number][]): string {
+  const WINDOW = 12;
+  const sorted = [...spans].sort((a, b) => a[0] - b[0]);
+  const first = sorted[0]?.[0] ?? 0;
+  const startTok = tokens.length <= WINDOW ? 0 : Math.max(0, Math.min(first - 2, tokens.length - WINDOW));
+  const endTok = Math.min(tokens.length - 1, startTok + WINDOW - 1);
+  const opens = new Set<number>();
+  const closes = new Set<number>();
+  let open = -1;
+  let close = -1;
+  for (const [a, b] of sorted) {
+    if (a > endTok || b < startTok) continue;
+    const s = Math.max(a, startTok);
+    const e = Math.min(b, endTok);
+    if (open >= 0 && s <= close + 1) {
+      close = Math.max(close, e);
+    } else {
+      if (open >= 0) {
+        opens.add(open);
+        closes.add(close);
+      }
+      open = s;
+      close = e;
+    }
+  }
+  if (open >= 0) {
+    opens.add(open);
+    closes.add(close);
+  }
+  const from = startTok === 0 ? 0 : tokens[startTok].start;
+  const to = endTok === tokens.length - 1 ? text.length : tokens[endTok].end;
+  let result = startTok === 0 ? '' : '…';
+  let cursor = from;
+  for (let i = startTok; i <= endTok; i++) {
+    const t = tokens[i];
+    result += text.slice(cursor, t.start);
+    if (opens.has(i)) result += '[';
+    result += text.slice(t.start, t.end);
+    if (closes.has(i)) result += ']';
+    cursor = t.end;
+  }
+  result += text.slice(cursor, to);
+  if (to < text.length) result += '…';
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Engine: repository functions over one MockDb
+// ---------------------------------------------------------------------------
+
+export class Engine {
+  constructor(
+    readonly db: MockDb,
+    private readonly clock: Clock,
+  ) {}
+
+  now() {
+    return this.clock.now();
+  }
+
+  newId() {
+    return this.clock.newId();
+  }
+
+  /** activity::record */
+  record(taskId: string | null, entityType: string, entityId: string, action: string, payload: unknown) {
+    this.db.activity.push({
+      id: this.newId(),
+      taskId,
+      entityType,
+      entityId,
+      action,
+      payload: out<JsonValue>(payload ?? null),
+      createdAt: this.now(),
+    });
+  }
+
+  // --- boards -------------------------------------------------------------
+
+  board(id: string): Board {
+    return this.db.boards.find((b) => b.id === id) ?? notFound('board', id);
+  }
+
+  boardPosition(id: string): string {
+    return this.db.boards.find((b) => b.id === id)?.position ?? '';
+  }
+
+  // --- columns ------------------------------------------------------------
+
+  column(id: string): ColumnRow {
+    return this.db.columns.find((c) => c.id === id) ?? notFound('column', id);
+  }
+
+  columnOnBoard(boardId: string, id: string): ColumnRow {
+    const column = this.column(id);
+    if (column.boardId !== boardId) {
+      fail('column_not_on_board', `column ${id} is not on board ${boardId}`);
+    }
+    return column;
+  }
+
+  columnsOf(boardId: string): ColumnRow[] {
+    return byPosition(this.db.columns.filter((c) => c.boardId === boardId));
+  }
+
+  firstColumn(boardId: string, where: (c: ColumnRow) => boolean = () => true): ColumnRow | null {
+    return this.columnsOf(boardId).find(where) ?? null;
+  }
+
+  createColumn(input: CreateColumnInput): ColumnRow {
+    this.board(input.boardId);
+    const name = required(input.name, 'name_required', 'Column name');
+    const wipLimit = toNum(input.wipLimit);
+    checkWipLimit(wipLimit);
+    const id = this.newId();
+    const position = place(
+      pairs(this.db.columns.filter((c) => c.boardId === input.boardId), (c) => c.id),
+      input.placement,
+      id,
+    );
+    const now = this.now();
+    const column: ColumnRow = {
+      id,
+      boardId: input.boardId,
+      name,
+      colorKey: input.colorKey ?? null,
+      position,
+      marksComplete: !!input.marksComplete,
+      wipLimit,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.db.columns.push(column);
+    this.record(null, 'column', id, 'created', {
+      boardId: input.boardId,
+      name,
+      marksComplete: column.marksComplete,
+    });
+    return column;
+  }
+
+  // --- tasks --------------------------------------------------------------
+
+  task(id: string): TaskRow {
+    return this.db.tasks.find((t) => t.id === id) ?? notFound('task', id);
+  }
+
+  /** The task's memberships, in board order. */
+  membershipsFor(taskId: string): Membership[] {
+    return this.db.boardTasks
+      .filter((m) => m.taskId === taskId && this.db.boards.some((b) => b.id === m.boardId))
+      .sort((a, b) => cmp(this.boardPosition(a.boardId), this.boardPosition(b.boardId)));
+  }
+
+  membership(boardId: string, taskId: string): Membership {
+    return (
+      this.db.boardTasks.find((m) => m.boardId === boardId && m.taskId === taskId) ??
+      notFound('board membership', `${boardId}/${taskId}`)
+    );
+  }
+
+  cardsIn(boardId: string, columnId: string): [string, string][] {
+    return pairs(
+      this.db.boardTasks.filter((m) => m.boardId === boardId && m.columnId === columnId),
+      (m) => m.taskId,
+    );
+  }
+
+  summaries(tasks: TaskRow[]): Wire<TaskSummary>[] {
+    return tasks.map((task) => {
+      const values: Record<string, JsonValue> = {};
+      for (const v of this.db.values) if (v.taskId === task.id) values[v.propertyId] = v.value;
+      const items = this.db.checklist.filter((c) => c.taskId === task.id);
+      return {
+        task,
+        memberships: this.membershipsFor(task.id),
+        values,
+        checklistTotal: items.length,
+        checklistDone: items.filter((c) => c.done).length,
+      };
+    });
+  }
+
+  detail(id: string): Wire<TaskDetail> {
+    const task = this.task(id);
+    return {
+      task,
+      memberships: this.membershipsFor(id),
+      values: this.valuesFor(id),
+      checklist: this.checklistOf(id),
+      comments: this.db.comments.filter((c) => c.taskId === id).sort((a, b) => cmp(a.createdAt, b.createdAt)),
+    };
+  }
+
+  // --- board membership (board_tasks.rs) ---------------------------------
+
+  addToBoard(taskId: string, input: BoardPlacement): Membership {
+    const task = this.task(taskId);
+    const board = this.board(input.boardId);
+    if (board.archivedAt !== null) fail('board_archived', 'Cannot add tasks to an archived board');
+    if (this.db.boardTasks.some((m) => m.boardId === board.id && m.taskId === taskId)) {
+      fail('already_on_board', 'The task is already on this board');
+    }
+    const completed = task.completedAt !== null;
+    const doneColumn = completed ? this.firstColumn(board.id, (c) => c.marksComplete) : null;
+    let column: ColumnRow;
+    let placement: Placement;
+    if (doneColumn) {
+      column = doneColumn;
+      placement = { kind: 'start' };
+    } else {
+      column =
+        input.columnId !== undefined && input.columnId !== null
+          ? this.columnOnBoard(board.id, input.columnId)
+          : (this.firstColumn(board.id) ?? fail('board_has_no_columns', 'The board has no columns'));
+      placement = input.placement ?? END;
+    }
+    const position = place(this.cardsIn(board.id, column.id), placement, taskId);
+    this.db.boardTasks.push({ boardId: board.id, taskId, columnId: column.id, position, addedAt: this.now() });
+    this.record(taskId, 'task', taskId, 'added_to_board', { boardId: board.id, columnId: column.id });
+    if (column.marksComplete && !completed) this.setCompleted(taskId, true, board.id);
+    return this.membership(board.id, taskId);
+  }
+
+  moveTask(taskId: string, boardId: string, columnId: string, placement: Placement | undefined): Membership {
+    const membership = this.membership(boardId, taskId);
+    const from = this.column(membership.columnId);
+    const to = this.columnOnBoard(boardId, columnId);
+    const moved = this.reposition(taskId, boardId, to.id, placement, null);
+    const completed = this.task(taskId).completedAt !== null;
+    if (to.marksComplete && !completed) {
+      this.setCompleted(taskId, true, boardId);
+    } else if (!to.marksComplete && from.marksComplete && completed) {
+      this.setCompleted(taskId, false, boardId);
+    }
+    return { ...moved };
+  }
+
+  /** Change a card's column and position without completion side effects. */
+  reposition(
+    taskId: string,
+    boardId: string,
+    columnId: string,
+    placement: Placement | undefined,
+    reason: string | null,
+  ): Membership {
+    const row = this.membership(boardId, taskId);
+    const fromColumnId = row.columnId;
+    const position = place(this.cardsIn(boardId, columnId), placement, taskId);
+    row.columnId = columnId;
+    row.position = position;
+    this.record(taskId, 'task', taskId, 'moved', { boardId, fromColumnId, toColumnId: columnId, reason });
+    return { ...row };
+  }
+
+  // --- completion (completion.rs) -----------------------------------------
+
+  setCompleted(taskId: string, completed: boolean, originBoardId: string | null): TaskRow {
+    const task = this.task(taskId);
+    if ((task.completedAt !== null) === completed) return task;
+    const now = this.now();
+    task.completedAt = completed ? now : null;
+    task.updatedAt = now;
+    const action = completed ? 'completed' : 'reopened';
+    this.record(taskId, 'task', taskId, action, { originBoardId });
+    for (const membership of this.membershipsFor(taskId)) {
+      if (membership.boardId === originBoardId) continue;
+      const current = this.column(membership.columnId);
+      let target: ColumnRow | null = null;
+      if (completed && !current.marksComplete) {
+        target = this.firstColumn(membership.boardId, (c) => c.marksComplete);
+      } else if (!completed && current.marksComplete) {
+        target = this.firstColumn(membership.boardId, (c) => !c.marksComplete);
+      }
+      if (target) this.reposition(taskId, membership.boardId, target.id, { kind: 'start' }, action);
+    }
+    return this.task(taskId);
+  }
+
+  // --- properties (properties.rs) -----------------------------------------
+
+  property(id: string): PropertyDef {
+    const row = this.db.properties.find((p) => p.id === id) ?? notFound('property', id);
+    return { ...row, options: byPosition(this.db.options.filter((o) => o.propertyId === id)) };
+  }
+
+  option(id: string): PropertyOption {
+    return this.db.options.find((o) => o.id === id) ?? notFound('property option', id);
+  }
+
+  createOption(propertyId: string, input: NewOptionSpec, placement: Placement | undefined): PropertyOption {
+    const property = this.property(propertyId);
+    if (!hasOptions(property.type)) {
+      fail('options_not_supported', 'Only select and tag properties have options');
+    }
+    const label = required(input?.label, 'label_required', 'Option label');
+    const colorKey = required(input?.colorKey, 'color_required', 'Option color');
+    const id = this.newId();
+    const position = place(
+      pairs(this.db.options.filter((o) => o.propertyId === propertyId), (o) => o.id),
+      placement,
+      id,
+    );
+    const option: PropertyOption = { id, propertyId, label, colorKey, position };
+    this.db.options.push(option);
+    this.record(null, 'property_option', id, 'created', { propertyId, label, colorKey });
+    return option;
+  }
+
+  listForBoard(boardId: string): BoardPropertyView[] {
+    return byPosition(this.db.boardProperties.filter((bp) => bp.boardId === boardId))
+      .filter((bp) => this.db.properties.some((p) => p.id === bp.propertyId && p.archivedAt === null))
+      .map((boardProperty) => ({ boardProperty, property: this.property(boardProperty.propertyId) }));
+  }
+
+  /** Check `value` against the property's type and return its normalized form. */
+  validateValue(property: PropertyDef, value: JsonValue): JsonValue {
+    const invalid = (message: string): never => fail('invalid_property_value', message);
+    const optionIds = property.options.map((o) => o.id);
+    switch (property.type) {
+      case 'select': {
+        if (typeof value !== 'string') return invalid('select value must be an option id');
+        if (!optionIds.includes(value)) return invalid(`unknown option ${value}`);
+        return value;
+      }
+      case 'multi_select': {
+        if (!Array.isArray(value)) return invalid('tags value must be a list of option ids');
+        const ids: string[] = [];
+        for (const item of value) {
+          if (typeof item !== 'string') return invalid('tags value must be a list of option ids');
+          if (!optionIds.includes(item)) return invalid(`unknown option ${item}`);
+          if (!ids.includes(item)) ids.push(item);
+        }
+        return ids.length ? ids : null;
+      }
+      case 'checkbox':
+        if (typeof value !== 'boolean') return invalid('checkbox value must be true or false');
+        return value;
+      case 'number':
+        if (typeof value !== 'number' || !Number.isFinite(value)) return invalid('value must be a number');
+        return value;
+      case 'slider': {
+        if (typeof value !== 'number' || !Number.isFinite(value)) return invalid('value must be a number');
+        const config = (property.config ?? {}) as Record<string, JsonValue>;
+        const min = typeof config.min === 'number' ? config.min : 0;
+        const max = typeof config.max === 'number' ? config.max : 10;
+        const step = typeof config.step === 'number' ? config.step : 1;
+        if (value < min || value > max) return invalid(`value must be between ${min} and ${max}`);
+        const snapped = Math.min(max, Math.max(min, min + roundHalfAway((value - min) / step) * step));
+        // Avoid float noise like 0.30000000000000004 in stored JSON.
+        return roundHalfAway(snapped * 1e9) / 1e9;
+      }
+      case 'text':
+        if (typeof value !== 'string') return invalid('text value must be a string');
+        return value;
+      case 'date':
+        if (typeof value !== 'string') return invalid('date value must be a string');
+        if (!isIsoDate(value) && !isRfc3339(value)) return invalid(`invalid date ${value}`);
+        return value;
+      case 'person':
+        if (typeof value !== 'string') return invalid('person value must be a person id');
+        this.person(value);
+        return value;
+      case 'url': {
+        if (typeof value !== 'string') return invalid('url value must be a string');
+        const s = value.trim();
+        let protocol: string;
+        try {
+          protocol = new URL(s).protocol;
+        } catch {
+          return invalid(`invalid URL ${s}`);
+        }
+        if (!['http:', 'https:', 'mailto:'].includes(protocol)) {
+          return invalid('URL must use http, https or mailto');
+        }
+        return s;
+      }
+      default:
+        return fail('invalid_property_type', `unknown type ${String(property.type)}`);
+    }
+  }
+
+  valueRow(taskId: string, propertyId: string): PropertyValue | null {
+    return this.db.values.find((v) => v.taskId === taskId && v.propertyId === propertyId) ?? null;
+  }
+
+  /** Store (or, for null, clear) a value and log it. */
+  writeValue(taskId: string, propertyId: string, before: JsonValue | null, value: JsonValue, reason: string | null) {
+    const index = this.db.values.findIndex((v) => v.taskId === taskId && v.propertyId === propertyId);
+    if (value === null) {
+      if (index >= 0) this.db.values.splice(index, 1);
+    } else if (index >= 0) {
+      this.db.values[index] = { ...this.db.values[index], value, updatedAt: this.now() };
+    } else {
+      this.db.values.push({ taskId, propertyId, value, updatedAt: this.now() });
+    }
+    this.record(taskId, 'property_value', propertyId, value === null ? 'cleared' : 'set', {
+      propertyId,
+      from: before,
+      to: value,
+      reason,
+    });
+  }
+
+  valuesFor(taskId: string): PropertyValue[] {
+    return this.db.values
+      .filter((v) => v.taskId === taskId && this.db.properties.some((p) => p.id === v.propertyId))
+      .sort((a, b) =>
+        cmp(
+          this.db.properties.find((p) => p.id === a.propertyId)?.position ?? '',
+          this.db.properties.find((p) => p.id === b.propertyId)?.position ?? '',
+        ),
+      );
+  }
+
+  // --- checklist (checklist.rs) -------------------------------------------
+
+  item(id: string): ChecklistItem {
+    return this.db.checklist.find((c) => c.id === id) ?? notFound('checklist item', id);
+  }
+
+  /** Ordered by parent then position: `parent_id IS NOT NULL, parent_id, position`. */
+  checklistOf(taskId: string): ChecklistItem[] {
+    return this.db.checklist
+      .filter((c) => c.taskId === taskId)
+      .sort(
+        (a, b) =>
+          (a.parentId === null ? 0 : 1) - (b.parentId === null ? 0 : 1) ||
+          cmp(a.parentId ?? '', b.parentId ?? '') ||
+          cmp(a.position, b.position),
+      );
+  }
+
+  checklistSiblings(taskId: string, parentId: string | null): [string, string][] {
+    return pairs(
+      this.db.checklist.filter((c) => c.taskId === taskId && c.parentId === parentId),
+      (c) => c.id,
+    );
+  }
+
+  descendants(id: string): string[] {
+    const outIds: string[] = [];
+    let frontier = [id];
+    while (frontier.length) {
+      const next = this.db.checklist.filter((c) => c.parentId !== null && frontier.includes(c.parentId)).map((c) => c.id);
+      outIds.push(...next);
+      frontier = next;
+    }
+    return outIds;
+  }
+
+  /** Nearest first. */
+  ancestors(id: string): string[] {
+    const outIds: string[] = [];
+    let current = this.db.checklist.find((c) => c.id === id)?.parentId ?? null;
+    while (current !== null && !outIds.includes(current)) {
+      outIds.push(current);
+      const parentId: string | null = this.db.checklist.find((c) => c.id === current)?.parentId ?? null;
+      current = parentId;
+    }
+    return outIds;
+  }
+
+  setDone(ids: string[], done: boolean): string[] {
+    const changed: string[] = [];
+    const now = this.now();
+    for (const id of ids) {
+      const item = this.db.checklist.find((c) => c.id === id);
+      if (item && item.done !== done) {
+        item.done = done;
+        item.updatedAt = now;
+        changed.push(id);
+      }
+    }
+    return changed;
+  }
+
+  // --- people (people.rs) -------------------------------------------------
+
+  person(id: string): Person {
+    return this.db.people.find((p) => p.id === id) ?? notFound('person', id);
+  }
+}
+
+function checkWipLimit(limit: number | null) {
+  if (limit !== null && limit <= 0) fail('invalid_wip_limit', 'WIP limit must be positive');
+}
+
+function hasOptions(type: PropertyType): boolean {
+  return type === 'select' || type === 'multi_select';
+}
+
+const PROPERTY_TYPES: PropertyType[] = [
+  'select',
+  'multi_select',
+  'checkbox',
+  'slider',
+  'number',
+  'text',
+  'date',
+  'person',
+  'url',
+];
+
+/** properties::validate_config — normalize a property's type-specific config. */
+function validateConfig(type: PropertyType, config: JsonValue | undefined): JsonValue {
+  const invalid = (message: string): never => fail('invalid_property_config', message);
+  let map: Record<string, JsonValue> = {};
+  if (config !== undefined && config !== null) {
+    if (typeof config !== 'object' || Array.isArray(config)) return invalid('config must be an object');
+    map = config;
+  }
+  let unit: string | null = null;
+  if (map.unit !== undefined && map.unit !== null) {
+    if (typeof map.unit !== 'string') return invalid('unit must be a string');
+    unit = map.unit;
+  }
+  const number = (key: string): number | null => {
+    const v = map[key];
+    if (v === undefined || v === null) return null;
+    if (typeof v !== 'number' || !Number.isFinite(v)) return invalid(`${key} must be a number`);
+    return v;
+  };
+  if (type === 'slider') {
+    const min = number('min') ?? 0;
+    const max = number('max') ?? 10;
+    const step = number('step') ?? 1;
+    if (min >= max) invalid('slider min must be below max');
+    if (step <= 0) invalid('slider step must be positive');
+    return { min, max, step, unit };
+  }
+  if (type === 'number') return { unit };
+  return {};
+}
+
+/** people::clean */
+function cleanPerson(input: PersonInput) {
+  const optional = (s: string | undefined | null) => {
+    const v = typeof s === 'string' ? s.trim() : '';
+    return v ? v : null;
+  };
+  const aliases: string[] = [];
+  for (const raw of input?.aliases ?? []) {
+    const alias = String(raw).trim();
+    if (alias && !aliases.some((a) => asciiLower(a) === asciiLower(alias))) aliases.push(alias);
+  }
+  return {
+    displayName: required(input?.displayName, 'name_required', 'Name'),
+    organization: optional(input?.organization),
+    email: optional(input?.email),
+    aliases,
+    notes: optional(input?.notes),
+  };
+}
+
+/** SQLite NOCASE folds ASCII only. */
+function asciiLower(s: string): string {
+  return s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+}
+
+function validateDue(dueAt: string | null, hasTime: boolean) {
+  if (dueAt === null) return;
+  const ok = hasTime ? isRfc3339(dueAt) : isIsoDate(dueAt);
+  if (!ok) fail('invalid_due', `invalid due ${hasTime ? 'date-time' : 'date'}: ${dueAt}`);
+}
+
+// ---------------------------------------------------------------------------
+// Commands (store.rs): one function per Tauri command
+// ---------------------------------------------------------------------------
+
+export type CommandImpl = { [K in CommandName]: (args: ArgsOf<K>) => ResultOf<K> };
+
+/** Every command over one engine. Results are deep copies in wire form. */
+export function commands(e: Engine): CommandImpl {
+  const db = e.db;
+  return {
+    // --- boards -----------------------------------------------------------
+
+    boards_list: ({ includeArchived }) =>
+      out(byPosition(db.boards.filter((b) => includeArchived || b.archivedAt === null))),
+
+    board_create: ({ input }) => {
+      const name = required(input?.name, 'name_required', 'Board name');
+      const colorKey = required(input?.colorKey, 'color_required', 'Board color');
+      const id = e.newId();
+      const position = place(pairs(db.boards, (b) => b.id), input.placement, id);
+      const now = e.now();
+      db.boards.push({ id, name, colorKey, position, archivedAt: null, createdAt: now, updatedAt: now });
+      e.record(null, 'board', id, 'created', { name, colorKey });
+      for (const spec of input.columns ?? []) {
+        e.createColumn({
+          boardId: id,
+          name: spec.name,
+          colorKey: spec.colorKey,
+          marksComplete: !!spec.marksComplete,
+          placement: END,
+        });
+      }
+      return out(e.board(id));
+    },
+
+    board_update: ({ id, input }) => {
+      const board = e.board(id);
+      const name = input?.name != null ? required(input.name, 'name_required', 'Board name') : board.name;
+      const colorKey =
+        input?.colorKey != null ? required(input.colorKey, 'color_required', 'Board color') : board.colorKey;
+      const changes = new Changes();
+      changes.track('name', board.name, name);
+      changes.track('colorKey', board.colorKey, colorKey);
+      if (changes.isEmpty()) return out(board);
+      Object.assign(board, { name, colorKey, updatedAt: e.now() });
+      e.record(null, 'board', id, 'updated', changes.payload());
+      return out(board);
+    },
+
+    board_reorder: ({ id, placement }) => {
+      const board = e.board(id);
+      const position = place(pairs(db.boards, (b) => b.id), placement, id);
+      Object.assign(board, { position, updatedAt: e.now() });
+      e.record(null, 'board', id, 'moved', { position });
+      return out(board);
+    },
+
+    board_set_archived: ({ id, archived }) => {
+      const board = e.board(id);
+      if ((board.archivedAt !== null) === archived) return out(board);
+      const now = e.now();
+      Object.assign(board, { archivedAt: archived ? now : null, updatedAt: now });
+      e.record(null, 'board', id, archived ? 'archived' : 'unarchived', {});
+      return out(board);
+    },
+
+    board_view: ({ id }) => {
+      const board = e.board(id);
+      const columns = e.columnsOf(id);
+      const colPos = new Map(columns.map((c) => [c.id, c.position]));
+      const cards = db.boardTasks
+        .filter((m) => m.boardId === id && colPos.has(m.columnId))
+        .map((m) => ({ m, task: db.tasks.find((t) => t.id === m.taskId) }))
+        .filter((x): x is { m: Membership; task: TaskRow } => !!x.task && x.task.archivedAt === null)
+        .sort((a, b) => cmp(colPos.get(a.m.columnId) ?? '', colPos.get(b.m.columnId) ?? '') || cmp(a.m.position, b.m.position))
+        .map((x) => x.task);
+      return out({ board, columns, properties: e.listForBoard(id), cards: e.summaries(cards) });
+    },
+
+    // --- columns ----------------------------------------------------------
+
+    column_create: ({ input }) => out(e.createColumn(input)),
+
+    column_update: ({ id, input }) => {
+      const column = e.column(id);
+      const name = input?.name != null ? required(input.name, 'name_required', 'Column name') : column.name;
+      const colorKey = input?.colorKey !== undefined ? input.colorKey : column.colorKey;
+      const marksComplete = input?.marksComplete ?? column.marksComplete;
+      const wipLimit = input?.wipLimit !== undefined ? toNum(input.wipLimit) : column.wipLimit;
+      checkWipLimit(wipLimit);
+      const changes = new Changes();
+      changes.track('name', column.name, name);
+      changes.track('colorKey', column.colorKey, colorKey);
+      changes.track('marksComplete', column.marksComplete, marksComplete);
+      changes.track('wipLimit', column.wipLimit, wipLimit);
+      if (changes.isEmpty()) return out(column);
+      // Toggling "marks complete" never changes the completion state of its tasks.
+      Object.assign(column, { name, colorKey, marksComplete, wipLimit, updatedAt: e.now() });
+      e.record(null, 'column', id, 'updated', changes.payload());
+      return out(column);
+    },
+
+    column_reorder: ({ id, placement }) => {
+      const column = e.column(id);
+      const position = place(
+        pairs(db.columns.filter((c) => c.boardId === column.boardId), (c) => c.id),
+        placement,
+        id,
+      );
+      Object.assign(column, { position, updatedAt: e.now() });
+      e.record(null, 'column', id, 'moved', { position });
+      return out(column);
+    },
+
+    column_delete: ({ id, moveCardsTo }) => {
+      const column = e.column(id);
+      const cards = e.cardsIn(column.boardId, id).map(([taskId]) => taskId);
+      const target = moveCardsTo ?? null;
+      if (cards.length) {
+        if (target === null) fail('column_not_empty', "Choose where the column's cards should go");
+        if (target === id) fail('invalid_target_column', 'Cards cannot move to the column being deleted');
+        e.columnOnBoard(column.boardId, target);
+        for (const taskId of cards) e.moveTask(taskId, column.boardId, target, END);
+      }
+      db.columns.splice(db.columns.indexOf(column), 1);
+      e.record(null, 'column', id, 'deleted', {
+        boardId: column.boardId,
+        name: column.name,
+        movedCardsTo: target,
+        cardCount: cards.length,
+      });
+      return null;
+    },
+
+    // --- tasks ------------------------------------------------------------
+
+    tasks_list: ({ filter }) => {
+      const f = filter ?? {};
+      const onBoard = (taskId: string, boardId?: string) =>
+        db.boardTasks.some((m) => m.taskId === taskId && (boardId === undefined || m.boardId === boardId));
+      const rows = db.tasks
+        .map((task, rowid) => ({ task, rowid }))
+        .filter(({ task }) => f.includeArchived || task.archivedAt === null)
+        .filter(({ task }) => f.includeCompleted !== false || task.completedAt === null)
+        .filter(({ task }) => f.boardId == null || onBoard(task.id, f.boardId))
+        .filter(({ task }) => f.assigneePersonId == null || task.assigneePersonId === f.assigneePersonId)
+        .filter(({ task }) => !f.withoutBoard || !onBoard(task.id))
+        .sort((a, b) => cmp(b.task.createdAt, a.task.createdAt) || b.rowid - a.rowid)
+        .map(({ task }) => task);
+      return out(e.summaries(rows));
+    },
+
+    task_get: ({ id }) => out(e.detail(id)),
+
+    task_create: ({ input }) => {
+      const title = required(input?.title, 'title_required', 'Task title');
+      const assignee = input.assigneePersonId ?? null;
+      if (assignee !== null) e.person(assignee);
+      const dueAt = input.dueAt ?? null;
+      validateDue(dueAt, !!input.dueHasTime);
+      const source = input.source ?? {};
+      const id = e.newId();
+      const now = e.now();
+      db.tasks.push({
+        id,
+        title,
+        descriptionMd: input.descriptionMd ?? '',
+        assigneePersonId: assignee,
+        dueAt,
+        dueHasTime: !!input.dueHasTime,
+        completedAt: null,
+        sourceMeetingId: source.meetingId ?? null,
+        sourceQuote: source.quote ?? null,
+        sourceStartMs: toNum(source.startMs),
+        sourceEndMs: toNum(source.endMs),
+        archivedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      e.record(id, 'task', id, 'created', { title });
+      for (const placement of input.boards ?? []) e.addToBoard(id, placement);
+      return out(e.detail(id));
+    },
+
+    task_update: ({ id, input }) => {
+      const before = e.task(id);
+      const title = input?.title != null ? required(input.title, 'title_required', 'Task title') : before.title;
+      const descriptionMd = input?.descriptionMd ?? before.descriptionMd;
+      const assignee = input?.assigneePersonId !== undefined ? input.assigneePersonId : before.assigneePersonId;
+      if (assignee !== null && input?.assigneePersonId != null) e.person(assignee);
+      const dueAt = input?.dueAt !== undefined ? input.dueAt : before.dueAt;
+      const dueHasTime = dueAt === null ? false : (input?.dueHasTime ?? before.dueHasTime);
+      validateDue(dueAt, dueHasTime);
+      const changes = new Changes();
+      changes.track('title', before.title, title);
+      changes.track('descriptionMd', before.descriptionMd, descriptionMd);
+      changes.track('assigneePersonId', before.assigneePersonId, assignee);
+      changes.track('dueAt', before.dueAt, dueAt);
+      changes.track('dueHasTime', before.dueHasTime, dueHasTime);
+      if (changes.isEmpty()) return out(before);
+      Object.assign(before, { title, descriptionMd, assigneePersonId: assignee, dueAt, dueHasTime, updatedAt: e.now() });
+      e.record(id, 'task', id, 'updated', changes.payload());
+      return out(before);
+    },
+
+    task_set_archived: ({ id, archived }) => {
+      const task = e.task(id);
+      if ((task.archivedAt !== null) === archived) return out(task);
+      const now = e.now();
+      Object.assign(task, { archivedAt: archived ? now : null, updatedAt: now });
+      e.record(id, 'task', id, archived ? 'archived' : 'unarchived', {});
+      return out(task);
+    },
+
+    task_set_completed: ({ id, completed }) => out(e.setCompleted(id, completed, null)),
+
+    task_add_to_board: ({ taskId, input }) => out(e.addToBoard(taskId, input)),
+
+    task_remove_from_board: ({ taskId, boardId }) => {
+      const membership = e.membership(boardId, taskId);
+      db.boardTasks.splice(db.boardTasks.indexOf(membership), 1);
+      e.record(taskId, 'task', taskId, 'removed_from_board', { boardId, columnId: membership.columnId });
+      return null;
+    },
+
+    task_move: ({ taskId, boardId, columnId, placement }) => out(e.moveTask(taskId, boardId, columnId, placement)),
+
+    // --- properties -------------------------------------------------------
+
+    properties_list: ({ includeArchived }) =>
+      out(
+        byPosition(db.properties.filter((p) => includeArchived || p.archivedAt === null)).map((p) =>
+          e.property(p.id),
+        ),
+      ),
+
+    property_create: ({ input }) => {
+      const name = required(input?.name, 'name_required', 'Property name');
+      if (!PROPERTY_TYPES.includes(input.type)) {
+        fail('invalid_property_type', `unknown type ${String(input.type)}`);
+      }
+      const config = validateConfig(input.type, input.config);
+      const options = input.options ?? [];
+      if (options.length && !hasOptions(input.type)) {
+        fail('options_not_supported', 'Only select and tag properties have options');
+      }
+      const id = e.newId();
+      const position = place(pairs(db.properties, (p) => p.id), input.placement, id);
+      const now = e.now();
+      db.properties.push({ id, name, type: input.type, config, position, archivedAt: null, createdAt: now, updatedAt: now });
+      e.record(null, 'property', id, 'created', { name, type: input.type });
+      for (const option of options) e.createOption(id, option, END);
+      return out(e.property(id));
+    },
+
+    property_update: ({ id, input }) => {
+      const before = e.property(id);
+      const row = db.properties.find((p) => p.id === id) as PropertyRow;
+      const name = input?.name != null ? required(input.name, 'name_required', 'Property name') : before.name;
+      const config = input?.config != null ? validateConfig(before.type, input.config) : before.config;
+      const changes = new Changes();
+      changes.track('name', before.name, name);
+      changes.track('config', before.config, config);
+      if (changes.isEmpty()) return out(before);
+      Object.assign(row, { name, config, updatedAt: e.now() });
+      e.record(null, 'property', id, 'updated', changes.payload());
+      return out(e.property(id));
+    },
+
+    property_reorder: ({ id, placement }) => {
+      e.property(id);
+      const row = db.properties.find((p) => p.id === id) as PropertyRow;
+      const position = place(pairs(db.properties, (p) => p.id), placement, id);
+      Object.assign(row, { position, updatedAt: e.now() });
+      e.record(null, 'property', id, 'moved', { position });
+      return out(e.property(id));
+    },
+
+    property_set_archived: ({ id, archived }) => {
+      const before = e.property(id);
+      if ((before.archivedAt !== null) === archived) return out(before);
+      const row = db.properties.find((p) => p.id === id) as PropertyRow;
+      const now = e.now();
+      Object.assign(row, { archivedAt: archived ? now : null, updatedAt: now });
+      e.record(null, 'property', id, archived ? 'archived' : 'unarchived', {});
+      return out(e.property(id));
+    },
+
+    option_create: ({ propertyId, input, placement }) => out(e.createOption(propertyId, input, placement)),
+
+    option_update: ({ id, input }) => {
+      const option = e.option(id);
+      const label = input?.label != null ? required(input.label, 'label_required', 'Option label') : option.label;
+      const colorKey =
+        input?.colorKey != null ? required(input.colorKey, 'color_required', 'Option color') : option.colorKey;
+      const changes = new Changes();
+      changes.track('label', option.label, label);
+      changes.track('colorKey', option.colorKey, colorKey);
+      if (changes.isEmpty()) return out(option);
+      Object.assign(option, { label, colorKey });
+      e.record(null, 'property_option', id, 'updated', changes.payload());
+      return out(option);
+    },
+
+    option_reorder: ({ id, placement }) => {
+      const option = e.option(id);
+      const position = place(
+        pairs(db.options.filter((o) => o.propertyId === option.propertyId), (o) => o.id),
+        placement,
+        id,
+      );
+      option.position = position;
+      e.record(null, 'property_option', id, 'moved', { position });
+      return out(option);
+    },
+
+    option_delete: ({ id }) => {
+      const option = e.option(id);
+      // Remove the option from every task value in the same transaction.
+      for (const v of db.values.filter((x) => x.propertyId === option.propertyId)) {
+        let next: JsonValue | undefined;
+        if (v.value === id) next = null;
+        else if (Array.isArray(v.value) && v.value.includes(id)) {
+          const kept = v.value.filter((x) => x !== id);
+          next = kept.length ? kept : null;
+        }
+        if (next !== undefined) e.writeValue(v.taskId, option.propertyId, v.value, next, 'option_deleted');
+      }
+      db.options.splice(db.options.indexOf(option), 1);
+      e.record(null, 'property_option', id, 'deleted', { propertyId: option.propertyId, label: option.label });
+      return null;
+    },
+
+    board_property_set: ({ input }) => {
+      e.board(input.boardId);
+      e.property(input.propertyId);
+      const entity = `${input.boardId}:${input.propertyId}`;
+      const showOnCard = input.showOnCard ?? true;
+      const showInList = input.showInList ?? true;
+      const existing = db.boardProperties.find(
+        (bp) => bp.boardId === input.boardId && bp.propertyId === input.propertyId,
+      );
+      if (existing) {
+        const changes = new Changes();
+        changes.track('showOnCard', existing.showOnCard, showOnCard);
+        changes.track('showInList', existing.showInList, showInList);
+        if (!changes.isEmpty()) {
+          Object.assign(existing, { showOnCard, showInList });
+          e.record(null, 'board_property', entity, 'updated', changes.payload());
+        }
+        return out(existing);
+      }
+      const position = place(
+        pairs(db.boardProperties.filter((bp) => bp.boardId === input.boardId), (bp) => bp.propertyId),
+        END,
+        input.propertyId,
+      );
+      const row: BoardProperty = { boardId: input.boardId, propertyId: input.propertyId, position, showOnCard, showInList };
+      db.boardProperties.push(row);
+      e.record(null, 'board_property', entity, 'added', { boardId: input.boardId, propertyId: input.propertyId });
+      return out(row);
+    },
+
+    board_property_remove: ({ boardId, propertyId }) => {
+      const entity = `${boardId}:${propertyId}`;
+      const index = db.boardProperties.findIndex((bp) => bp.boardId === boardId && bp.propertyId === propertyId);
+      if (index < 0) notFound('board property', entity);
+      db.boardProperties.splice(index, 1);
+      e.record(null, 'board_property', entity, 'removed', { boardId, propertyId });
+      return null;
+    },
+
+    board_property_reorder: ({ boardId, propertyId, placement }) => {
+      const entity = `${boardId}:${propertyId}`;
+      const position = place(
+        pairs(db.boardProperties.filter((bp) => bp.boardId === boardId), (bp) => bp.propertyId),
+        placement,
+        propertyId,
+      );
+      const row =
+        db.boardProperties.find((bp) => bp.boardId === boardId && bp.propertyId === propertyId) ??
+        notFound('board property', entity);
+      row.position = position;
+      e.record(null, 'board_property', entity, 'moved', { position });
+      return out(row);
+    },
+
+    property_value_set: ({ taskId, propertyId, value }) => {
+      e.task(taskId);
+      const property = e.property(propertyId);
+      if (property.archivedAt !== null) fail('property_archived', 'The property is archived');
+      const normalized = value === null || value === undefined ? null : e.validateValue(property, value);
+      const before = e.valueRow(taskId, propertyId)?.value ?? null;
+      const hasBefore = e.valueRow(taskId, propertyId) !== null;
+      if ((hasBefore && jsonEqual(before, normalized)) || (!hasBefore && normalized === null)) {
+        return out(e.valueRow(taskId, propertyId));
+      }
+      e.writeValue(taskId, propertyId, hasBefore ? before : null, normalized, null);
+      return out(e.valueRow(taskId, propertyId));
+    },
+
+    // --- checklist --------------------------------------------------------
+
+    checklist_add: ({ taskId, parentId, text, placement }) => {
+      e.task(taskId);
+      const parent = parentId ?? null;
+      if (parent !== null && e.item(parent).taskId !== taskId) {
+        fail('invalid_parent', 'The parent item belongs to another task');
+      }
+      const clean = required(text, 'text_required', 'Checklist item');
+      const id = e.newId();
+      const position = place(e.checklistSiblings(taskId, parent), placement, id);
+      const now = e.now();
+      db.checklist.push({ id, taskId, parentId: parent, text: clean, done: false, position, createdAt: now, updatedAt: now });
+      // A new open child means its ancestors are no longer complete.
+      const reopened = e.setDone(e.ancestors(id), false);
+      e.record(taskId, 'checklist_item', id, 'added', { text: clean, parentId: parent, reopenedAncestors: reopened });
+      return out(e.item(id));
+    },
+
+    checklist_update_text: ({ id, text }) => {
+      const item = e.item(id);
+      const clean = required(text, 'text_required', 'Checklist item');
+      if (clean === item.text) return out(item);
+      const from = item.text;
+      Object.assign(item, { text: clean, updatedAt: e.now() });
+      e.record(item.taskId, 'checklist_item', id, 'updated', { changes: { text: { from, to: clean } } });
+      return out(item);
+    },
+
+    checklist_toggle: ({ id, done }) => {
+      const item = e.item(id);
+      // Toggling sets every descendant; unchecking also unchecks every ancestor.
+      const changed = e.setDone([id, ...e.descendants(id)], done);
+      if (!done) changed.push(...e.setDone(e.ancestors(id), false));
+      e.record(item.taskId, 'checklist_item', id, done ? 'checked' : 'unchecked', { changedItemIds: changed });
+      return out(e.checklistOf(item.taskId));
+    },
+
+    checklist_move: ({ id, parentId, placement }) => {
+      const item = e.item(id);
+      const parent = parentId ?? null;
+      if (parent !== null) {
+        if (parent === id || e.descendants(id).includes(parent)) {
+          fail('invalid_parent', 'An item cannot move under itself');
+        }
+        if (e.item(parent).taskId !== item.taskId) {
+          fail('invalid_parent', 'The parent item belongs to another task');
+        }
+      }
+      const fromParentId = item.parentId;
+      const wasDone = item.done;
+      const position = place(e.checklistSiblings(item.taskId, parent), placement, id);
+      Object.assign(item, { parentId: parent, position, updatedAt: e.now() });
+      // An open item under a done parent re-opens the parent chain.
+      let reopened: string[] = [];
+      if (!wasDone || e.descendants(id).some((d) => !e.item(d).done)) {
+        reopened = e.setDone(e.ancestors(id), false);
+      }
+      e.record(item.taskId, 'checklist_item', id, 'moved', {
+        fromParentId,
+        toParentId: parent,
+        reopenedAncestors: reopened,
+      });
+      return out(item);
+    },
+
+    checklist_delete: ({ id }) => {
+      const item = e.item(id);
+      const removed = new Set([id, ...e.descendants(id)]);
+      db.checklist = db.checklist.filter((c) => !removed.has(c.id));
+      e.record(item.taskId, 'checklist_item', id, 'deleted', { text: item.text, removedCount: removed.size });
+      return null;
+    },
+
+    // --- comments ---------------------------------------------------------
+
+    comment_add: ({ taskId, bodyMd }) => {
+      e.task(taskId);
+      const body = required(bodyMd, 'comment_required', 'Comment');
+      const id = e.newId();
+      const now = e.now();
+      const comment: Comment = { id, taskId, bodyMd: body, createdAt: now, updatedAt: now };
+      db.comments.push(comment);
+      e.record(taskId, 'comment', id, 'added', { bodyMd: body });
+      return out(comment);
+    },
+
+    comment_update: ({ id, bodyMd }) => {
+      const comment = db.comments.find((c) => c.id === id) ?? notFound('comment', id);
+      const body = required(bodyMd, 'comment_required', 'Comment');
+      if (body === comment.bodyMd) return out(comment);
+      const from = comment.bodyMd;
+      Object.assign(comment, { bodyMd: body, updatedAt: e.now() });
+      e.record(comment.taskId, 'comment', id, 'updated', { changes: { bodyMd: { from, to: body } } });
+      return out(comment);
+    },
+
+    comment_delete: ({ id }) => {
+      const comment = db.comments.find((c) => c.id === id) ?? notFound('comment', id);
+      db.comments.splice(db.comments.indexOf(comment), 1);
+      e.record(comment.taskId, 'comment', id, 'deleted', { bodyMd: comment.bodyMd });
+      return null;
+    },
+
+    // --- people -----------------------------------------------------------
+
+    people_list: () =>
+      out(
+        [...db.people].sort(
+          (a, b) => Number(b.isMe) - Number(a.isMe) || cmp(asciiLower(a.displayName), asciiLower(b.displayName)),
+        ),
+      ),
+
+    person_get_me: () => out(db.people.find((p) => p.isMe) ?? notFound('person', 'me')),
+
+    person_create: ({ input }) => {
+      const c = cleanPerson(input);
+      const id = e.newId();
+      const now = e.now();
+      const person: Person = { id, ...c, isMe: false, createdAt: now, updatedAt: now };
+      db.people.push(person);
+      e.record(null, 'person', id, 'created', { displayName: c.displayName });
+      return out(person);
+    },
+
+    person_update: ({ id, input }) => {
+      const person = e.person(id);
+      const c = cleanPerson(input);
+      const changes = new Changes();
+      changes.track('displayName', person.displayName, c.displayName);
+      changes.track('organization', person.organization, c.organization);
+      changes.track('email', person.email, c.email);
+      changes.track('aliases', person.aliases, c.aliases);
+      changes.track('notes', person.notes, c.notes);
+      if (changes.isEmpty()) return out(person);
+      Object.assign(person, c, { updatedAt: e.now() });
+      e.record(null, 'person', id, 'updated', changes.payload());
+      return out(person);
+    },
+
+    person_delete: ({ id }) => {
+      const person = e.person(id);
+      if (person.isMe) fail('cannot_delete_me', 'The built-in Me person cannot be deleted');
+      for (const task of db.tasks.filter((t) => t.assigneePersonId === id)) {
+        Object.assign(task, { assigneePersonId: null, updatedAt: e.now() });
+        e.record(task.id, 'task', task.id, 'updated', {
+          changes: { assigneePersonId: { from: id, to: null } },
+          reason: 'person_deleted',
+        });
+      }
+      const personProps = new Set(db.properties.filter((p) => p.type === 'person').map((p) => p.id));
+      for (const v of db.values.filter((x) => personProps.has(x.propertyId) && x.value === id)) {
+        e.writeValue(v.taskId, v.propertyId, id, null, 'person_deleted');
+      }
+      db.people.splice(db.people.indexOf(person), 1);
+      e.record(null, 'person', id, 'deleted', { displayName: person.displayName });
+      return null;
+    },
+
+    // --- activity and search ---------------------------------------------
+
+    activity_for_task: ({ taskId, limit }) => {
+      const entries = db.activity
+        .map((entry, rowid) => ({ entry, rowid }))
+        .filter(({ entry }) => entry.taskId === taskId)
+        .sort((a, b) => cmp(b.entry.createdAt, a.entry.createdAt) || b.rowid - a.rowid)
+        .map(({ entry }) => entry);
+      return out(entries.slice(0, Math.max(0, toNum(limit) ?? 200)));
+    },
+
+    search_tasks: ({ query, limit }) => {
+      // Every word must match (as a prefix); quotes are stripped like search::fts_query.
+      const phrases = String(query ?? '')
+        .split(/\s+/)
+        .map((word) => word.replace(/"/g, ''))
+        .filter((word) => word.length > 0)
+        .map((word) => tokenize(word).map((t) => t.text));
+      if (!phrases.length || phrases.some((p) => p.length === 0)) return [];
+      const hits: { hit: SearchHit; score: number; rowid: number }[] = [];
+      db.tasks.forEach((task, rowid) => {
+        if (task.archivedAt !== null) return;
+        const columns = [task.title, task.descriptionMd].map((text) => ({ text, tokens: tokenize(text) }));
+        const spans = columns.map(() => [] as [number, number][]);
+        for (const phrase of phrases) {
+          let matched = false;
+          columns.forEach((col, i) => {
+            const found = phraseMatches(col.tokens, phrase);
+            if (found.length) matched = true;
+            spans[i].push(...found);
+          });
+          if (!matched) return;
+        }
+        const best = spans[0].length >= spans[1].length ? 0 : 1;
+        // A rough bm25 stand-in: dense hits in short columns rank first, titles count double.
+        const score =
+          (2 * spans[0].length) / (columns[0].tokens.length + 1) + spans[1].length / (columns[1].tokens.length + 1);
+        hits.push({
+          hit: { taskId: task.id, title: task.title, snippet: snippet(columns[best].text, columns[best].tokens, spans[best]) },
+          score,
+          rowid,
+        });
+      });
+      hits.sort((a, b) => b.score - a.score || a.rowid - b.rowid);
+      return out(hits.slice(0, Math.max(0, toNum(limit) ?? 50)).map((h) => h.hit));
+    },
+  };
+}

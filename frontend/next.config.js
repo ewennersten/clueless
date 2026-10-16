@@ -49,6 +49,28 @@ const nextConfig = {
         'prosemirror-gapcursor': resolveFromTiptapPm('prosemirror-gapcursor'),
         'prosemirror-dropcursor': resolveFromTiptapPm('prosemirror-dropcursor'),
       };
+
+      // Browser mock (docs/SPEC.md): in development the Tauri modules resolve to shims
+      // in src/mocks/tauri that delegate to the real module inside Tauri and answer
+      // from the in-memory mock in a plain browser. The real modules stay reachable
+      // as `tauri-real/*`. Production builds are untouched.
+      if (process.env.NODE_ENV === 'development') {
+        // The ESM build, so the shim and the other @tauri-apps modules share one copy.
+        const esm = (specifier) => require.resolve(specifier).replace(/\.cjs$/, '.js');
+        const shim = (name) => path.join(__dirname, 'src/mocks/tauri', `${name}.ts`);
+        const tauriModules = {
+          core: '@tauri-apps/api/core',
+          event: '@tauri-apps/api/event',
+          app: '@tauri-apps/api/app',
+          path: '@tauri-apps/api/path',
+          'plugin-store': '@tauri-apps/plugin-store',
+          'plugin-os': '@tauri-apps/plugin-os',
+        };
+        for (const [name, specifier] of Object.entries(tauriModules)) {
+          config.resolve.alias[`tauri-real/${name}$`] = esm(specifier);
+          config.resolve.alias[`${specifier}$`] = shim(name);
+        }
+      }
     }
     return config;
   },

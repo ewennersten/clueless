@@ -1,0 +1,326 @@
+/**
+ * Browser mock of the Clueless command layer (docs/SPEC.md, "Browser mock").
+ *
+ * `cluelessMockHandlers` implements every command in `CluelessCommands` with the same
+ * rules as the Rust Store (see engine.ts). The Tauri `invoke` shim (mocks/tauri/core.ts)
+ * routes Clueless commands here when the app runs in a plain browser during
+ * development; inside Tauri the real commands are used.
+ *
+ * State is one in-memory database, persisted to localStorage after every mutation.
+ * It is seeded on first load, or when the URL has `?mock=reset`.
+ * Like a transaction, a failing command leaves the database unchanged.
+ */
+import type { ArgsOf, CommandName, ResultOf } from '@/lib/api/clueless';
+import type { CommandError } from '@/bindings/CommandError';
+import type { Placement } from '@/bindings/Placement';
+
+import { commands, emptyDb, Engine, MOCK_DB_VERSION, systemClock, type CommandImpl, type MockDb } from './engine';
+import { buildSeedDatabase } from './seed';
+
+const STORAGE_KEY = 'clueless.mock.v1';
+
+let database: MockDb | null = null;
+
+function storage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function persist(db: MockDb) {
+  try {
+    storage()?.setItem(STORAGE_KEY, JSON.stringify(db));
+  } catch (error) {
+    console.debug('[clueless-mock] could not persist the mock database', error);
+  }
+}
+
+function wantsReset(): boolean {
+  try {
+    return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mock') === 'reset';
+  } catch {
+    return false;
+  }
+}
+
+function load(): MockDb {
+  if (!wantsReset()) {
+    try {
+      const raw = storage()?.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as MockDb;
+        if (parsed && parsed.version === MOCK_DB_VERSION && Array.isArray(parsed.tasks)) return parsed;
+      }
+    } catch (error) {
+      console.debug('[clueless-mock] ignoring an unreadable mock database', error);
+    }
+  }
+  const seeded = buildSeedDatabase();
+  persist(seeded);
+  return seeded;
+}
+
+function current(): MockDb {
+  if (!database) database = load();
+  return database;
+}
+
+/** Throw away all mock data and load the demo seed again. */
+export function resetMockDatabase(): void {
+  database = buildSeedDatabase();
+  persist(database);
+}
+
+/** Run a read-only command. */
+function query<T>(run: (c: CommandImpl) => T): T {
+  return run(commands(new Engine(current(), systemClock)));
+}
+
+/** Run a mutating command on a copy and commit it only if it succeeds. */
+function mutate<T>(run: (c: CommandImpl) => T): T {
+  const work = new Engine(structuredCloneDb(current()), systemClock);
+  const result = run(commands(work));
+  database = work.db;
+  persist(database);
+  return result;
+}
+
+function structuredCloneDb(db: MockDb): MockDb {
+  return JSON.parse(JSON.stringify(db)) as MockDb;
+}
+
+type Handlers = { [K in CommandName]: (args: ArgsOf<K>) => ResultOf<K> | Promise<ResultOf<K>> };
+
+/** One handler per Clueless command. Errors are thrown as `{ code, message }`. */
+export const cluelessMockHandlers: Handlers = {
+  // boards
+  boards_list: (a) => query((c) => c.boards_list(a)),
+  board_create: (a) => mutate((c) => c.board_create(a)),
+  board_update: (a) => mutate((c) => c.board_update(a)),
+  board_reorder: (a) => mutate((c) => c.board_reorder(a)),
+  board_set_archived: (a) => mutate((c) => c.board_set_archived(a)),
+  board_view: (a) => query((c) => c.board_view(a)),
+  // columns
+  column_create: (a) => mutate((c) => c.column_create(a)),
+  column_update: (a) => mutate((c) => c.column_update(a)),
+  column_reorder: (a) => mutate((c) => c.column_reorder(a)),
+  column_delete: (a) => mutate((c) => c.column_delete(a)),
+  // tasks
+  tasks_list: (a) => query((c) => c.tasks_list(a)),
+  task_get: (a) => query((c) => c.task_get(a)),
+  task_create: (a) => mutate((c) => c.task_create(a)),
+  task_update: (a) => mutate((c) => c.task_update(a)),
+  task_set_archived: (a) => mutate((c) => c.task_set_archived(a)),
+  task_set_completed: (a) => mutate((c) => c.task_set_completed(a)),
+  task_add_to_board: (a) => mutate((c) => c.task_add_to_board(a)),
+  task_remove_from_board: (a) => mutate((c) => c.task_remove_from_board(a)),
+  task_move: (a) => mutate((c) => c.task_move(a)),
+  // properties
+  properties_list: (a) => query((c) => c.properties_list(a)),
+  property_create: (a) => mutate((c) => c.property_create(a)),
+  property_update: (a) => mutate((c) => c.property_update(a)),
+  property_reorder: (a) => mutate((c) => c.property_reorder(a)),
+  property_set_archived: (a) => mutate((c) => c.property_set_archived(a)),
+  option_create: (a) => mutate((c) => c.option_create(a)),
+  option_update: (a) => mutate((c) => c.option_update(a)),
+  option_reorder: (a) => mutate((c) => c.option_reorder(a)),
+  option_delete: (a) => mutate((c) => c.option_delete(a)),
+  board_property_set: (a) => mutate((c) => c.board_property_set(a)),
+  board_property_remove: (a) => mutate((c) => c.board_property_remove(a)),
+  board_property_reorder: (a) => mutate((c) => c.board_property_reorder(a)),
+  property_value_set: (a) => mutate((c) => c.property_value_set(a)),
+  // checklist
+  checklist_add: (a) => mutate((c) => c.checklist_add(a)),
+  checklist_update_text: (a) => mutate((c) => c.checklist_update_text(a)),
+  checklist_toggle: (a) => mutate((c) => c.checklist_toggle(a)),
+  checklist_move: (a) => mutate((c) => c.checklist_move(a)),
+  checklist_delete: (a) => mutate((c) => c.checklist_delete(a)),
+  // comments
+  comment_add: (a) => mutate((c) => c.comment_add(a)),
+  comment_update: (a) => mutate((c) => c.comment_update(a)),
+  comment_delete: (a) => mutate((c) => c.comment_delete(a)),
+  // people
+  people_list: (a) => query((c) => c.people_list(a)),
+  person_get_me: (a) => query((c) => c.person_get_me(a)),
+  person_create: (a) => mutate((c) => c.person_create(a)),
+  person_update: (a) => mutate((c) => c.person_update(a)),
+  person_delete: (a) => mutate((c) => c.person_delete(a)),
+  // activity and search
+  activity_for_task: (a) => query((c) => c.activity_for_task(a)),
+  search_tasks: (a) => query((c) => c.search_tasks(a)),
+};
+
+export function isCluelessCommand(name: string): name is CommandName {
+  return Object.prototype.hasOwnProperty.call(cluelessMockHandlers, name);
+}
+
+/** Dispatch one command by name, rejecting with `{ code, message }` like Tauri. */
+export async function invokeCluelessMock(name: CommandName, args: unknown): Promise<unknown> {
+  const handler = cluelessMockHandlers[name] as (args: unknown) => unknown;
+  return handler(args ?? {});
+}
+
+// ---------------------------------------------------------------------------
+// Self-test (development aid): the key rules on a fresh database
+// ---------------------------------------------------------------------------
+
+function check(condition: boolean, message: string) {
+  if (!condition) throw new Error(`clueless mock self-test failed: ${message}`);
+}
+
+function expectCode(run: () => unknown, code: string) {
+  try {
+    run();
+  } catch (error) {
+    check((error as CommandError).code === code, `expected ${code}, got ${JSON.stringify(error)}`);
+    return;
+  }
+  check(false, `expected ${code}, but the command succeeded`);
+}
+
+/**
+ * Exercise completion, the checklist cascade and option deletion on a fresh,
+ * isolated database (the persisted mock data is untouched). Throws on failure.
+ */
+export function runMockSelfTest(): { ok: true; checks: string[] } {
+  const c = commands(new Engine(emptyDb(systemClock), systemClock));
+  const END: Placement = { kind: 'end' };
+  const passed: string[] = [];
+  const board = (name: string) => {
+    const b = c.board_create({
+      input: {
+        name,
+        colorKey: 'blue',
+        placement: END,
+        columns: [
+          { name: 'To do', marksComplete: false },
+          { name: 'Doing', marksComplete: false },
+          { name: 'Done', marksComplete: true },
+        ],
+      },
+    });
+    return { b, cols: c.board_view({ id: b.id }).columns };
+  };
+  const columnOf = (taskId: string, boardId: string) =>
+    c.task_get({ id: taskId }).memberships.find((m) => m.boardId === boardId)?.columnId;
+  const titlesIn = (boardId: string, columnId: string) =>
+    c
+      .board_view({ id: boardId })
+      .cards.filter((card) => card.memberships.some((m) => m.boardId === boardId && m.columnId === columnId))
+      .map((card) => card.task.title);
+
+  // --- completion ---------------------------------------------------------
+  const a = board('A');
+  const b = board('B');
+  const plain = c.board_create({
+    input: { name: 'Plain', colorKey: 'green', placement: END, columns: [{ name: 'List', marksComplete: false }] },
+  });
+  const plainCol = c.board_view({ id: plain.id }).columns[0].id;
+  c.task_create({
+    input: { title: 'Already done', dueHasTime: false, boards: [{ boardId: b.b.id, columnId: b.cols[2].id, placement: END }] },
+  });
+  const t = c.task_create({
+    input: {
+      title: 'T',
+      dueHasTime: false,
+      boards: [
+        { boardId: a.b.id, columnId: a.cols[1].id, placement: END },
+        { boardId: b.b.id, placement: END },
+        { boardId: plain.id, placement: END },
+      ],
+    },
+  }).task.id;
+  c.task_move({ taskId: t, boardId: a.b.id, columnId: a.cols[2].id, placement: END });
+  check(c.task_get({ id: t }).task.completedAt !== null, 'drop into Done completes');
+  check(columnOf(t, a.b.id) === a.cols[2].id, 'origin board keeps the drop');
+  check(columnOf(t, b.b.id) === b.cols[2].id, 'other board moves to Done');
+  check(titlesIn(b.b.id, b.cols[2].id).join() === 'T,Already done', 'other board puts it at the top of Done');
+  check(columnOf(t, plain.id) === plainCol, 'board without Done never moves');
+  c.task_move({ taskId: t, boardId: b.b.id, columnId: b.cols[1].id, placement: END });
+  check(c.task_get({ id: t }).task.completedAt === null, 'moving out of Done re-opens');
+  check(columnOf(t, a.b.id) === a.cols[0].id, 're-open moves other boards to the first normal column');
+  check(columnOf(t, b.b.id) === b.cols[1].id, 're-open keeps the origin drop');
+  c.task_set_completed({ id: t, completed: true });
+  check(columnOf(t, a.b.id) === a.cols[2].id && columnOf(t, b.b.id) === b.cols[2].id, 'checkbox moves every board');
+  c.task_set_completed({ id: t, completed: false });
+  check(columnOf(t, a.b.id) === a.cols[0].id && columnOf(t, b.b.id) === b.cols[0].id, 'unchecking moves every board');
+  c.task_set_completed({ id: t, completed: true });
+  const cBoard = board('C');
+  c.task_add_to_board({ taskId: t, input: { boardId: cBoard.b.id, columnId: cBoard.cols[0].id, placement: END } });
+  check(columnOf(t, cBoard.b.id) === cBoard.cols[2].id, 'a completed task added to a board goes to Done');
+  c.column_update({ id: a.cols[1].id, input: { marksComplete: true } });
+  check(c.task_get({ id: t }).task.completedAt !== null, 'toggling marks complete changes nothing');
+  expectCode(() => c.column_delete({ id: b.cols[2].id, moveCardsTo: null }), 'column_not_empty');
+  expectCode(() => c.task_add_to_board({ taskId: t, input: { boardId: a.b.id, placement: END } }), 'already_on_board');
+  expectCode(() => c.task_create({ input: { title: '  ', dueHasTime: false, boards: [] } }), 'title_required');
+  passed.push('completion');
+
+  // --- checklist cascade --------------------------------------------------
+  const add = (text: string, parentId: string | null) =>
+    c.checklist_add({ taskId: t, parentId, text, placement: END }).id;
+  const parent = add('Parent', null);
+  const child = add('Child', parent);
+  const grandchild = add('Grandchild', child);
+  const sibling = add('Sibling', null);
+  const done = (id: string) => c.task_get({ id: t }).checklist.find((i) => i.id === id)?.done === true;
+  c.checklist_toggle({ id: parent, done: true });
+  check(done(parent) && done(child) && done(grandchild) && !done(sibling), 'checking a parent checks descendants');
+  c.checklist_toggle({ id: grandchild, done: false });
+  check(!done(grandchild) && !done(child) && !done(parent), 'unchecking a child unchecks ancestors');
+  c.checklist_toggle({ id: child, done: true });
+  check(done(child) && done(grandchild) && !done(parent), 'checking the last child does not check the parent');
+  expectCode(() => c.checklist_move({ id: parent, parentId: grandchild, placement: END }), 'invalid_parent');
+  c.checklist_delete({ id: parent });
+  check(c.task_get({ id: t }).checklist.map((i) => i.id).join() === sibling, 'delete removes the subtree');
+  passed.push('checklist');
+
+  // --- option deletion ----------------------------------------------------
+  const color = (label: string) => ({ label, colorKey: 'red' });
+  const prio = c.property_create({
+    input: { name: 'Priority', type: 'select', options: [color('Low'), color('High')], placement: END },
+  });
+  const tags = c.property_create({
+    input: { name: 'Tags', type: 'multi_select', options: [color('x'), color('y')], placement: END },
+  });
+  const [low, high] = prio.options;
+  const [x, y] = tags.options;
+  c.property_value_set({ taskId: t, propertyId: prio.id, value: high.id });
+  c.property_value_set({ taskId: t, propertyId: tags.id, value: [x.id, y.id, x.id] });
+  const values = () => c.tasks_list({ filter: {} }).find((s) => s.task.id === t)?.values ?? {};
+  check(JSON.stringify(values()[tags.id]) === JSON.stringify([x.id, y.id]), 'tags are de-duplicated');
+  c.option_delete({ id: high.id });
+  c.option_delete({ id: x.id });
+  check(!(prio.id in values()), 'deleting the selected option clears the value');
+  check(JSON.stringify(values()[tags.id]) === JSON.stringify([y.id]), 'deleting a tag removes it from lists');
+  c.option_delete({ id: y.id });
+  check(!(tags.id in values()), 'removing the last tag clears the value');
+  expectCode(() => c.property_value_set({ taskId: t, propertyId: prio.id, value: high.id }), 'invalid_property_value');
+  c.property_value_set({ taskId: t, propertyId: prio.id, value: low.id });
+  passed.push('options');
+
+  return { ok: true, checks: passed };
+}
+
+// ---------------------------------------------------------------------------
+// Development handle: window.__cluelessMock in plain browsers
+// ---------------------------------------------------------------------------
+
+declare global {
+  interface Window {
+    __cluelessMock?: {
+      handlers: typeof cluelessMockHandlers;
+      reset: typeof resetMockDatabase;
+      selfTest: typeof runMockSelfTest;
+    };
+  }
+}
+
+if (
+  typeof window !== 'undefined' &&
+  process.env.NODE_ENV === 'development' &&
+  !('__TAURI_INTERNALS__' in window)
+) {
+  window.__cluelessMock = { handlers: cluelessMockHandlers, reset: resetMockDatabase, selfTest: runMockSelfTest };
+}
