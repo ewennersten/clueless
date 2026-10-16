@@ -981,6 +981,7 @@ dependencies = [
  "chrono",
  "cidre",
  "clap 4.6.1",
+ "clueless-core",
  "core-graphics 0.23.2",
  "cpal",
  "criterion",

@@ -26,7 +26,11 @@ impl DatabaseManager {
 
         let pool = SqlitePool::connect(tauri_db_path).await?;
 
-        sqlx::migrate!("./migrations").run(&pool).await?;
+        // All migrations (Meetily baseline + Clueless) live in the clueless-core crate.
+        clueless_core::MIGRATOR
+            .run(&pool)
+            .await
+            .map_err(|e| sqlx::Error::Migrate(Box::new(e)))?;
 
         Ok(DatabaseManager { pool })
     }

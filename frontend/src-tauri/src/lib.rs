@@ -37,6 +37,7 @@ pub(crate) use perf_trace;
 // Declare audio module
 pub mod api;
 pub mod audio;
+pub mod clueless_commands;
 pub mod config;
 pub mod console_utils;
 pub mod database;
@@ -601,6 +602,54 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            // Clueless data model (crates/clueless-core via clueless_commands)
+            clueless_commands::boards_list,
+            clueless_commands::board_create,
+            clueless_commands::board_update,
+            clueless_commands::board_reorder,
+            clueless_commands::board_set_archived,
+            clueless_commands::board_view,
+            clueless_commands::column_create,
+            clueless_commands::column_update,
+            clueless_commands::column_reorder,
+            clueless_commands::column_delete,
+            clueless_commands::tasks_list,
+            clueless_commands::task_get,
+            clueless_commands::task_create,
+            clueless_commands::task_update,
+            clueless_commands::task_set_archived,
+            clueless_commands::task_set_completed,
+            clueless_commands::task_add_to_board,
+            clueless_commands::task_remove_from_board,
+            clueless_commands::task_move,
+            clueless_commands::properties_list,
+            clueless_commands::property_create,
+            clueless_commands::property_update,
+            clueless_commands::property_reorder,
+            clueless_commands::property_set_archived,
+            clueless_commands::option_create,
+            clueless_commands::option_update,
+            clueless_commands::option_reorder,
+            clueless_commands::option_delete,
+            clueless_commands::board_property_set,
+            clueless_commands::board_property_remove,
+            clueless_commands::board_property_reorder,
+            clueless_commands::property_value_set,
+            clueless_commands::checklist_add,
+            clueless_commands::checklist_update_text,
+            clueless_commands::checklist_toggle,
+            clueless_commands::checklist_move,
+            clueless_commands::checklist_delete,
+            clueless_commands::comment_add,
+            clueless_commands::comment_update,
+            clueless_commands::comment_delete,
+            clueless_commands::people_list,
+            clueless_commands::person_get_me,
+            clueless_commands::person_create,
+            clueless_commands::person_update,
+            clueless_commands::person_delete,
+            clueless_commands::activity_for_task,
+            clueless_commands::search_tasks,
             start_recording,
             stop_recording,
             is_recording,

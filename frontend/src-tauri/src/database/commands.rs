@@ -12,53 +12,23 @@ pub async fn check_first_launch(app: AppHandle) -> Result<bool, String> {
         .map_err(|e| format!("Failed to check first launch: {}", e))
 }
 
-/// Initialize a fresh database with default local model settings
+/// Kept for the onboarding flow: the database is opened at startup now, so this only
+/// opens it if startup could not (and is a no-op otherwise).
 #[tauri::command]
 pub async fn initialize_fresh_database(app: AppHandle) -> Result<(), String> {
-    info!("Initializing fresh database");
-
-    let db_manager = DatabaseManager::new_from_app_handle(&app)
-        .await
-        .map_err(|e| {
-            error!("Failed to initialize fresh database: {}", e);
-            format!("Failed to initialize database: {}", e)
-        })?;
-
-    // Update app state with the new manager
-    app.manage(AppState { db_manager: db_manager.clone() });
-
-    // Set default model configuration for fresh installs
-    let pool = db_manager.pool();
-    
-    let default_summary_model = crate::summary::summary_engine::commands::get_recommended_summary_model_for_current_system()
-        .unwrap_or("qwen3.5:2b");
-
-    // Default Summary Model: Built-in AI (Qwen recommendation for this system)
-    if let Err(e) = crate::database::repositories::setting::SettingsRepository::save_model_config(
-        pool,
-        "builtin-ai",
-        default_summary_model,
-        "large-v3", // Default whisper model (unused for builtin but required)
-        None,
-    ).await {
-        error!("Failed to set default summary model config: {}", e);
+    if app.try_state::<AppState>().is_none() {
+        info!("Database was not opened at startup; opening it now");
+        let db_manager = DatabaseManager::new_from_app_handle(&app)
+            .await
+            .map_err(|e| {
+                error!("Failed to initialize database: {}", e);
+                format!("Failed to initialize database: {}", e)
+            })?;
+        super::setup::seed_default_settings(db_manager.pool()).await;
+        app.manage(AppState { db_manager });
     }
-
-    // Default Transcription Model: Parakeet
-    if let Err(e) = crate::database::repositories::setting::SettingsRepository::save_transcript_config(
-        pool,
-        "parakeet",
-        crate::config::DEFAULT_PARAKEET_MODEL,
-    ).await {
-        error!("Failed to set default transcription model config: {}", e);
-    }
-
-    info!("Fresh database initialized successfully with default models");
-
-    // Emit event to notify frontend that database is ready
     app.emit("database-initialized", ())
         .map_err(|e| format!("Failed to emit database-initialized event: {}", e))?;
-
     Ok(())
 }
 
