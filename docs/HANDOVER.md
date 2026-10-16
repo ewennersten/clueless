@@ -36,11 +36,29 @@ each phase.
 Symmetric global completion; onboarding never blocks the task manager; legacy UI
 ratchet; clean migration baseline; dark default; ffmpeg from official sources.
 
-## Not yet verified by hand
-1. Recording + Parakeet download (checksum) + transcript in the real app.
-2. Release build (`pnpm tauri build`): the strict CSP must not block Next's inline
-   scripts (dev uses a looser `devCsp`).
-3. Drag and drop and persistence in the real Tauri window.
+## Manual tests the user still needs to run (help them through these)
+Run in a normal terminal from `~/Developer/clueless/frontend`. Report results back
+into this file (or ROADMAP) and fix anything that fails.
+
+1. **Real app basics** — `pnpm tauri:dev` (first build takes a few minutes).
+   - Create a board, add tasks, drag cards between columns; dragging into Done
+     must complete the task, dragging out must re-open it.
+   - Quit from the menu bar (Quit, not just closing the window), start again:
+     everything must still be there. Data:
+     `~/Library/Application Support/io.github.ewennersten.clueless/clueless.sqlite`.
+   - Settings → General → switch to Svenska: UI and the menu-bar menu change.
+2. **Recording and transcription** — in the real app, go to **Meetings**.
+   - Onboarding: grant microphone + system audio, download Parakeet (~670 MB from
+     huggingface.co; the download fails if a checksum doesn't match).
+   - Record ~30 s, stop: a transcript must appear, and no audio file may be saved
+     (auto_save is off by default).
+3. **Release build / CSP** — `pnpm tauri build`, then open the `.app` under
+   `~/Developer/clueless/target/release/bundle/macos/`.
+   - All tasks must render. A blank white window means the strict CSP blocks
+     Next's inline scripts: check the webview console, then adjust `script-src`
+     handling in `src-tauri/tauri.conf.json` (prefer hashes over 'unsafe-inline').
+4. **Optional quick check without Rust** — `pnpm dev`, open http://localhost:3118
+   (browser mock with demo data; `?mock=reset` restores it).
 
 ## Open items / follow-ups
 - Ollama non-loopback warning: Rust logs it and `ollama_is_local_endpoint` exists,
