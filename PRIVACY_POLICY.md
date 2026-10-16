@@ -1,127 +1,56 @@
-# Meetily Privacy Policy
+# Privacy
 
-*Last updated: [Current Date]*
+Clueless is a desktop app that runs entirely on your computer. This document describes
+what it stores and what, if anything, ever leaves your machine. It applies to the
+source code in this repository; if you run a modified build, check its changes.
 
-## Our Privacy-First Commitment
+## The short version
 
-Meetily is built on the principle that your meeting data should remain private and under your control. This privacy policy explains how we handle data in our open-source meeting assistant.
+- **Nothing you create leaves your computer.** Tasks, boards, people, meeting
+  transcripts, summaries and notes are stored in a local SQLite database.
+- **No telemetry.** No analytics, crash reports, usage statistics or identifiers are
+  collected or sent anywhere.
+- **No accounts, no server, no sync, no auto-updater, no license checks.**
+- **Audio is not kept.** By default recordings are not saved to disk; audio is
+  processed in memory for transcription. (A later version adds a short-lived
+  temporary audio file for a higher-accuracy pass, deleted as soon as that pass
+  finishes.)
 
-## Data Processing Philosophy
+## What is stored, and where
 
-### Local-First Processing
-- **Meeting transcription**: Processed entirely on your device using local Whisper models
-- **Audio recordings**: Never transmitted to external servers
-- **Meeting content**: Remains on your infrastructure
-- **AI summaries**: Generated locally or through your chosen LLM provider
+All data lives in the app's data directory
+(`~/Library/Application Support/io.github.ewennersten.clueless/` on macOS):
 
-### Your Data Ownership
-- You own all meeting data, transcripts, and recordings
-- Data is stored locally on your device
-- No vendor lock-in - export your data anytime
-- Complete control over data retention and deletion
+| Data | Where |
+|---|---|
+| Boards, tasks, properties, people, comments, activity history | `clueless.sqlite` |
+| Meeting transcripts, summaries and notes | `clueless.sqlite` |
+| Preferences (language, devices, shortcuts) | small JSON files next to the database |
+| Downloaded models (speech recognition, language models) | the `models` folders in the data directory |
 
-## Usage Analytics
+You can delete any of it at any time; removing the data directory removes everything.
 
-### What We Collect
-Usage analytics is optional and off by default. When you choose to enable it, Meetily collects minimal, anonymized usage data:
+## Network access
 
-**Application Usage:**
-- Feature usage patterns (which tools you use most)
-- Session duration and frequency
-- Performance metrics (transcription success rates, error frequencies)
-- UI interaction patterns (button clicks, navigation flows)
+The app itself contacts the network **only** when you explicitly download a model.
+Those downloads come from Hugging Face (`huggingface.co`), are pinned to fixed
+revisions and, where available, verified with checksums. No information about you or
+your data is sent with these requests beyond what any HTTPS download involves (your IP
+address and a standard user agent).
 
-**Technical Metrics:**
-- Application version and platform information
-- Error logs and crash reports (anonymized)
-- Performance benchmarks (processing times, resource usage)
+If you choose Ollama as the summary provider, Clueless sends meeting text to the
+Ollama server you configure. By default that is `localhost` — your own computer. If
+you point it at another machine, the app warns you, because meeting text would then
+leave this computer.
 
-### What We DON'T Collect
-We never collect:
-- ❌ Meeting content, transcripts, or recordings
-- ❌ Personal information or identifiable data
-- ❌ File names, meeting titles, or metadata
-- ❌ Audio data or voice patterns
-- ❌ Participant names or contact information
-- ❌ LLM conversations or AI-generated content
+The complete list of hosts, including those used only when building from source, is in
+[docs/NETWORK.md](docs/NETWORK.md).
 
-### Why We Collect This Data
-When enabled, analytics helps us with:
-- **Product Quality**: Identifying and fixing bugs that impact user experience
-- **Performance Optimization**: Understanding resource usage and system bottlenecks
-- **Security**: Detecting potential security issues and vulnerabilities
-- **Feature Development**: Making data-driven decisions about new features
-- **Open Source Sustainability**: Ensuring the project meets user needs effectively
+## Permissions
 
-### Analytics Implementation
-- **Provider**: PostHog (privacy-focused analytics platform)
-- **Default**: Off by default; analytics starts only after you enable it in settings
-- **Anonymization**: All data linked to generated user IDs only - no personal identification
-- **Data retention**: 12 months maximum, then automatically deleted
-- **Encryption**: All data encrypted in transit using industry-standard protocols
-- **Location**: Data processed in accordance with PostHog's privacy policy
-- **Access Control**: Strictly limited to core development team members
+On macOS, Clueless asks for microphone access and for system-audio / screen-recording
+access, which are needed to transcribe meetings. They are only used while you record.
 
-## Third-Party Services
+## Changes
 
-### LLM Providers (Optional)
-If you choose to use external LLM providers:
-- **Anthropic Claude**: Subject to Anthropic's privacy policy
-- **Groq**: Subject to Groq's privacy policy
-- **Local Ollama**: Processed entirely on your device
-
-### Analytics Service (Optional)
-- **PostHog**: Used for usage analytics when enabled
-- **Data**: Only anonymized usage patterns, no meeting content
-- **Control**: Completely optional, off by default, and user-controlled
-
-## Your Privacy Rights
-
-### Data Control
-- **Access**: View all data stored locally on your device
-- **Export**: Export your data in standard formats
-- **Delete**: Remove all data from your device
-
-
-### Analytics Transparency
-- **Open source**: Full analytics implementation available for review in our source code
-- **Opt-in**: New and existing installs have analytics disabled until you turn it on
-- **Questions**: Contact us for any analytics-related concerns
-
-## Data Security
-
-### Local Security
-- Data encrypted at rest using your device's security features
-- No transmission of sensitive meeting data
-- Standard file system permissions protect your data
-
-### Open Source Transparency
-- Full source code available for security review
-- Community-audited privacy implementations
-- No hidden data collection or tracking
-
-## Changes to This Policy
-
-We will notify users of any material changes to this privacy policy through:
-- Updates to this document in our GitHub repository
-- Release notes for application updates
-- In-app notifications for significant privacy changes
-
-## Contact Us
-
-For privacy-related questions or concerns:
-- **GitHub Issues**: [Create an issue](https://github.com/Zackriya-Solutions/meeting-minutes/issues)
-- **Email**: [Contact form](https://www.zackriya.com/service-interest-form/)
-- **Community**: [Discord](https://discord.gg/crRymMQBFH)
-
-## Open Source Commitment
-
-As an open-source project under MIT license, you can:
-- Review our complete privacy implementation
-- Modify data handling to meet your requirements
-- Deploy entirely on your own infrastructure
-- Contribute to privacy improvements
-
----
-
-*This privacy policy applies to Meetily v0.0.5 and later versions. For enterprise deployments, additional privacy controls may be available.*
+Changes to this document are tracked in the repository history.

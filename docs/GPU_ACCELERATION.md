@@ -1,10 +1,10 @@
 # GPU Acceleration Guide
 
-Meetily supports GPU acceleration for transcription, which can significantly improve performance. This guide provides detailed information on how to set up and configure GPU acceleration for your system.
+Clueless supports GPU acceleration for transcription, which can significantly improve performance. This guide provides detailed information on how to set up and configure GPU acceleration for your system.
 
 ## Supported Backends
 
-Meetily uses the `whisper-rs` library, which supports several GPU acceleration backends:
+Clueless uses the `whisper-rs` library, which supports several GPU acceleration backends:
 
 *   **CUDA:** For NVIDIA GPUs.
 *   **Metal:** For Apple Silicon and modern Intel-based Macs.
@@ -44,14 +44,10 @@ Then, you would build the application using the standard `pnpm tauri:build` comm
 
 ## Platform-Specific Instructions
 
-### Linux
-
-For detailed instructions on setting up GPU acceleration on Linux, please refer to the [Linux build instructions](BUILDING.md#--building-on-linux).
-
 ### macOS
 
 On macOS, Metal GPU acceleration is enabled by default. No additional configuration is required.
 
-### Windows
+### Windows (planned)
 
-To enable GPU acceleration on Windows, you will need to install the appropriate toolkit for your GPU (e.g., the CUDA Toolkit for NVIDIA GPUs) and then build the application with the corresponding feature flag enabled.
+Windows support is planned but not yet built. To enable GPU acceleration on Windows, you will need to install the appropriate toolkit for your GPU (e.g., the CUDA Toolkit for NVIDIA GPUs) and then build the application with the corresponding feature flag enabled.

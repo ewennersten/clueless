@@ -1,10 +1,10 @@
 [package]
-name = "meetily"
-version = "0.4.1"
-description = "A Tauri App for meeting minutes"
-authors = ["Sujith S"]
+name = "clueless"
+version = "0.1.0"
+description = "Clueless: a local-only task manager whose meetings are transcribed on-device and turned into tasks"
+authors = ["ewennersten", "Zackriya Solutions (Meetily, original authors)"]
 license = "MIT"
-repository = "https://github.com/Zackriya-Solutions/meeting-minutes"
+repository = "https://github.com/ewennersten/clueless"
 edition = "2021"
 rust-version = "1.77"
 
