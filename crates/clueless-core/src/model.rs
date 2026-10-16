@@ -37,6 +37,7 @@ pub struct Column {
     pub color_key: Option<String>,
     pub position: String,
     pub marks_complete: bool,
+    #[ts(type = "number | null")]
     pub wip_limit: Option<i64>,
     pub created_at: String,
     pub updated_at: String,
@@ -55,7 +56,9 @@ pub struct Task {
     pub completed_at: Option<String>,
     pub source_meeting_id: Option<String>,
     pub source_quote: Option<String>,
+    #[ts(type = "number | null")]
     pub source_start_ms: Option<i64>,
+    #[ts(type = "number | null")]
     pub source_end_ms: Option<i64>,
     pub archived_at: Option<String>,
     pub created_at: String,
@@ -241,7 +244,9 @@ pub struct TaskSummary {
     pub memberships: Vec<Membership>,
     /// Property id → value.
     pub values: BTreeMap<String, Value>,
+    #[ts(type = "number")]
     pub checklist_total: i64,
+    #[ts(type = "number")]
     pub checklist_done: i64,
 }
 
@@ -351,7 +356,7 @@ pub struct CreateColumnInput {
     #[serde(default)]
     pub marks_complete: bool,
     #[serde(default)]
-    #[ts(optional)]
+    #[ts(optional, type = "number")]
     pub wip_limit: Option<i64>,
     #[serde(default)]
     pub placement: Placement,
@@ -371,7 +376,7 @@ pub struct UpdateColumnInput {
     #[ts(optional)]
     pub marks_complete: Option<bool>,
     #[serde(default, deserialize_with = "double_option")]
-    #[ts(optional)]
+    #[ts(optional, type = "number | null")]
     pub wip_limit: Option<Option<i64>>,
 }
 
@@ -422,9 +427,9 @@ pub struct TaskSource {
     pub meeting_id: Option<String>,
     #[ts(optional)]
     pub quote: Option<String>,
-    #[ts(optional)]
+    #[ts(optional, type = "number")]
     pub start_ms: Option<i64>,
-    #[ts(optional)]
+    #[ts(optional, type = "number")]
     pub end_ms: Option<i64>,
 }
 

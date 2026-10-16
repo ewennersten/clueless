@@ -11,4 +11,4 @@ export type TaskSummary = { task: Task, memberships: Array<Membership>,
 /**
  * Property id → value.
  */
-values: { [key in string]: JsonValue }, checklistTotal: bigint, checklistDone: bigint, };
+values: { [key in string]: JsonValue }, checklistTotal: number, checklistDone: number, };
