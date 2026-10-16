@@ -1,0 +1,4 @@
+# ts-rs writes the TypeScript bindings for crates/clueless-core here when
+# `cargo test -p clueless-core` runs (see `pnpm bindings`).
+[env]
+TS_RS_EXPORT_DIR = { value = "frontend/src/bindings", relative = true }

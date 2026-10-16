@@ -1,0 +1,581 @@
+//! Domain types shared with the frontend. Everything here is exported to TypeScript
+//! (`frontend/src/bindings/`) with ts-rs and serialized as camelCase.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+use sqlx::FromRow;
+use ts_rs::TS;
+
+use crate::order::Placement;
+
+// ---------------------------------------------------------------------------
+// Rows
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Board {
+    pub id: String,
+    pub name: String,
+    pub color_key: String,
+    pub position: String,
+    pub archived_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Column {
+    pub id: String,
+    pub board_id: String,
+    pub name: String,
+    pub color_key: Option<String>,
+    pub position: String,
+    pub marks_complete: bool,
+    pub wip_limit: Option<i64>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Task {
+    pub id: String,
+    pub title: String,
+    pub description_md: String,
+    pub assignee_person_id: Option<String>,
+    pub due_at: Option<String>,
+    pub due_has_time: bool,
+    pub completed_at: Option<String>,
+    pub source_meeting_id: Option<String>,
+    pub source_quote: Option<String>,
+    pub source_start_ms: Option<i64>,
+    pub source_end_ms: Option<i64>,
+    pub archived_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// A task's place on one board.
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Membership {
+    pub board_id: String,
+    pub task_id: String,
+    pub column_id: String,
+    pub position: String,
+    pub added_at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PropertyType {
+    Select,
+    MultiSelect,
+    Checkbox,
+    Slider,
+    Number,
+    Text,
+    Date,
+    Person,
+    Url,
+}
+
+impl PropertyType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PropertyType::Select => "select",
+            PropertyType::MultiSelect => "multi_select",
+            PropertyType::Checkbox => "checkbox",
+            PropertyType::Slider => "slider",
+            PropertyType::Number => "number",
+            PropertyType::Text => "text",
+            PropertyType::Date => "date",
+            PropertyType::Person => "person",
+            PropertyType::Url => "url",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "select" => PropertyType::Select,
+            "multi_select" => PropertyType::MultiSelect,
+            "checkbox" => PropertyType::Checkbox,
+            "slider" => PropertyType::Slider,
+            "number" => PropertyType::Number,
+            "text" => PropertyType::Text,
+            "date" => PropertyType::Date,
+            "person" => PropertyType::Person,
+            "url" => PropertyType::Url,
+            _ => return None,
+        })
+    }
+
+    pub fn has_options(self) -> bool {
+        matches!(self, PropertyType::Select | PropertyType::MultiSelect)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PropertyOption {
+    pub id: String,
+    pub property_id: String,
+    pub label: String,
+    pub color_key: String,
+    pub position: String,
+}
+
+/// A property in the global library, with its options (for select / tags).
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PropertyDef {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: PropertyType,
+    /// Type-specific settings, e.g. `{ "min": 0, "max": 10, "step": 1, "unit": "h" }`.
+    pub config: Value,
+    pub position: String,
+    pub archived_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub options: Vec<PropertyOption>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BoardProperty {
+    pub board_id: String,
+    pub property_id: String,
+    pub position: String,
+    pub show_on_card: bool,
+    pub show_in_list: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PropertyValue {
+    pub task_id: String,
+    pub property_id: String,
+    pub value: Value,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChecklistItem {
+    pub id: String,
+    pub task_id: String,
+    pub parent_id: Option<String>,
+    pub text: String,
+    pub done: bool,
+    pub position: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Comment {
+    pub id: String,
+    pub task_id: String,
+    pub body_md: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Person {
+    pub id: String,
+    pub display_name: String,
+    pub organization: Option<String>,
+    pub email: Option<String>,
+    pub aliases: Vec<String>,
+    pub notes: Option<String>,
+    pub is_me: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ActivityEntry {
+    pub id: String,
+    pub task_id: Option<String>,
+    pub entity_type: String,
+    pub entity_id: String,
+    pub action: String,
+    pub payload: Value,
+    pub created_at: String,
+}
+
+// ---------------------------------------------------------------------------
+// Read models
+// ---------------------------------------------------------------------------
+
+/// A task as shown in lists and on cards: the global fields plus the boards it is on
+/// and all its property values.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TaskSummary {
+    pub task: Task,
+    pub memberships: Vec<Membership>,
+    /// Property id → value.
+    pub values: BTreeMap<String, Value>,
+    pub checklist_total: i64,
+    pub checklist_done: i64,
+}
+
+/// Everything about one task, for the task drawer.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TaskDetail {
+    pub task: Task,
+    pub memberships: Vec<Membership>,
+    pub values: Vec<PropertyValue>,
+    pub checklist: Vec<ChecklistItem>,
+    pub comments: Vec<Comment>,
+}
+
+/// One board ready to render as Kanban or list.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BoardView {
+    pub board: Board,
+    pub columns: Vec<Column>,
+    /// The board's chosen properties, in display order, with their definitions.
+    pub properties: Vec<BoardPropertyView>,
+    /// Cards sorted by column position, then card position.
+    pub cards: Vec<TaskSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BoardPropertyView {
+    pub board_property: BoardProperty,
+    pub property: PropertyDef,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SearchHit {
+    pub task_id: String,
+    pub title: String,
+    /// Matched text with `[` `]` around hits, for highlighting.
+    pub snippet: String,
+}
+
+// ---------------------------------------------------------------------------
+// Inputs
+// ---------------------------------------------------------------------------
+
+/// Deserialize a field that distinguishes "absent" (`None`) from "set to null"
+/// (`Some(None)`), for patch inputs.
+pub(crate) fn double_option<'de, D, T>(de: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(de).map(Some)
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NewColumnSpec {
+    pub name: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub color_key: Option<String>,
+    #[serde(default)]
+    pub marks_complete: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CreateBoardInput {
+    pub name: String,
+    pub color_key: String,
+    /// Columns to create with the board, in order.
+    #[serde(default)]
+    pub columns: Vec<NewColumnSpec>,
+    #[serde(default)]
+    pub placement: Placement,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdateBoardInput {
+    #[serde(default)]
+    #[ts(optional)]
+    pub name: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub color_key: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CreateColumnInput {
+    pub board_id: String,
+    pub name: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub color_key: Option<String>,
+    #[serde(default)]
+    pub marks_complete: bool,
+    #[serde(default)]
+    #[ts(optional)]
+    pub wip_limit: Option<i64>,
+    #[serde(default)]
+    pub placement: Placement,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdateColumnInput {
+    #[serde(default)]
+    #[ts(optional)]
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[ts(optional)]
+    pub color_key: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub marks_complete: Option<bool>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[ts(optional)]
+    pub wip_limit: Option<Option<i64>>,
+}
+
+/// Where a new task goes on a board.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BoardPlacement {
+    pub board_id: String,
+    /// Defaults to the board's first column (or first "marks complete" column for a
+    /// completed task).
+    #[serde(default)]
+    #[ts(optional)]
+    pub column_id: Option<String>,
+    #[serde(default)]
+    pub placement: Placement,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CreateTaskInput {
+    pub title: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub description_md: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub assignee_person_id: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub due_at: Option<String>,
+    #[serde(default)]
+    pub due_has_time: bool,
+    /// Boards to put the task on right away.
+    #[serde(default)]
+    pub boards: Vec<BoardPlacement>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub source: Option<TaskSource>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TaskSource {
+    #[ts(optional)]
+    pub meeting_id: Option<String>,
+    #[ts(optional)]
+    pub quote: Option<String>,
+    #[ts(optional)]
+    pub start_ms: Option<i64>,
+    #[ts(optional)]
+    pub end_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdateTaskInput {
+    #[serde(default)]
+    #[ts(optional)]
+    pub title: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub description_md: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[ts(optional)]
+    pub assignee_person_id: Option<Option<String>>,
+    /// Set or clear the due date. `dueHasTime` says whether it includes a time.
+    #[serde(default, deserialize_with = "double_option")]
+    #[ts(optional)]
+    pub due_at: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub due_has_time: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TaskFilter {
+    #[serde(default)]
+    #[ts(optional)]
+    pub board_id: Option<String>,
+    /// Default: true.
+    #[serde(default)]
+    #[ts(optional)]
+    pub include_completed: Option<bool>,
+    /// Default: false.
+    #[serde(default)]
+    #[ts(optional)]
+    pub include_archived: Option<bool>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub assignee_person_id: Option<String>,
+    /// Only tasks that are on no board. Default: false.
+    #[serde(default)]
+    #[ts(optional)]
+    pub without_board: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CreatePropertyInput {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: PropertyType,
+    #[serde(default)]
+    #[ts(optional)]
+    pub config: Option<Value>,
+    #[serde(default)]
+    pub options: Vec<NewOptionSpec>,
+    #[serde(default)]
+    pub placement: Placement,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NewOptionSpec {
+    pub label: String,
+    pub color_key: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdatePropertyInput {
+    #[serde(default)]
+    #[ts(optional)]
+    pub name: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub config: Option<Value>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdateOptionInput {
+    #[serde(default)]
+    #[ts(optional)]
+    pub label: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub color_key: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SetBoardPropertyInput {
+    pub board_id: String,
+    pub property_id: String,
+    /// Default: true.
+    #[serde(default)]
+    #[ts(optional)]
+    pub show_on_card: Option<bool>,
+    /// Default: true.
+    #[serde(default)]
+    #[ts(optional)]
+    pub show_in_list: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PersonInput {
+    pub display_name: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub organization: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub notes: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn patch_distinguishes_absent_from_null() {
+        let absent: UpdateTaskInput = serde_json::from_str("{}").unwrap();
+        assert_eq!(absent.assignee_person_id, None);
+        let cleared: UpdateTaskInput =
+            serde_json::from_str(r#"{"assigneePersonId":null}"#).unwrap();
+        assert_eq!(cleared.assignee_person_id, Some(None));
+        let set: UpdateTaskInput = serde_json::from_str(r#"{"assigneePersonId":"p1"}"#).unwrap();
+        assert_eq!(set.assignee_person_id, Some(Some("p1".into())));
+    }
+
+    #[test]
+    fn placement_wire_format() {
+        let p: Placement = serde_json::from_str(r#"{"kind":"after","id":"x"}"#).unwrap();
+        assert_eq!(p, Placement::After("x".into()));
+        let p: Placement = serde_json::from_str(r#"{"kind":"end"}"#).unwrap();
+        assert_eq!(p, Placement::End);
+    }
+}
