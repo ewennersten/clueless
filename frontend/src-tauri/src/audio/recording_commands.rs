@@ -361,8 +361,9 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
                 (prefs.auto_save, prefs.preferred_mic_device, prefs.preferred_system_device)
             }
             Err(e) => {
-                warn!("Failed to load recording preferences, using defaults: {}", e);
-                (true, None, None)
+                // Privacy default: never write audio to disk unless the user opted in
+                warn!("Failed to load recording preferences, using defaults (audio not saved): {}", e);
+                (false, None, None)
             }
         };
 
@@ -566,8 +567,8 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
             prefs.auto_save
         }
         Err(e) => {
-            warn!("Failed to load recording preferences, defaulting to auto_save=true: {}", e);
-            true // Default to saving if preferences can't be loaded
+            warn!("Failed to load recording preferences, defaulting to auto_save=false: {}", e);
+            false // Privacy default: never write audio to disk unless the user opted in
         }
     };
 

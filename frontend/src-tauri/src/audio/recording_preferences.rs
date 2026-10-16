@@ -14,6 +14,9 @@ use crate::audio::capture::AudioCaptureBackend;
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct RecordingPreferences {
     pub save_folder: PathBuf,
+    /// Whether recordings are written to disk. Off by default: Clueless keeps no audio
+    /// unless the user explicitly opts in.
+    #[serde(default)]
     pub auto_save: bool,
     pub file_format: String,
     #[serde(default)]
@@ -29,7 +32,7 @@ impl Default for RecordingPreferences {
     fn default() -> Self {
         Self {
             save_folder: get_default_recordings_folder(),
-            auto_save: true,
+            auto_save: false,
             file_format: "mp4".to_string(),
             preferred_mic_device: None,
             preferred_system_device: None,
@@ -385,3 +388,20 @@ pub async fn get_audio_backend_info() -> Result<Vec<BackendInfo>, String> {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audio_is_not_saved_by_default() {
+        assert!(!RecordingPreferences::default().auto_save);
+    }
+
+    #[test]
+    fn missing_auto_save_field_means_not_saved() {
+        let prefs: RecordingPreferences =
+            serde_json::from_str(r#"{"save_folder":"/tmp","file_format":"mp4"}"#).unwrap();
+        assert!(!prefs.auto_save);
+    }
+}
