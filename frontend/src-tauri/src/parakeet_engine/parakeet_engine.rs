@@ -85,6 +85,8 @@ pub struct ModelInfo {
 struct ArtifactSpec {
     filename: &'static str,
     exact_bytes: u64,
+    /// Expected SHA-256 (lowercase hex). Checked whenever a complete file is accepted.
+    sha256: Option<&'static str>,
 }
 
 struct ModelSpec {
@@ -103,18 +105,52 @@ impl ModelSpec {
     }
 }
 
+// Hashes are the Hugging Face LFS object ids (SHA-256) at the pinned revisions;
+// vocab.txt is not in LFS, so its hash was computed from the pinned file.
 const PARAKEET_V3_ARTIFACTS: &[ArtifactSpec] = &[
-    ArtifactSpec { filename: "encoder-model.int8.onnx", exact_bytes: 652_183_999 },
-    ArtifactSpec { filename: "decoder_joint-model.int8.onnx", exact_bytes: 18_202_004 },
-    ArtifactSpec { filename: "nemo128.onnx", exact_bytes: 139_764 },
-    ArtifactSpec { filename: "vocab.txt", exact_bytes: 93_939 },
+    ArtifactSpec {
+        filename: "encoder-model.int8.onnx",
+        exact_bytes: 652_183_999,
+        sha256: Some("6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09"),
+    },
+    ArtifactSpec {
+        filename: "decoder_joint-model.int8.onnx",
+        exact_bytes: 18_202_004,
+        sha256: Some("eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70"),
+    },
+    ArtifactSpec {
+        filename: "nemo128.onnx",
+        exact_bytes: 139_764,
+        sha256: Some("a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f"),
+    },
+    ArtifactSpec {
+        filename: "vocab.txt",
+        exact_bytes: 93_939,
+        sha256: Some("d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
+    },
 ];
 
 const PARAKEET_V2_ARTIFACTS: &[ArtifactSpec] = &[
-    ArtifactSpec { filename: "encoder-model.int8.onnx", exact_bytes: 652_184_014 },
-    ArtifactSpec { filename: "decoder_joint-model.int8.onnx", exact_bytes: 8_998_286 },
-    ArtifactSpec { filename: "nemo128.onnx", exact_bytes: 139_764 },
-    ArtifactSpec { filename: "vocab.txt", exact_bytes: 9_384 },
+    ArtifactSpec {
+        filename: "encoder-model.int8.onnx",
+        exact_bytes: 652_184_014,
+        sha256: Some("3e0581fda6ab843888b51e56d7ee78b6d5bc3237ec113af1f732d1d5286aa155"),
+    },
+    ArtifactSpec {
+        filename: "decoder_joint-model.int8.onnx",
+        exact_bytes: 8_998_286,
+        sha256: Some("a449f49acd68979d418651dd2dcb737cc0f1bf0225e009e29ee326354edbf7d3"),
+    },
+    ArtifactSpec {
+        filename: "nemo128.onnx",
+        exact_bytes: 139_764,
+        sha256: Some("a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f"),
+    },
+    ArtifactSpec {
+        filename: "vocab.txt",
+        exact_bytes: 9_384,
+        sha256: Some("ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"),
+    },
 ];
 
 const PARAKEET_MODEL_SPECS: &[ModelSpec] = &[
@@ -124,7 +160,8 @@ const PARAKEET_MODEL_SPECS: &[ModelSpec] = &[
         quantization: QuantizationType::Int8,
         speed: "Ultra Fast (v3)",
         description: "Real time on M4 Max, latest version with int8 quantization",
-        source_base_url: "https://meetily.towardsgeneralintelligence.com/models/parakeet-tdt-0.6b-v3-onnx",
+        // NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), ONNX export by istupakov, pinned revision
+        source_base_url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
         artifacts: PARAKEET_V3_ARTIFACTS,
     },
     ModelSpec {
@@ -723,6 +760,43 @@ impl ParakeetEngine {
             .transpose()
     }
 
+    /// Check a complete artifact against its pinned SHA-256. A mismatching file is
+    /// deleted so the next attempt downloads it again.
+    async fn verify_artifact_hash(file_path: &Path, artifact: &ArtifactSpec) -> Result<()> {
+        let Some(expected) = artifact.sha256 else {
+            return Ok(());
+        };
+        let path = file_path.to_path_buf();
+        let actual = tokio::task::spawn_blocking(move || -> std::io::Result<String> {
+            use sha2::{Digest, Sha256};
+            use std::io::Read;
+            let mut file = std::fs::File::open(&path)?;
+            let mut hasher = Sha256::new();
+            let mut buf = vec![0_u8; 1 << 20];
+            loop {
+                let n = file.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                hasher.update(&buf[..n]);
+            }
+            Ok(format!("{:x}", hasher.finalize()))
+        })
+        .await
+        .map_err(|error| anyhow!("Hashing {} failed: {}", artifact.filename, error))?
+        .map_err(|error| anyhow!("Failed to read {} for hashing: {}", artifact.filename, error))?;
+        if actual != expected {
+            let _ = fs::remove_file(file_path).await;
+            return Err(anyhow!(
+                "{} failed its checksum (expected {}, got {}); the file was removed",
+                artifact.filename,
+                expected,
+                actual
+            ));
+        }
+        Ok(())
+    }
+
     fn validate_full_response(response: &reqwest::Response, exact_bytes: u64) -> Result<()> {
         if response.status() != reqwest::StatusCode::OK {
             return Err(anyhow!(
@@ -896,6 +970,7 @@ impl ParakeetEngine {
             };
 
             if local_bytes == artifact.exact_bytes {
+                Self::verify_artifact_hash(&file_path, artifact).await?;
                 confirmed_bytes = confirmed_bytes
                     .checked_add(artifact.exact_bytes)
                     .ok_or_else(|| anyhow!("Progress overflow while skipping {}", artifact.filename))?;
@@ -1109,6 +1184,7 @@ impl ParakeetEngine {
                     artifact.exact_bytes
                 ));
             }
+            Self::verify_artifact_hash(&file_path, artifact).await?;
         }
 
         if confirmed_bytes != total_bytes {
@@ -1238,11 +1314,43 @@ mod tests {
     use tokio::net::TcpListener;
     use tokio::sync::oneshot;
     const TEST_MODEL_NAME: &str = "parakeet-test";
+
+    #[tokio::test]
+    async fn checksum_mismatch_rejects_and_removes_the_file() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("vocab.txt");
+        std::fs::write(&path, b"abc").unwrap();
+        // SHA-256 of "abc"
+        let good = ArtifactSpec {
+            filename: "vocab.txt",
+            exact_bytes: 3,
+            sha256: Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+        };
+        ParakeetEngine::verify_artifact_hash(&path, &good).await.unwrap();
+        assert!(path.exists());
+
+        let bad = ArtifactSpec { sha256: Some("00"), ..good };
+        assert!(ParakeetEngine::verify_artifact_hash(&path, &bad).await.is_err());
+        assert!(!path.exists(), "a file that fails its checksum must be deleted");
+    }
+
+    #[test]
+    fn shipped_models_are_pinned_and_checksummed() {
+        for spec in PARAKEET_MODEL_SPECS {
+            assert!(spec.source_base_url.starts_with("https://huggingface.co/"), "{}", spec.name);
+            assert!(!spec.source_base_url.contains("/resolve/main"), "{} must pin a revision", spec.name);
+            for artifact in spec.artifacts {
+                let hash = artifact.sha256.expect("shipped artifacts carry a checksum");
+                assert_eq!(hash.len(), 64, "{}", artifact.filename);
+            }
+        }
+    }
+
     const SMALL_ARTIFACTS: &[ArtifactSpec] = &[
-        ArtifactSpec { filename: "encoder.bin", exact_bytes: 4 },
-        ArtifactSpec { filename: "decoder.bin", exact_bytes: 3 },
-        ArtifactSpec { filename: "nemo.bin", exact_bytes: 2 },
-        ArtifactSpec { filename: "vocab.txt", exact_bytes: 1 },
+        ArtifactSpec { filename: "encoder.bin", exact_bytes: 4, sha256: None },
+        ArtifactSpec { filename: "decoder.bin", exact_bytes: 3, sha256: None },
+        ArtifactSpec { filename: "nemo.bin", exact_bytes: 2, sha256: None },
+        ArtifactSpec { filename: "vocab.txt", exact_bytes: 1, sha256: None },
     ];
     const SMALL_MODEL_SPECS: &[ModelSpec] = &[ModelSpec {
         name: TEST_MODEL_NAME,
@@ -1562,6 +1670,7 @@ mod tests {
         const ARTIFACTS: &[ArtifactSpec] = &[ArtifactSpec {
             filename: "near.bin",
             exact_bytes: 100,
+            sha256: None,
         }];
         const PREFIX: &[u8] = &[b'A'; 99];
 
@@ -1655,6 +1764,7 @@ mod tests {
         const ARTIFACTS: &[ArtifactSpec] = &[ArtifactSpec {
             filename: "model.bin",
             exact_bytes: 4,
+            sha256: None,
         }];
         let (_temp_dir, engine, model_dir) = test_engine().await;
         fs::create_dir_all(&model_dir).await.expect("create model directory");
@@ -1698,6 +1808,7 @@ mod tests {
         const ARTIFACTS: &[ArtifactSpec] = &[ArtifactSpec {
             filename: "model.bin",
             exact_bytes: 4,
+            sha256: None,
         }];
         let (_temp_dir, engine, model_dir) = test_engine().await;
         fs::create_dir_all(&model_dir).await.expect("create model directory");
@@ -1743,10 +1854,12 @@ mod tests {
             ArtifactSpec {
                 filename: "complete.bin",
                 exact_bytes: 1,
+                sha256: None,
             },
             ArtifactSpec {
                 filename: "target.bin",
                 exact_bytes: 4,
+                sha256: None,
             },
         ];
         let cases = vec![
@@ -1886,6 +1999,7 @@ mod tests {
         const ARTIFACTS: &[ArtifactSpec] = &[ArtifactSpec {
             filename: "model.bin",
             exact_bytes: 4,
+            sha256: None,
         }];
         let (_temp_dir, engine, model_dir) = test_engine().await;
         let hook = Arc::new(DownloadStateTestHook {

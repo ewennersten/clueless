@@ -25,9 +25,30 @@
         "security": {
             "csp": {
                 "default-src": "'self'",
+                "script-src": "'self'",
                 "style-src": "'self' 'unsafe-inline'",
-                "img-src": "'self' asset: https://asset.localhost data:",
-                "connect-src": "'self' http://localhost:11434 http://localhost:5167 http://localhost:8178 https://api.ollama.ai"
+                "img-src": "'self' asset: http://asset.localhost data: blob:",
+                "media-src": "'self' asset: http://asset.localhost blob:",
+                "font-src": "'self' data:",
+                "connect-src": "'self' ipc: http://ipc.localhost",
+                "worker-src": "'self' blob:",
+                "object-src": "'none'",
+                "base-uri": "'self'",
+                "form-action": "'self'",
+                "frame-ancestors": "'none'"
+            },
+            "devCsp": {
+                "default-src": "'self'",
+                "script-src": "'self' 'unsafe-eval' 'unsafe-inline'",
+                "style-src": "'self' 'unsafe-inline'",
+                "img-src": "'self' asset: http://asset.localhost data: blob:",
+                "media-src": "'self' asset: http://asset.localhost blob:",
+                "font-src": "'self' data:",
+                "connect-src": "'self' ipc: http://ipc.localhost ws://localhost:3118 http://localhost:3118",
+                "worker-src": "'self' blob:",
+                "object-src": "'none'",
+                "base-uri": "'self'",
+                "frame-ancestors": "'none'"
             },
             "assetProtocol": {
                 "enable": true,

@@ -1,0 +1,52 @@
+# Network hosts
+
+Clueless is local-only: **nothing leaves the computer** except model downloads that the
+user starts explicitly. This file lists every host the code can contact and why.
+
+Rules for contributors:
+- Adding a host, or a new reason to contact an existing one, requires updating this
+  file in the same change.
+- Runtime traffic happens only in Rust. The webview's Content Security Policy
+  (`frontend/src-tauri/tauri.conf.json`) allows no network origins besides Tauri's IPC.
+- There is no telemetry, crash reporting, update check or license check.
+
+## Runtime (the installed app)
+
+### Model downloads — only when the user clicks "Download"
+All downloads are pinned to an immutable commit revision, so the files cannot change
+under the same URL.
+
+| Host | What | Where in code |
+|---|---|---|
+| `huggingface.co` (redirects to its CDN: `cdn-lfs*.hf.co`, `cas-bridge.xethub.hf.co`) | Parakeet TDT 0.6B v2 / v3 ONNX (int8), from `istupakov/parakeet-tdt-0.6b-v{2,3}-onnx`. Every file is checked against its size and SHA-256 after download. | `parakeet_engine/parakeet_engine.rs` |
+| same | Whisper GGML models from `ggerganov/whisper.cpp` | `whisper_engine/whisper_engine.rs` |
+| same | Built-in summary models (GGUF) from `unsloth/Qwen3.5-{2B,4B}-GGUF` and `bartowski/google_gemma-3-{1b,4b}-it-GGUF` | `summary/summary_engine/models.rs` |
+
+Model licenses: Parakeet TDT (NVIDIA) is CC-BY-4.0; Whisper is MIT; Qwen3.5 is
+Apache-2.0; Gemma 3 is under the Gemma Terms of Use.
+
+### Ollama — optional summary provider
+| Host | What |
+|---|---|
+| `localhost:11434` by default, or the endpoint the user configures | Listing, pulling and running local models through the Ollama server. Rust logs a warning, and the settings UI can show one (`ollama_is_local_endpoint`), when the endpoint is not loopback, because meeting text would then leave the computer. Pulling a model makes Ollama itself download from `registry.ollama.ai`; that traffic is Ollama's, started by the user. |
+
+### Links opened in the user's browser
+These are never fetched by the app; clicking them opens the system browser.
+- `https://ollama.com/download` — install Ollama (model settings).
+- `https://github.com/ewennersten/clueless/issues` — report a problem (onboarding).
+
+## Build time (developers and CI only)
+
+| Host | What |
+|---|---|
+| `index.crates.io`, `static.crates.io` | Rust crates |
+| `github.com` | Git dependencies: `yury/cidre` (macOS audio), `emotechlab/silero-rs` (VAD), `nathanbabcock/ffmpeg-sidecar` |
+| `github.com/Zackriya-Solutions/ffmpeg-binaries` | Prebuilt ffmpeg sidecar, downloaded once by `frontend/src-tauri/build/ffmpeg.rs` and cached in `frontend/src-tauri/binaries/` |
+| `github.com/microsoft/onnxruntime` | ONNX Runtime DLLs for Windows builds only (`build/onnxruntime.rs`) |
+| `cdn.pyke.io` | Prebuilt ONNX Runtime for the `ort` crate (macOS/Linux) |
+| `registry.npmjs.org` | npm packages (pnpm) |
+| `huggingface.co` | None at build time |
+
+Open item: the ffmpeg binaries come from the original Meetily maintainers' release
+page. Moving to an official ffmpeg build source (or building from source in CI) is
+tracked in the roadmap.
