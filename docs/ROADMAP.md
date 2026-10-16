@@ -16,18 +16,18 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [x] Audio is not saved by default (`auto_save = false`)
 - [x] Remove unused editor dependencies (Remirror, TipTap extras)
 - [x] Docs: SPEC, ROADMAP, NETWORK, CLAUDE.md
-- [ ] `clueless-core` crate: migrations, repositories and services for boards, columns, tasks, board membership, properties and options, property values, checklist, comments, people, activity log
-- [ ] FTS5 search over tasks
-- [ ] Completion semantics with "marks complete" columns
-- [ ] Rust tests on in-memory SQLite for the core rules
-- [ ] Tauri commands for the data model; database opens at startup (onboarding no longer blocks)
-- [ ] Typed TS bindings (ts-rs) and the `CluelessApi` client
-- [ ] Semantic token layer and style check
-- [ ] i18n (English, Swedish)
-- [ ] Browser mock of the command layer with seed data
-- [ ] New app shell: All tasks, Boards, Inbox (placeholder), Meetings, People, Settings
-- [ ] Functional, unstyled Kanban and list views
-- [ ] Playwright smoke test against the mock
+- [x] `clueless-core` crate: migrations, repositories and services for boards, columns, tasks, board membership, properties and options, property values, checklist, comments, people, activity log
+- [x] FTS5 search over tasks
+- [x] Completion semantics with "marks complete" columns
+- [x] Rust tests on in-memory SQLite for the core rules
+- [x] Tauri commands for the data model; database opens at startup (onboarding no longer blocks)
+- [x] Typed TS bindings (ts-rs) and the typed command client (`CluelessCommands`)
+- [x] Semantic token layer and style check
+- [x] i18n (English, Swedish)
+- [x] Browser mock of the command layer with seed data
+- [x] New app shell: All tasks, Boards, Inbox (placeholder), Meetings, People, Settings
+- [x] Functional, unstyled Kanban and list views
+- [x] Playwright smoke test against the mock
 
 ### 1B — board UI from the design
 - [ ] Design tokens from the handoff; locally bundled fonts with licenses

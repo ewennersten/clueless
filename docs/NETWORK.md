@@ -18,7 +18,7 @@ under the same URL.
 
 | Host | What | Where in code |
 |---|---|---|
-| `huggingface.co` (redirects to its CDN: `cdn-lfs*.hf.co`, `cas-bridge.xethub.hf.co`) | Parakeet TDT 0.6B v2 / v3 ONNX (int8), from `istupakov/parakeet-tdt-0.6b-v{2,3}-onnx`. Every file is checked against its size and SHA-256 after download. | `parakeet_engine/parakeet_engine.rs` |
+| `huggingface.co` (redirects large files to its CDN, `*.cdn.hf.co`, e.g. `us.aws.cdn.hf.co`; older paths may use `cdn-lfs*.hf.co` or `cas-bridge.xethub.hf.co`) | Parakeet TDT 0.6B v2 / v3 ONNX (int8), from `istupakov/parakeet-tdt-0.6b-v{2,3}-onnx`. Every file is checked against its size and SHA-256 after download. | `parakeet_engine/parakeet_engine.rs` |
 | same | Whisper GGML models from `ggerganov/whisper.cpp` | `whisper_engine/whisper_engine.rs` |
 | same | Built-in summary models (GGUF) from `unsloth/Qwen3.5-{2B,4B}-GGUF` and `bartowski/google_gemma-3-{1b,4b}-it-GGUF` | `summary/summary_engine/models.rs` |
 

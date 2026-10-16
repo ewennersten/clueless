@@ -22,7 +22,7 @@ frontend/                 Next.js app (pnpm)
   src/app/                Routes (static export → no dynamic segments; use ?id=)
   src/features/           New Clueless UI (strict i18n + tokens)
   src/bindings/           Generated TS types from Rust (ts-rs) — do not edit
-  src/lib/api/clueless.ts Typed client: CluelessApi interface over Tauri commands
+  src/lib/api/clueless.ts Typed client: CluelessCommands maps every command to its types
   src/mocks/              Browser mock of the command layer + seed data
   src/i18n/               react-i18next resources (en, sv)
   src-tauri/              Tauri app crate `clueless` (audio, transcription, summary,
@@ -44,6 +44,7 @@ pnpm --dir frontend tauri:dev      # full app
 pnpm --dir frontend build          # type check + lint + static export
 pnpm --dir frontend lint
 pnpm --dir frontend check:style    # raw-color / token check (legacy baseline may only shrink)
+pnpm --dir frontend check:i18n     # every key exists in en and sv
 pnpm --dir frontend bindings       # regenerate src/bindings from Rust (ts-rs)
 pnpm --dir frontend test:e2e       # Playwright against the browser mock
 
@@ -60,8 +61,9 @@ pnpm 11 is required (`packageManager`); overrides live in `frontend/pnpm-workspa
 - **Rust owns persistence.** SQLite via sqlx migrations in `crates/clueless-core`.
   The frontend never stores domain data; it talks to Rust only through Tauri
   commands and events.
-- **Commands only, typed.** New commands take/return ts-rs DTOs, are added to the
-  `CluelessApi` interface and to the browser mock in the same change. Errors are
+- **Commands only, typed.** New commands take/return ts-rs DTOs and are added to
+  `clueless_commands.rs`, `CluelessCommands` and the browser mock in the same change
+  (a Rust test fails if the three drift apart). Errors are
   `CommandError { code, message }`; the UI translates `code`.
 - **Activity log.** Every mutation writes `activity_log` in the same transaction.
 - **IDs and time.** UUID v4 text ids (`util::new_id`), ISO-8601 UTC with ms and `Z`

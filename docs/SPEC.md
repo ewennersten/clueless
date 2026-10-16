@@ -204,7 +204,7 @@ shadcn/ui + Radix.
 ### Type-safe boundary
 - DTOs are generated to TypeScript with **ts-rs** into `frontend/src/bindings/`.
 - One hand-written typed client (`frontend/src/lib/api/clueless.ts`) exposes every
-  command through a `CluelessApi` interface. The browser mock implements the same
+  command through the `CluelessCommands` map. The browser mock implements the same
   interface, so the compiler catches drift.
 - Command errors are structured (`{ code, message }`) so the UI can translate them.
 
