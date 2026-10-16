@@ -280,7 +280,7 @@ fn convert_to_wav_with_ffmpeg(
     let ffmpeg_path = find_ffmpeg_path().ok_or_else(|| {
         anyhow!(
             "FFmpeg not found. FFmpeg is required to decode .{} files. \
-             It will be downloaded automatically on next launch, or install it manually.",
+             The bundled ffmpeg is missing; reinstall Clueless.",
             input_path
                 .extension()
                 .and_then(|e| e.to_str())

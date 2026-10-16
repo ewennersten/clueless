@@ -77,6 +77,9 @@ by Zackriya Solutions (MIT)**, whose Tauri app provided the audio capture,
 transcription and summarization pipeline. Clueless is an independent project and is
 not affiliated with or endorsed by Zackriya Solutions.
 
+The bundled ffmpeg is built from the official FFmpeg source (LGPL-2.1, no GPL
+components; on Windows/Linux the LGPL builds by BtbN).
+
 Models are downloaded on demand and keep their own licenses: NVIDIA Parakeet TDT
 (CC-BY-4.0, ONNX export by istupakov), OpenAI Whisper via whisper.cpp (MIT), Qwen3.5
 (Apache-2.0) and Gemma 3 (Gemma Terms of Use).

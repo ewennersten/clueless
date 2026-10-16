@@ -15,6 +15,7 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [x] Rebrand to Clueless (product name, bundle id, tray, icons, README, privacy policy, license)
 - [x] Audio is not saved by default (`auto_save = false`)
 - [x] Remove unused editor dependencies (Remirror, TipTap extras)
+- [x] ffmpeg from the official source (minimal LGPL build on macOS, pinned BtbN builds elsewhere); no runtime download
 - [x] Docs: SPEC, ROADMAP, NETWORK, CLAUDE.md
 - [x] `clueless-core` crate: migrations, repositories and services for boards, columns, tasks, board membership, properties and options, property values, checklist, comments, people, activity log
 - [x] FTS5 search over tasks
@@ -60,5 +61,4 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [ ] Transcript retention setting
 - [ ] JSON export/import and Markdown export
 - [ ] Light mode
-- [ ] Replace the build-time ffmpeg download (currently Meetily's release page) with an official source
 - [ ] Windows readiness audit

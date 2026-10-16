@@ -215,7 +215,8 @@ shadcn/ui + Radix.
 - **Theming:** a semantic token layer of CSS variables in `globals.css`, mapped in
   `tailwind.config.js` and onto shadcn's variable names. Components never use raw
   colors; `scripts/check-style.mjs` enforces this (legacy Meetily files are listed in
-  a baseline that may only shrink). Light mode is a token swap (phase 3).
+  a baseline that may only shrink). **Dark is the default theme**; light mode is a
+  token swap (phase 3).
 - **Browser mock:** in development, `pnpm dev` in a plain browser runs the UI against
   an in-memory implementation of the command layer with seeded demo data. Inside Tauri
   the real commands are used.

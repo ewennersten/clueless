@@ -40,13 +40,13 @@ These are never fetched by the app; clicking them opens the system browser.
 | Host | What |
 |---|---|
 | `index.crates.io`, `static.crates.io` | Rust crates |
-| `github.com` | Git dependencies: `yury/cidre` (macOS audio), `emotechlab/silero-rs` (VAD), `nathanbabcock/ffmpeg-sidecar` |
-| `github.com/Zackriya-Solutions/ffmpeg-binaries` | Prebuilt ffmpeg sidecar, downloaded once by `frontend/src-tauri/build/ffmpeg.rs` and cached in `frontend/src-tauri/binaries/` |
+| `github.com` | Git dependencies: `yury/cidre` (macOS audio), `emotechlab/silero-rs` (VAD) |
+| `ffmpeg.org` | macOS: the official, PGP-signed ffmpeg source release (pinned version and SHA-256), compiled once by `frontend/src-tauri/build/ffmpeg.rs` into a minimal LGPL build and cached in `frontend/src-tauri/binaries/` |
+| `github.com/BtbN/FFmpeg-Builds` | Windows/Linux only: the LGPL ffmpeg builds ffmpeg.org links to, pinned by release and SHA-256. BtbN prunes old dated releases; refresh the pin in `build/ffmpeg.rs` if it 404s |
 | `github.com/microsoft/onnxruntime` | ONNX Runtime DLLs for Windows builds only (`build/onnxruntime.rs`) |
 | `cdn.pyke.io` | Prebuilt ONNX Runtime for the `ort` crate (macOS/Linux) |
 | `registry.npmjs.org` | npm packages (pnpm) |
 | `huggingface.co` | None at build time |
 
-Open item: the ffmpeg binaries come from the original Meetily maintainers' release
-page. Moving to an official ffmpeg build source (or building from source in CI) is
-tracked in the roadmap.
+ffmpeg is never downloaded at runtime: the app only uses the bundled sidecar, or a
+system ffmpeg already on PATH.
