@@ -4,7 +4,7 @@ use sqlx::SqliteConnection;
 use crate::activity::{self, Changes};
 use crate::model::{Column, CreateColumnInput, UpdateColumnInput};
 use crate::order::{self, Placement};
-use crate::repo::{board_tasks, boards, required, siblings};
+use crate::repo::{board_tasks, boards, optional_color, required, siblings};
 use crate::util::{new_id, now_iso};
 use crate::{CoreError, Result};
 
@@ -82,6 +82,7 @@ pub async fn create(conn: &mut SqliteConnection, input: &CreateColumnInput) -> R
     boards::get(conn, &input.board_id).await?;
     let name = required(&input.name, "name_required", "Column name")?;
     check_wip_limit(input.wip_limit)?;
+    let color_key = optional_color(&input.color_key, "Column color")?;
     let id = new_id();
     let position = order::place(
         &siblings(conn, SIBLINGS, &[&input.board_id]).await?,
@@ -97,7 +98,7 @@ pub async fn create(conn: &mut SqliteConnection, input: &CreateColumnInput) -> R
     .bind(&id)
     .bind(&input.board_id)
     .bind(&name)
-    .bind(&input.color_key)
+    .bind(&color_key)
     .bind(&position)
     .bind(input.marks_complete)
     .bind(input.wip_limit)
@@ -129,10 +130,10 @@ pub async fn update(
         Some(name) => required(name, "name_required", "Column name")?,
         None => before.name.clone(),
     };
-    let color_key = input
-        .color_key
-        .clone()
-        .unwrap_or_else(|| before.color_key.clone());
+    let color_key = match &input.color_key {
+        Some(key) => optional_color(key, "Column color")?,
+        None => before.color_key.clone(),
+    };
     let marks_complete = input.marks_complete.unwrap_or(before.marks_complete);
     let wip_limit = input.wip_limit.unwrap_or(before.wip_limit);
     check_wip_limit(wip_limit)?;

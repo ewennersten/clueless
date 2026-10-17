@@ -13,7 +13,7 @@ pub async fn board(store: &Store, name: &str) -> (Board, Vec<Column>) {
     let board = store
         .board_create(CreateBoardInput {
             name: name.into(),
-            color_key: "blue".into(),
+            color_key: "cobalt".into(),
             columns: vec![
                 NewColumnSpec {
                     name: "To do".into(),

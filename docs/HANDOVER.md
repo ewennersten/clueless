@@ -88,6 +88,8 @@ into this file (or ROADMAP) and fix anything that fails.
 - ts-rs finds `.cargo/config.toml` from the current directory: run
   `pnpm bindings` (or cargo from inside the repo), otherwise bindings land in
   `crates/clueless-core/bindings/` — delete that.
+- Run `cargo fmt -p clueless-core`, not `cargo fmt --all`: the legacy app crate and
+  llama-helper were never formatted, and `--all` rewrites ~120 Meetily files.
 - Rust comes from Homebrew's keg-only rustup, linked with `brew link --force rustup`.
 - Claude Code: `.claude/settings.local.json` uses `bypassPermissions`; only
   `git push`/`sudo` ask. Use single commands with absolute paths, never `cd … &&`.

@@ -217,6 +217,17 @@ shadcn/ui + Radix.
   colors; `scripts/check-style.mjs` enforces this (legacy Meetily files are listed in
   a baseline that may only shrink). **Dark is the default theme**; light mode is a
   token swap (phase 3).
+- **Design (phase 1B, from the Claude Design handoff):** contrast variant A: black
+  canvas, three solid surface steps, saturated board colors and a lemon focus ring.
+  Boards are horizontal folder tabs above a band in the board's color. Board color
+  appears only on tabs, the band, card index tabs, the drag shadow, toasts and option
+  chips; cards and columns stay neutral. Fonts are Bricolage Grotesque (display) and
+  Instrument Sans (UI), bundled offline.
+- **Palette:** `color_key` of boards, columns and options is one of ten keys: `plum`,
+  `tangerine`, `pine`, `signal`, `grape`, `cobalt`, `orchid`, `lemon`, `indigo`,
+  `lime` (anything else is `invalid_color`). Each has a solid fill, an on-color for its
+  label and a lighter "mark" for small marks on dark surfaces. New boards default to
+  `cobalt`.
 - **Browser mock:** in development, `pnpm dev` in a plain browser runs the UI against
   an in-memory implementation of the command layer with seeded demo data. Inside Tauri
   the real commands are used.

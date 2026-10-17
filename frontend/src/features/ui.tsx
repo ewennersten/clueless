@@ -13,8 +13,8 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-brand text-brand-fg hover:bg-brand-hover',
-  secondary: 'border border-line-strong bg-surface-raised text-fg hover:bg-surface-hover',
-  ghost: 'text-fg-secondary hover:bg-surface-hover hover:text-fg',
+  secondary: 'border border-line-strong bg-surface-2 text-fg hover:bg-surface-3',
+  ghost: 'text-fg-muted hover:bg-surface-3 hover:text-fg',
   danger: 'bg-danger text-danger-fg',
 };
 
@@ -25,7 +25,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
       <button
         ref={ref}
         type={type}
-        className={`inline-flex items-center gap-1.5 rounded font-medium disabled:cursor-not-allowed disabled:text-fg-muted ${sizing} ${VARIANTS[variant]} ${className}`}
+        className={`inline-flex items-center gap-1.5 rounded font-medium disabled:cursor-not-allowed disabled:text-fg-subtle ${sizing} ${VARIANTS[variant]} ${className}`}
         {...props}
       />
     );
@@ -39,7 +39,7 @@ export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
   return (
     <input
       ref={ref}
-      className={`rounded border border-line-strong bg-surface-sunken px-2 py-1 text-sm text-fg placeholder:text-fg-muted ${className}`}
+      className={`rounded border border-line-strong bg-canvas px-2 py-1 text-sm text-fg placeholder:text-fg-subtle ${className}`}
       {...props}
     />
   );
@@ -48,7 +48,7 @@ export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
 export function Select({ className = '', children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
-      className={`rounded border border-line-strong bg-surface-sunken px-2 py-1 text-sm text-fg ${className}`}
+      className={`rounded border border-line-strong bg-canvas px-2 py-1 text-sm text-fg ${className}`}
       {...props}
     >
       {children}
@@ -59,7 +59,7 @@ export function Select({ className = '', children, ...props }: SelectHTMLAttribu
 export function Field({ label, children, htmlFor }: { label: string; children: ReactNode; htmlFor?: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={htmlFor} className="text-xs font-medium uppercase tracking-wide text-fg-muted">
+      <label htmlFor={htmlFor} className="text-xs font-medium uppercase tracking-wide text-fg-subtle">
         {label}
       </label>
       {children}
@@ -77,7 +77,7 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="px-6 py-10 text-center text-sm text-fg-muted">{children}</p>;
+  return <p className="px-6 py-10 text-center text-sm text-fg-subtle">{children}</p>;
 }
 
 export function personName(person: Person | undefined, meLabel: string): string {

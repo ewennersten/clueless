@@ -76,128 +76,277 @@
   animation-delay: 150ms;
 }
 
+/*
+ * Fonts, bundled offline (SIL OFL 1.1; license texts in public/licenses/). The files are
+ * the Latin and Latin Extended subsets from Fontsource 5.3.0, so å ä ö é ü are covered.
+ * Bricolage Grotesque has the opsz, wdth and wght axes. Instrument Sans has wdth and
+ * wght, plus an italic.
+ */
+@font-face {
+  font-family: 'Bricolage Grotesque Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  src: url('./fonts/bricolage-grotesque-latin-ext-standard-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Bricolage Grotesque Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  src: url('./fonts/bricolage-grotesque-latin-standard-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Instrument Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  src: url('./fonts/instrument-sans-latin-ext-standard-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Instrument Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  src: url('./fonts/instrument-sans-latin-standard-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Instrument Sans Variable';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  src: url('./fonts/instrument-sans-latin-ext-standard-italic.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Instrument Sans Variable';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  src: url('./fonts/instrument-sans-latin-standard-italic.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
 @layer base {
   /*
-   * Semantic design tokens. Components use these (through Tailwind: bg-surface,
-   * text-fg, border-line, bg-brand, bg-palette-blue, ...) and never raw colors —
-   * see scripts/check-style.mjs. The values are neutral placeholders until the
-   * design handoff; a theme is only a different set of values.
-   * Rules from the design brief: solid colors only — no alpha, gradients or blur.
+   * Semantic design tokens, from the Claude Design handoff (contrast variant A, dark).
+   * Components use these through Tailwind (bg-canvas, bg-surface-2, text-fg-muted,
+   * border-line, bg-board, ...) and never raw colors; scripts/check-style.mjs enforces
+   * that. A theme is only a different set of values.
+   * Rules from the design: solid colors only, so no alpha, gradients, blur or soft
+   * shadows. Depth comes from surface steps, borders and the hard offset block.
    */
   :root,
   [data-theme='dark'] {
     color-scheme: dark;
-    --surface-app: #141414;
-    --surface-panel: #1b1b1b;
-    --surface-raised: #232323;
-    --surface-sunken: #0e0e0e;
-    --surface-hover: #2a2a2a;
-    --surface-selected: #333333;
-    --fg: #ededed;
-    --fg-secondary: #c2c2c2;
-    --fg-muted: #8f8f8f;
-    --fg-inverse: #141414;
-    --fg-link: #9ec5ff;
-    --line: #2e2e2e;
-    --line-strong: #474747;
-    --brand: #ededed;
-    --brand-hover: #ffffff;
-    --brand-fg: #141414;
-    --danger: #e5484d;
-    --danger-fg: #ffffff;
-    --success: #30a46c;
-    --success-fg: #ffffff;
-    --warning: #f5a524;
-    --warning-fg: #141414;
-    --focus-ring: #9ec5ff;
+    --canvas: #000000;
+    --surface-1: #1a1a1c; /* columns, rail, drawer */
+    --surface-2: #242427; /* cards, inputs, menus */
+    --surface-3: #2f2f33; /* hover, highlighted row */
+    --surface-4: #3a3a3f; /* pressed, tracks */
+    --line: #3b3b40;
+    --line-strong: #55555c;
+    --line-hover: #6e6d73;
+    --text: #f4f3ef;
+    --text-muted: #a9a8ae;
+    --text-subtle: #93929a;
+    --text-disabled: #6e6d73;
+    --link: #f7e239;
+    --link-hover: #fff27a;
+    --focus: #f7e239;
+    --brand: #a6e22e; /* primary buttons */
+    --brand-hover: #c1f25a;
+    --brand-pressed: #86ba1f;
+    --brand-fg: #121214;
   }
 
+  /* Legacy Meetily screens render light until they are rebuilt (phase 2). */
   [data-theme='light'] {
     color-scheme: light;
-    --surface-app: #ffffff;
-    --surface-panel: #fafafa;
-    --surface-raised: #ffffff;
-    --surface-sunken: #f4f4f5;
-    --surface-hover: #f0f0f0;
-    --surface-selected: #e6e6e6;
-    --fg: #0a0a0a;
-    --fg-secondary: #3f3f46;
-    --fg-muted: #71717a;
-    --fg-inverse: #fafafa;
-    --fg-link: #1d4ed8;
+    --canvas: #ffffff;
+    --surface-1: #fafafa;
+    --surface-2: #ffffff;
+    --surface-3: #f0f0f0;
+    --surface-4: #e6e6e6;
     --line: #e4e4e7;
     --line-strong: #d4d4d8;
+    --line-hover: #a1a1aa;
+    --text: #0a0a0a;
+    --text-muted: #3f3f46;
+    --text-subtle: #71717a;
+    --text-disabled: #a1a1aa;
+    --link: #1d4ed8;
+    --link-hover: #1e40af;
+    --focus: #2563eb;
     --brand: #171717;
     --brand-hover: #000000;
+    --brand-pressed: #000000;
     --brand-fg: #fafafa;
-    --danger: #dc2626;
-    --danger-fg: #ffffff;
-    --success: #16a34a;
-    --success-fg: #ffffff;
-    --warning: #d97706;
-    --warning-fg: #ffffff;
-    --focus-ring: #2563eb;
   }
 
-  /* Board and option colors (color_key). Same in every theme. */
+  /* The same in every theme. */
   :root {
-    --radius: 0.5rem;
-    --palette-gray: #8b8d98;
-    --palette-gray-fg: #ffffff;
-    --palette-brown: #a18072;
-    --palette-brown-fg: #ffffff;
-    --palette-orange: #f76b15;
-    --palette-orange-fg: #ffffff;
-    --palette-yellow: #ffc53d;
-    --palette-yellow-fg: #1a1a1a;
-    --palette-green: #46a758;
-    --palette-green-fg: #ffffff;
-    --palette-teal: #12a594;
-    --palette-teal-fg: #ffffff;
-    --palette-blue: #3e63dd;
-    --palette-blue-fg: #ffffff;
-    --palette-indigo: #5b5bd6;
-    --palette-indigo-fg: #ffffff;
-    --palette-purple: #8e4ec6;
-    --palette-purple-fg: #ffffff;
-    --palette-pink: #d6409f;
-    --palette-pink-fg: #ffffff;
-    --palette-red: #e5484d;
-    --palette-red-fg: #ffffff;
-    --palette-slate: #697177;
-    --palette-slate-fg: #ffffff;
+    --ink: #121214; /* dark label on light fills */
+    --success: #2fbf71;
+    --on-success: #121214;
+    --warning: #f5a524;
+    --on-warning: #121214;
+    --danger: #f0483e;
+    --danger-hover: #ff6a61;
+    --danger-pressed: #c9362e;
+    --on-danger: #121214;
+    --recording: #ff2442;
+    --on-recording: #121214;
+
+    /*
+     * Board palette (color_key of boards, columns and options). Each color has an
+     * on-color for labels and a "mark" for small tabs on dark surfaces. Board color
+     * only appears on tabs, the band, index tabs, the drag shadow, toasts and chips.
+     */
+    --board-plum: #8E1B5E;
+    --on-board-plum: #FFFFFF;
+    --board-plum-mark: #B8327F;
+    --board-tangerine: #E35B26;
+    --on-board-tangerine: #121214;
+    --board-tangerine-mark: #E35B26;
+    --board-pine: #0E7A63;
+    --on-board-pine: #FFFFFF;
+    --board-pine-mark: #1FA383;
+    --board-signal: #D9231F;
+    --on-board-signal: #FFFFFF;
+    --board-signal-mark: #D9231F;
+    --board-grape: #6A2390;
+    --on-board-grape: #FFFFFF;
+    --board-grape-mark: #9A55D0;
+    --board-cobalt: #2449D8;
+    --on-board-cobalt: #FFFFFF;
+    --board-cobalt-mark: #5C7BF5;
+    --board-orchid: #C2407F;
+    --on-board-orchid: #FFFFFF;
+    --board-orchid-mark: #C2407F;
+    --board-lemon: #F7E239;
+    --on-board-lemon: #121214;
+    --board-lemon-mark: #F7E239;
+    --board-indigo: #4524B0;
+    --on-board-indigo: #FFFFFF;
+    --board-indigo-mark: #7A62F0;
+    --board-lime: #A6E22E;
+    --on-board-lime: #121214;
+    --board-lime-mark: #A6E22E;
+
+    /* The current board: set data-color="<key>" on the board root (or a chip). */
+    --board: var(--board-cobalt);
+    --on-board: var(--on-board-cobalt);
+    --board-mark: var(--board-cobalt-mark);
+
+    --radius: 0.625rem;
+    --radius-tab: 12px;
+    --radius-panel: 20px;
+    --radius-card: 10px;
+    --radius-input: 6px;
+    --lift: 5px 5px 0 0 var(--board-mark); /* drag only */
+    --block: 4px 4px 0 0 #000000; /* menus, popovers */
+
+    --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+    --font-ui: 'Instrument Sans Variable', system-ui, sans-serif;
+
+    /* Motion (see the handoff's motion spec). */
+    --ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --ease-pop: cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+
+  [data-color='plum'] {
+    --board: var(--board-plum);
+    --on-board: var(--on-board-plum);
+    --board-mark: var(--board-plum-mark);
+  }
+  [data-color='tangerine'] {
+    --board: var(--board-tangerine);
+    --on-board: var(--on-board-tangerine);
+    --board-mark: var(--board-tangerine-mark);
+  }
+  [data-color='pine'] {
+    --board: var(--board-pine);
+    --on-board: var(--on-board-pine);
+    --board-mark: var(--board-pine-mark);
+  }
+  [data-color='signal'] {
+    --board: var(--board-signal);
+    --on-board: var(--on-board-signal);
+    --board-mark: var(--board-signal-mark);
+  }
+  [data-color='grape'] {
+    --board: var(--board-grape);
+    --on-board: var(--on-board-grape);
+    --board-mark: var(--board-grape-mark);
+  }
+  [data-color='cobalt'] {
+    --board: var(--board-cobalt);
+    --on-board: var(--on-board-cobalt);
+    --board-mark: var(--board-cobalt-mark);
+  }
+  [data-color='orchid'] {
+    --board: var(--board-orchid);
+    --on-board: var(--on-board-orchid);
+    --board-mark: var(--board-orchid-mark);
+  }
+  [data-color='lemon'] {
+    --board: var(--board-lemon);
+    --on-board: var(--on-board-lemon);
+    --board-mark: var(--board-lemon-mark);
+  }
+  [data-color='indigo'] {
+    --board: var(--board-indigo);
+    --on-board: var(--on-board-indigo);
+    --board-mark: var(--board-indigo-mark);
+  }
+  [data-color='lime'] {
+    --board: var(--board-lime);
+    --on-board: var(--on-board-lime);
+    --board-mark: var(--board-lime-mark);
   }
 
   /*
-   * shadcn/ui variable names, mapped onto the tokens. Declared on every themed
-   * element so a nested data-theme re-resolves them.
+   * shadcn/ui variable names, mapped onto the tokens (plain colors, not HSL triplets:
+   * tailwind.config.js uses var(--x) directly). Declared on every themed element so a
+   * nested data-theme re-resolves them.
    */
   :root,
   [data-theme] {
-    --background: var(--surface-app);
-    --foreground: var(--fg);
-    --card: var(--surface-panel);
-    --card-foreground: var(--fg);
-    --popover: var(--surface-raised);
-    --popover-foreground: var(--fg);
+    --background: var(--canvas);
+    --foreground: var(--text);
+    --card: var(--surface-2);
+    --card-foreground: var(--text);
+    --popover: var(--surface-2);
+    --popover-foreground: var(--text);
     --primary: var(--brand);
     --primary-foreground: var(--brand-fg);
-    --secondary: var(--surface-raised);
-    --secondary-foreground: var(--fg);
-    --muted: var(--surface-sunken);
-    --muted-foreground: var(--fg-muted);
-    --accent: var(--surface-hover);
-    --accent-foreground: var(--fg);
+    --secondary: var(--surface-3);
+    --secondary-foreground: var(--text);
+    --muted: var(--surface-1);
+    --muted-foreground: var(--text-muted);
+    --accent: var(--surface-3);
+    --accent-foreground: var(--text);
     --destructive: var(--danger);
-    --destructive-foreground: var(--danger-fg);
+    --destructive-foreground: var(--on-danger);
     --border: var(--line);
     --input: var(--line-strong);
-    --ring: var(--focus-ring);
-    --chart-1: var(--palette-blue);
-    --chart-2: var(--palette-teal);
-    --chart-3: var(--palette-orange);
-    --chart-4: var(--palette-purple);
-    --chart-5: var(--palette-pink);
+    --ring: var(--focus);
+    --chart-1: var(--board-cobalt);
+    --chart-2: var(--board-pine);
+    --chart-3: var(--board-tangerine);
+    --chart-4: var(--board-grape);
+    --chart-5: var(--board-orchid);
   }
 }
 
@@ -209,7 +358,10 @@
   /* html, */
   body {
     @apply bg-background text-foreground;
-    background-color: var(--surface-app);
+    background-color: var(--canvas);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 18px;
     overflow: hidden;
     height: 100%;
   }
@@ -240,7 +392,7 @@
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: var(--fg-muted);
+    background: var(--text-subtle);
   }
 
   /* Firefox scrollbar */
@@ -284,7 +436,102 @@
 @layer base {
   /* A visible, solid focus ring everywhere (keyboard users). */
   :focus-visible {
-    outline: 2px solid var(--focus-ring);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
+  }
+
+  a {
+    color: var(--link);
+  }
+
+  a:hover {
+    color: var(--link-hover);
+  }
+}
+
+/*
+ * Type scale from the handoff. Display styles use Bricolage Grotesque, the rest
+ * Instrument Sans (the body default). Use tabular-nums for counts, times and amounts.
+ */
+@layer components {
+  .type-display-xl {
+    font-family: var(--font-display);
+    font-size: 64px;
+    line-height: 64px;
+    font-weight: 800;
+    font-variation-settings: 'wdth' 78, 'opsz' 96;
+  }
+
+  .type-display-l {
+    font-family: var(--font-display);
+    font-size: 32px;
+    line-height: 36px;
+    font-weight: 700;
+  }
+
+  .type-view-title {
+    font-family: var(--font-display);
+    font-size: 22px;
+    line-height: 26px;
+    font-weight: 700;
+    font-variation-settings: 'wdth' 85;
+  }
+
+  .type-tab-label {
+    font-family: var(--font-display);
+    font-size: 14px;
+    line-height: 16px;
+    font-weight: 650;
+    font-variation-settings: 'wdth' 85, 'opsz' 14;
+  }
+
+  .type-count {
+    font-family: var(--font-display);
+    font-size: 13px;
+    line-height: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .type-heading {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+
+  .type-body-strong {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+  }
+
+  .type-body {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 400;
+  }
+
+  .type-small {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+  }
+
+  .type-micro {
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 600;
+    font-variation-settings: 'wdth' 90;
+  }
+}
+
+/* Motion only answers an action; with reduced motion the end state applies at once. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

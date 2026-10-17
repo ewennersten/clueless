@@ -28,7 +28,7 @@ function Item({ item, items, depth }: { item: ChecklistItem; items: ChecklistIte
         />
         <TextInput
           aria-label={t('checklist.itemText')}
-          className={`flex-1 border-transparent bg-transparent ${item.done ? 'text-fg-muted line-through' : ''}`}
+          className={`flex-1 border-transparent bg-transparent ${item.done ? 'text-fg-subtle line-through' : ''}`}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onBlur={() => text.trim() && text !== item.text && mutate(() => clueless.checklist.updateText(item.id, text))}
@@ -85,7 +85,7 @@ export function Checklist({ taskId, items }: { taskId: string; items: ChecklistI
     <section aria-labelledby="checklist-heading" className="space-y-2">
       <h3 id="checklist-heading" className="text-sm font-semibold">
         {t('checklist.title')}{' '}
-        {items.length > 0 && <span className="font-normal text-fg-muted">{t('checklist.progress', { done, total: items.length })}</span>}
+        {items.length > 0 && <span className="font-normal text-fg-subtle">{t('checklist.progress', { done, total: items.length })}</span>}
       </h3>
       <ul>
         {roots.map((item) => (

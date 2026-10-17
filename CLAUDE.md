@@ -52,7 +52,7 @@ pnpm --dir frontend test:e2e       # Playwright against the browser mock
 cargo test -p clueless-core        # fast domain tests (in-memory SQLite)
 cargo test --workspace             # everything (slow first build: whisper/Metal)
 cargo clippy --workspace --all-targets
-cargo fmt --all
+cargo fmt -p clueless-core       # not --all: the legacy app crate is unformatted
 ```
 
 pnpm 11 is required (`packageManager`); overrides live in `frontend/pnpm-workspace.yaml`.

@@ -19,7 +19,7 @@ export function ListView({ view, people, onOpen }: { view: BoardView; people: Pe
   return (
     <div className="h-full overflow-auto">
       <table className="w-full text-sm">
-        <thead className="sticky top-0 bg-surface-panel text-left text-xs uppercase tracking-wide text-fg-muted">
+        <thead className="sticky top-0 bg-surface-1 text-left text-xs uppercase tracking-wide text-fg-subtle">
           <tr>
             <th scope="col" className="px-6 py-2">{t('task.title')}</th>
             <th scope="col" className="py-2">{t('task.column')}</th>
@@ -33,11 +33,11 @@ export function ListView({ view, people, onOpen }: { view: BoardView; people: Pe
           {view.cards.map((card) => {
             const membership = card.memberships.find((m) => m.boardId === view.board.id);
             return (
-              <tr key={card.task.id} className="border-b border-line hover:bg-surface-hover">
+              <tr key={card.task.id} className="border-b border-line hover:bg-surface-3">
                 <td className="px-6 py-2">
                   <button
                     type="button"
-                    className={`text-left hover:underline ${card.task.completedAt ? 'text-fg-muted line-through' : ''}`}
+                    className={`text-left hover:underline ${card.task.completedAt ? 'text-fg-subtle line-through' : ''}`}
                     onClick={() => onOpen(card.task.id)}
                   >
                     {card.task.title}
@@ -61,7 +61,7 @@ export function ListView({ view, people, onOpen }: { view: BoardView; people: Pe
                     <PropertyValueView property={property} value={card.values[property.id]} people={people} />
                   </td>
                 ))}
-                <td className="py-2 text-fg-secondary">
+                <td className="py-2 text-fg-muted">
                   {personName(people.find((p) => p.id === card.task.assigneePersonId), t('people.me'))}
                 </td>
               </tr>

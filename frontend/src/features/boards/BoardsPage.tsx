@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Archive, ArchiveRestore } from 'lucide-react';
 
-import { COLOR_KEYS, fillClass } from '@/features/colors';
+import { COLOR_KEYS, DEFAULT_COLOR, fillClass } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { Button, Empty, Field, PageHeader, Select, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
@@ -15,13 +15,13 @@ export function BoardsPage() {
   const mutate = useMutate();
   const [showArchived, setShowArchived] = useState(false);
   const [name, setName] = useState('');
-  const [color, setColor] = useState<string>('blue');
+  const [color, setColor] = useState<string>(DEFAULT_COLOR);
   const { data: boards = [], loading } = useCluelessQuery(() => clueless.boards.list(showArchived), [showArchived]);
 
   return (
     <div className="flex h-full flex-col">
       <PageHeader title={t('boards.title')}>
-        <label className="flex items-center gap-1.5 text-sm text-fg-secondary">
+        <label className="flex items-center gap-1.5 text-sm text-fg-muted">
           <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
           {t('boards.showArchived')}
         </label>
@@ -70,10 +70,10 @@ export function BoardsPage() {
         ) : (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3">
             {boards.map((board) => (
-              <li key={board.id} className="overflow-hidden rounded border border-line bg-surface-panel">
+              <li key={board.id} className="overflow-hidden rounded border border-line bg-surface-1">
                 <div aria-hidden className={`h-1.5 ${fillClass(board.colorKey)}`} />
                 <div className="flex items-center justify-between gap-2 p-3">
-                  <Link href={`/board?id=${board.id}`} className={`font-medium hover:underline ${board.archivedAt ? 'text-fg-muted' : ''}`}>
+                  <Link href={`/board?id=${board.id}`} className={`font-medium hover:underline ${board.archivedAt ? 'text-fg-subtle' : ''}`}>
                     {board.name}
                   </Link>
                   <Button

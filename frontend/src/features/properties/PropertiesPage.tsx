@@ -6,7 +6,7 @@ import { Archive, ArchiveRestore, Trash2 } from 'lucide-react';
 
 import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { PropertyType } from '@/bindings/PropertyType';
-import { COLOR_KEYS, swatchClass } from '@/features/colors';
+import { COLOR_KEYS, DEFAULT_COLOR, swatchClass } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { Button, Empty, Field, PageHeader, Select, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
@@ -17,7 +17,7 @@ function Options({ property }: { property: PropertyDef }) {
   const { t } = useTranslation();
   const mutate = useMutate();
   const [label, setLabel] = useState('');
-  const [color, setColor] = useState<string>('gray');
+  const [color, setColor] = useState<string>(DEFAULT_COLOR);
   return (
     <div className="space-y-2 pl-4">
       <ul className="flex flex-wrap gap-2">
@@ -65,7 +65,7 @@ export function PropertiesPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader title={t('properties.title')}>
-        <label className="flex items-center gap-1.5 text-sm text-fg-secondary">
+        <label className="flex items-center gap-1.5 text-sm text-fg-muted">
           <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
           {t('properties.showArchived')}
         </label>
@@ -101,10 +101,10 @@ export function PropertiesPage() {
         ) : (
           <ul className="space-y-3">
             {properties.map((p) => (
-              <li key={p.id} className="space-y-2 rounded border border-line bg-surface-panel p-3">
+              <li key={p.id} className="space-y-2 rounded border border-line bg-surface-1 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`font-medium ${p.archivedAt ? 'text-fg-muted' : ''}`}>
-                    {p.name} <span className="text-xs font-normal text-fg-muted">{t(`propertyTypes.${p.type}`)}</span>
+                  <span className={`font-medium ${p.archivedAt ? 'text-fg-subtle' : ''}`}>
+                    {p.name} <span className="text-xs font-normal text-fg-subtle">{t(`propertyTypes.${p.type}`)}</span>
                   </span>
                   <Button
                     size="sm"

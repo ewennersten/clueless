@@ -37,6 +37,7 @@ import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import type { Task } from '@/bindings/Task';
 import type { TaskDetail } from '@/bindings/TaskDetail';
 import type { TaskSummary } from '@/bindings/TaskSummary';
+import { COLOR_KEYS } from '@/features/colors';
 import type { ArgsOf, CommandName, ResultOf } from '@/lib/api/clueless';
 
 // ---------------------------------------------------------------------------
@@ -56,7 +57,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 1;
+export const MOCK_DB_VERSION = 2;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -160,6 +161,17 @@ function required(value: unknown, code: string, what: string): string {
   const trimmed = typeof value === 'string' ? value.trim() : '';
   if (!trimmed) fail(code, `${what} must not be empty`);
   return trimmed;
+}
+
+/** A required color key from the board palette (repo::color in Rust). */
+function color(value: unknown, what: string): string {
+  const key = required(value, 'color_required', what);
+  if (!(COLOR_KEYS as readonly string[]).includes(key)) fail('invalid_color', `${what} "${key}" is not in the palette`);
+  return key;
+}
+
+function optionalColor(value: string | null | undefined, what: string): string | null {
+  return value == null ? null : color(value, what);
 }
 
 /** Binary string order, like SQLite's default collation for ASCII keys. */
@@ -438,7 +450,7 @@ export class Engine {
       id,
       boardId: input.boardId,
       name,
-      colorKey: input.colorKey ?? null,
+      colorKey: optionalColor(input.colorKey, 'Column color'),
       position,
       marksComplete: !!input.marksComplete,
       wipLimit,
@@ -609,7 +621,7 @@ export class Engine {
       fail('options_not_supported', 'Only select and tag properties have options');
     }
     const label = required(input?.label, 'label_required', 'Option label');
-    const colorKey = required(input?.colorKey, 'color_required', 'Option color');
+    const colorKey = color(input?.colorKey, 'Option color');
     const id = this.newId();
     const position = place(
       pairs(this.db.options.filter((o) => o.propertyId === propertyId), (o) => o.id),
@@ -896,7 +908,7 @@ export function commands(e: Engine): CommandImpl {
 
     board_create: ({ input }) => {
       const name = required(input?.name, 'name_required', 'Board name');
-      const colorKey = required(input?.colorKey, 'color_required', 'Board color');
+      const colorKey = color(input?.colorKey, 'Board color');
       const id = e.newId();
       const position = place(pairs(db.boards, (b) => b.id), input.placement, id);
       const now = e.now();
@@ -918,7 +930,7 @@ export function commands(e: Engine): CommandImpl {
       const board = e.board(id);
       const name = input?.name != null ? required(input.name, 'name_required', 'Board name') : board.name;
       const colorKey =
-        input?.colorKey != null ? required(input.colorKey, 'color_required', 'Board color') : board.colorKey;
+        input?.colorKey != null ? color(input.colorKey, 'Board color') : board.colorKey;
       const changes = new Changes();
       changes.track('name', board.name, name);
       changes.track('colorKey', board.colorKey, colorKey);
@@ -965,7 +977,7 @@ export function commands(e: Engine): CommandImpl {
     column_update: ({ id, input }) => {
       const column = e.column(id);
       const name = input?.name != null ? required(input.name, 'name_required', 'Column name') : column.name;
-      const colorKey = input?.colorKey !== undefined ? input.colorKey : column.colorKey;
+      const colorKey = input?.colorKey !== undefined ? optionalColor(input.colorKey, 'Column color') : column.colorKey;
       const marksComplete = input?.marksComplete ?? column.marksComplete;
       const wipLimit = input?.wipLimit !== undefined ? toNum(input.wipLimit) : column.wipLimit;
       checkWipLimit(wipLimit);
@@ -1173,7 +1185,7 @@ export function commands(e: Engine): CommandImpl {
       const option = e.option(id);
       const label = input?.label != null ? required(input.label, 'label_required', 'Option label') : option.label;
       const colorKey =
-        input?.colorKey != null ? required(input.colorKey, 'color_required', 'Option color') : option.colorKey;
+        input?.colorKey != null ? color(input.colorKey, 'Option color') : option.colorKey;
       const changes = new Changes();
       changes.track('label', option.label, label);
       changes.track('colorKey', option.colorKey, colorKey);

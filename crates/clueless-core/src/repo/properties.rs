@@ -13,7 +13,7 @@ use crate::model::{
     UpdatePropertyInput,
 };
 use crate::order::{self, Placement};
-use crate::repo::{boards, people, required, siblings, tasks};
+use crate::repo::{boards, color, people, required, siblings, tasks};
 use crate::util::{new_id, now_iso};
 use crate::{CoreError, Result};
 
@@ -324,7 +324,7 @@ pub async fn create_option(
         ));
     }
     let label = required(&input.label, "label_required", "Option label")?;
-    let color_key = required(&input.color_key, "color_required", "Option color")?;
+    let color_key = color(&input.color_key, "Option color")?;
     let id = new_id();
     let position = order::place(
         &siblings(conn, OPTION_SIBLINGS, &[property_id]).await?,
@@ -364,7 +364,7 @@ pub async fn update_option(
         None => before.label.clone(),
     };
     let color_key = match &input.color_key {
-        Some(color) => required(color, "color_required", "Option color")?,
+        Some(key) => color(key, "Option color")?,
         None => before.color_key.clone(),
     };
     let mut changes = Changes::new();

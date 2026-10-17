@@ -11,10 +11,10 @@ export function LanguageSettings() {
       <h3 id="language-heading" className="text-lg font-semibold">
         {t('settings.language')}
       </h3>
-      <p className="text-sm text-fg-muted">{t('settings.languageHint')}</p>
+      <p className="text-sm text-fg-subtle">{t('settings.languageHint')}</p>
       <select
         aria-label={t('settings.language')}
-        className="rounded border border-line-strong bg-surface-sunken px-2 py-1 text-sm text-fg"
+        className="rounded border border-line-strong bg-canvas px-2 py-1 text-sm text-fg"
         value={i18n.language}
         onChange={(e) => isLanguage(e.target.value) && void setLanguage(e.target.value)}
       >

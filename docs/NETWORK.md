@@ -48,5 +48,8 @@ These are never fetched by the app; clicking them opens the system browser.
 | `registry.npmjs.org` | npm packages (pnpm) |
 | `huggingface.co` | None at build time |
 
+Fonts are vendored in `frontend/src/app/fonts/` (Bricolage Grotesque and Instrument
+Sans, SIL OFL 1.1), so neither the build nor the app contacts a font host.
+
 ffmpeg is never downloaded at runtime: the app only uses the bundled sidecar, or a
 system ffmpeg already on PATH.

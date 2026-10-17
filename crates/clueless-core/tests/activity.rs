@@ -56,7 +56,7 @@ async fn every_mutation_writes_activity() {
         "board_create",
         s.board_create(CreateBoardInput {
             name: "B".into(),
-            color_key: "blue".into(),
+            color_key: "cobalt".into(),
             columns: vec![NewColumnSpec {
                 name: "Todo".into(),
                 ..Default::default()
@@ -70,7 +70,7 @@ async fn every_mutation_writes_activity() {
         "board_create (no columns)",
         s.board_create(CreateBoardInput {
             name: "B2".into(),
-            color_key: "red".into(),
+            color_key: "signal".into(),
             columns: vec![],
             placement: Placement::End,
         })
@@ -283,7 +283,7 @@ async fn every_mutation_writes_activity() {
             config: None,
             options: vec![NewOptionSpec {
                 label: "High".into(),
-                color_key: "red".into()
+                color_key: "signal".into()
             }],
             placement: Placement::End,
         })
@@ -326,7 +326,7 @@ async fn every_mutation_writes_activity() {
             prio.id.clone(),
             NewOptionSpec {
                 label: "Low".into(),
-                color_key: "gray".into()
+                color_key: "indigo".into()
             },
             Placement::End
         )

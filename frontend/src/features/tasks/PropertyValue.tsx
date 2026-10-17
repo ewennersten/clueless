@@ -77,7 +77,7 @@ export function PropertyValueView({
       } catch {
         /* keep raw */
       }
-      return <span className="text-xs text-fg-link">{host}</span>;
+      return <span className="text-xs text-link">{host}</span>;
     }
     default:
       return <span className="truncate text-xs">{String(value)}</span>;
@@ -158,12 +158,12 @@ export function PropertyValueEditor({
             value={typeof value === 'number' ? value : (cfg.min ?? 0)}
             onChange={(e) => onChange(Number(e.target.value))}
           />
-          <span className="text-xs tabular-nums text-fg-secondary">
+          <span className="text-xs tabular-nums text-fg-muted">
             {typeof value === 'number' ? value : t('common.none')}
             {cfg.unit ? ` ${cfg.unit}` : ''}
           </span>
           {value !== undefined && value !== null && (
-            <button type="button" className="text-xs text-fg-muted underline" onClick={() => onChange(null)}>
+            <button type="button" className="text-xs text-fg-subtle underline" onClick={() => onChange(null)}>
               {t('common.clear')}
             </button>
           )}

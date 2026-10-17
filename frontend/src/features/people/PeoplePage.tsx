@@ -58,7 +58,7 @@ function PersonForm({ person, onDone }: { person: Person | null; onDone: () => v
       <Field label={t('people.notes')} htmlFor="person-notes">
         <textarea
           id="person-notes"
-          className="min-h-20 rounded border border-line-strong bg-surface-sunken p-2 text-sm text-fg"
+          className="min-h-20 rounded border border-line-strong bg-canvas p-2 text-sm text-fg"
           value={form.notes ?? ''}
           onChange={set('notes')}
         />
@@ -104,11 +104,11 @@ export function PeoplePage() {
               <button
                 type="button"
                 aria-current={selected === p.id ? 'true' : undefined}
-                className={`w-full px-4 py-2 text-left hover:bg-surface-hover ${selected === p.id ? 'bg-surface-selected' : ''}`}
+                className={`w-full px-4 py-2 text-left hover:bg-surface-3 ${selected === p.id ? 'bg-surface-4' : ''}`}
                 onClick={() => setSelected(p.id)}
               >
                 <span className="block text-sm font-medium">{personName(p, t('people.me'))}</span>
-                {p.organization && <span className="block text-xs text-fg-muted">{p.organization}</span>}
+                {p.organization && <span className="block text-xs text-fg-subtle">{p.organization}</span>}
               </button>
             </li>
           ))}
@@ -121,7 +121,7 @@ export function PeoplePage() {
               <h2 className="text-lg font-semibold">
                 {selected === 'new' ? t('people.add') : personName(person ?? undefined, t('people.me'))}
               </h2>
-              {person?.isMe && <p className="text-sm text-fg-muted">{t('people.meHint')}</p>}
+              {person?.isMe && <p className="text-sm text-fg-subtle">{t('people.meHint')}</p>}
               <PersonForm person={person} onDone={() => setSelected(null)} />
             </div>
           )}

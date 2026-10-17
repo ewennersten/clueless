@@ -22,7 +22,7 @@ import type { Column } from '@/bindings/Column';
 import type { Person } from '@/bindings/Person';
 import type { Placement } from '@/bindings/Placement';
 import type { TaskSummary } from '@/bindings/TaskSummary';
-import { fillClass } from '@/features/colors';
+import { markClass } from '@/features/colors';
 import { useMutate } from '@/features/data';
 import { PropertyValueView } from '@/features/tasks/PropertyValue';
 import { personName, TextInput } from '@/features/ui';
@@ -57,7 +57,7 @@ function Card({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`rounded border border-line bg-surface-raised ${isDragging ? 'z-10 border-line-strong' : ''}`}
+      className={`rounded border border-line bg-surface-2 ${isDragging ? 'z-10 border-line-strong' : ''}`}
     >
       <button
         type="button"
@@ -71,7 +71,7 @@ function Card({
         }}
         className="w-full space-y-1.5 p-2 text-left"
       >
-        <span className={`block text-sm ${card.task.completedAt ? 'text-fg-muted line-through' : ''}`}>{card.task.title}</span>
+        <span className={`block text-sm ${card.task.completedAt ? 'text-fg-subtle line-through' : ''}`}>{card.task.title}</span>
         {shown.length > 0 && (
           <span className="flex flex-wrap items-center gap-1.5">
             {shown.map(({ property }) => (
@@ -79,7 +79,7 @@ function Card({
             ))}
           </span>
         )}
-        <span className="flex items-center gap-2 text-xs text-fg-muted">
+        <span className="flex items-center gap-2 text-xs text-fg-subtle">
           {assignee && <span>{personName(assignee, t('people.me'))}</span>}
           {card.checklistTotal > 0 && (
             <span className="inline-flex items-center gap-0.5">
@@ -91,7 +91,7 @@ function Card({
             <span className="ml-auto flex gap-0.5" aria-label={t('board.alsoOn', { count: otherBoards.length })}>
               {otherBoards.map((m) => {
                 const other = boards.find((b) => b.id === m.boardId);
-                return <span key={m.boardId} title={other?.name} className={`h-2 w-2 rounded-sm ${fillClass(other?.colorKey)}`} />;
+                return <span key={m.boardId} title={other?.name} className={`h-2 w-2 rounded-sm ${markClass(other?.colorKey)}`} />;
               })}
             </span>
           )}
@@ -124,14 +124,14 @@ function ColumnLane({
   return (
     <section
       aria-label={column.name}
-      className={`flex w-72 shrink-0 flex-col rounded border bg-surface-panel ${isOver ? 'border-focus' : 'border-line'}`}
+      className={`flex w-72 shrink-0 flex-col rounded border bg-surface-1 ${isOver ? 'border-focus' : 'border-line'}`}
     >
       <header className="flex items-center justify-between px-3 py-2">
         <h2 className="text-sm font-semibold">
           {column.name}
-          {column.marksComplete && <span className="ml-1.5 text-xs font-normal text-fg-muted">{t('board.marksCompleteBadge')}</span>}
+          {column.marksComplete && <span className="ml-1.5 text-xs font-normal text-fg-subtle">{t('board.marksCompleteBadge')}</span>}
         </h2>
-        <span className={`text-xs ${overLimit ? 'text-danger' : 'text-fg-muted'}`}>
+        <span className={`text-xs ${overLimit ? 'text-danger' : 'text-fg-subtle'}`}>
           {column.wipLimit !== null ? `${cards.length}/${column.wipLimit}` : cards.length}
         </span>
       </header>

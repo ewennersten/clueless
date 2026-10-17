@@ -40,7 +40,7 @@ export function BoardPage() {
       <header className="flex items-center justify-between gap-4 border-b border-line px-6 pb-3 pt-6">
         <h1 className="text-xl font-semibold">
           {view.board.name}
-          {view.board.archivedAt && <span className="ml-2 text-sm font-normal text-fg-muted">{t('boards.archived')}</span>}
+          {view.board.archivedAt && <span className="ml-2 text-sm font-normal text-fg-subtle">{t('boards.archived')}</span>}
         </h1>
         <div className="flex items-center gap-1" role="group" aria-label={t('board.viewMode')}>
           <Button variant={mode === 'kanban' ? 'primary' : 'ghost'} size="sm" aria-pressed={mode === 'kanban'} onClick={() => setMode('kanban')}>

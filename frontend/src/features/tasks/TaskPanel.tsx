@@ -7,7 +7,7 @@ import { Archive, ArchiveRestore, Trash2, X } from 'lucide-react';
 import type { ActivityEntry } from '@/bindings/ActivityEntry';
 import type { Board } from '@/bindings/Board';
 import type { BoardView } from '@/bindings/BoardView';
-import { fillClass } from '@/features/colors';
+import { markClass } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { Button, Field, personName, Select, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
@@ -31,11 +31,11 @@ function ActivityList({ taskId }: { taskId: string }) {
       <h3 id="activity-heading" className="text-sm font-semibold">
         {t('task.activity')}
       </h3>
-      <ol className="space-y-1 text-xs text-fg-secondary">
+      <ol className="space-y-1 text-xs text-fg-muted">
         {(entries ?? []).map((e) => (
           <li key={e.id} className="flex justify-between gap-2">
             <span>{label(e)}</span>
-            <time className="shrink-0 text-fg-muted" dateTime={e.createdAt}>
+            <time className="shrink-0 text-fg-subtle" dateTime={e.createdAt}>
               {time.format(new Date(e.createdAt))}
             </time>
           </li>
@@ -57,8 +57,8 @@ function Comments({ taskId, comments }: { taskId: string; comments: { id: string
       </h3>
       <ul className="space-y-2">
         {comments.map((c) => (
-          <li key={c.id} className="rounded border border-line bg-surface-raised p-2 text-sm">
-            <div className="mb-1 flex items-center justify-between text-xs text-fg-muted">
+          <li key={c.id} className="rounded border border-line bg-surface-2 p-2 text-sm">
+            <div className="mb-1 flex items-center justify-between text-xs text-fg-subtle">
               <time dateTime={c.createdAt}>{time.format(new Date(c.createdAt))}</time>
               <Button size="sm" variant="ghost" aria-label={t('common.delete')} onClick={() => mutate(() => clueless.comments.delete(c.id))}>
                 <Trash2 className="h-3.5 w-3.5" />
@@ -79,7 +79,7 @@ function Comments({ taskId, comments }: { taskId: string; comments: { id: string
         <textarea
           aria-label={t('task.newComment')}
           placeholder={t('task.newComment')}
-          className="min-h-16 rounded border border-line-strong bg-surface-sunken p-2 text-sm text-fg placeholder:text-fg-muted"
+          className="min-h-16 rounded border border-line-strong bg-canvas p-2 text-sm text-fg placeholder:text-fg-subtle"
           value={body}
           onChange={(e) => setBody(e.target.value)}
         />
@@ -106,13 +106,13 @@ function Memberships({ taskId, memberships, boards }: { taskId: string; membersh
       <h3 id="boards-heading" className="text-sm font-semibold">
         {t('task.boards')}
       </h3>
-      {memberships.length === 0 && <p className="text-xs text-fg-muted">{t('task.noBoards')}</p>}
+      {memberships.length === 0 && <p className="text-xs text-fg-subtle">{t('task.noBoards')}</p>}
       <ul className="space-y-1">
         {memberships.map((m) => {
           const view = views?.find((v) => v.board.id === m.boardId);
           return (
             <li key={m.boardId} className="flex items-center gap-2">
-              <span aria-hidden className={`h-2.5 w-2.5 rounded-sm ${fillClass(view?.board.colorKey)}`} />
+              <span aria-hidden className={`h-2.5 w-2.5 rounded-sm ${markClass(view?.board.colorKey)}`} />
               <span className="min-w-0 flex-1 truncate text-sm">{view?.board.name ?? ''}</span>
               <Select
                 aria-label={t('task.column')}
@@ -196,7 +196,7 @@ export function TaskPanel({ taskId, onClose }: { taskId: string; onClose: () => 
   return (
     <aside
       aria-label={t('task.panel')}
-      className="absolute inset-y-0 right-0 z-20 flex w-[30rem] max-w-full flex-col border-l border-line bg-surface-panel"
+      className="absolute inset-y-0 right-0 z-20 flex w-[30rem] max-w-full flex-col border-l border-line bg-surface-1"
     >
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <input
@@ -261,7 +261,7 @@ export function TaskPanel({ taskId, onClose }: { taskId: string; onClose: () => 
         <Field label={t('task.description')} htmlFor="task-description">
           <textarea
             id="task-description"
-            className="min-h-24 rounded border border-line-strong bg-surface-sunken p-2 text-sm text-fg"
+            className="min-h-24 rounded border border-line-strong bg-canvas p-2 text-sm text-fg"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             onBlur={() => description !== task.descriptionMd && mutate(() => clueless.tasks.update(task.id, { descriptionMd: description }))}
@@ -278,7 +278,7 @@ export function TaskPanel({ taskId, onClose }: { taskId: string; onClose: () => 
             <div className="grid grid-cols-[8rem_1fr] items-center gap-x-3 gap-y-2">
               {properties.map((p) => (
                 <div key={p.id} className="contents">
-                  <label htmlFor={`prop-${p.id}`} className="truncate text-sm text-fg-secondary">
+                  <label htmlFor={`prop-${p.id}`} className="truncate text-sm text-fg-muted">
                     {p.name}
                   </label>
                   <PropertyValueEditor
@@ -303,7 +303,7 @@ export function TaskPanel({ taskId, onClose }: { taskId: string; onClose: () => 
           {task.sourceQuote ? (
             <blockquote className="border-l-2 border-line-strong pl-3 text-sm italic">{task.sourceQuote}</blockquote>
           ) : (
-            <p className="text-xs text-fg-muted">{t('task.noSource')}</p>
+            <p className="text-xs text-fg-subtle">{t('task.noSource')}</p>
           )}
         </section>
 

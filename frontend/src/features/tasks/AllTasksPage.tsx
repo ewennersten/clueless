@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { fillClass } from '@/features/colors';
+import { markClass } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { Empty, PageHeader, personName, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
@@ -30,11 +30,11 @@ export function AllTasksPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader title={t('allTasks.title')}>
-        <label className="flex items-center gap-1.5 text-sm text-fg-secondary">
+        <label className="flex items-center gap-1.5 text-sm text-fg-muted">
           <input type="checkbox" checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} />
           {t('allTasks.showCompleted')}
         </label>
-        <label className="flex items-center gap-1.5 text-sm text-fg-secondary">
+        <label className="flex items-center gap-1.5 text-sm text-fg-muted">
           <input type="checkbox" checked={onlyWithoutBoard} onChange={(e) => setOnlyWithoutBoard(e.target.checked)} />
           {t('allTasks.withoutBoard')}
         </label>
@@ -63,7 +63,7 @@ export function AllTasksPage() {
           <Empty>{t('allTasks.empty')}</Empty>
         ) : (
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-surface-panel text-left text-xs uppercase tracking-wide text-fg-muted">
+            <thead className="sticky top-0 bg-surface-1 text-left text-xs uppercase tracking-wide text-fg-subtle">
               <tr>
                 <th scope="col" className="w-8 px-6 py-2">
                   <span className="sr-only">{t('task.completed')}</span>
@@ -78,7 +78,7 @@ export function AllTasksPage() {
               {tasks.map(({ task, memberships }) => (
                 <tr
                   key={task.id}
-                  className={`border-b border-line hover:bg-surface-hover ${openTask === task.id ? 'bg-surface-selected' : ''}`}
+                  className={`border-b border-line hover:bg-surface-3 ${openTask === task.id ? 'bg-surface-4' : ''}`}
                 >
                   <td className="px-6 py-2">
                     <input
@@ -91,7 +91,7 @@ export function AllTasksPage() {
                   <td className="py-2">
                     <button
                       type="button"
-                      className={`text-left hover:underline ${task.completedAt ? 'text-fg-muted line-through' : ''}`}
+                      className={`text-left hover:underline ${task.completedAt ? 'text-fg-subtle line-through' : ''}`}
                       onClick={() => setOpenTask(task.id)}
                     >
                       {task.title}
@@ -102,18 +102,18 @@ export function AllTasksPage() {
                       {memberships.map((m) => {
                         const board = boardById.get(m.boardId);
                         return board ? (
-                          <span key={m.boardId} className="inline-flex items-center gap-1 text-xs text-fg-secondary">
-                            <span aria-hidden className={`h-2 w-2 rounded-sm ${fillClass(board.colorKey)}`} />
+                          <span key={m.boardId} className="inline-flex items-center gap-1 text-xs text-fg-muted">
+                            <span aria-hidden className={`h-2 w-2 rounded-sm ${markClass(board.colorKey)}`} />
                             {board.name}
                           </span>
                         ) : null;
                       })}
                     </span>
                   </td>
-                  <td className="py-2 text-fg-secondary">
+                  <td className="py-2 text-fg-muted">
                     {personName(people.find((p) => p.id === task.assigneePersonId), t('people.me'))}
                   </td>
-                  <td className="py-2 pr-6 text-fg-secondary">
+                  <td className="py-2 pr-6 text-fg-muted">
                     {task.dueAt ? dateFormat.format(new Date(task.dueHasTime ? task.dueAt : `${task.dueAt}T00:00:00`)) : ''}
                   </td>
                 </tr>

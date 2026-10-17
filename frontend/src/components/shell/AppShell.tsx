@@ -15,7 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 
-import { fillClass } from '@/features/colors';
+import { markClass } from '@/features/colors';
 import { useCluelessQuery } from '@/features/data';
 import { clueless } from '@/lib/api/clueless';
 
@@ -55,11 +55,11 @@ function BoardLinks({ pathname }: { pathname: string }) {
           <Link
             href={`/board?id=${board.id}`}
             aria-current={activeBoard === board.id ? 'page' : undefined}
-            className={`flex items-center gap-2 rounded px-2 py-1 text-sm text-fg-secondary hover:bg-surface-hover ${
-              activeBoard === board.id ? 'bg-surface-selected text-fg' : ''
+            className={`flex items-center gap-2 rounded px-2 py-1 text-sm text-fg-muted hover:bg-surface-3 ${
+              activeBoard === board.id ? 'bg-surface-4 text-fg' : ''
             }`}
           >
-            <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-sm ${fillClass(board.colorKey)}`} />
+            <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-sm ${markClass(board.colorKey)}`} />
             <span className="truncate">{board.name}</span>
           </Link>
         </li>
@@ -73,10 +73,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '/';
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-surface text-fg">
+    <div className="flex h-screen w-screen overflow-hidden bg-canvas text-fg">
       <nav
         aria-label={t('nav.main')}
-        className="titlebar flex w-60 shrink-0 flex-col border-r border-line bg-surface-panel pb-3 pt-8"
+        className="titlebar flex w-60 shrink-0 flex-col border-r border-line bg-surface-1 pb-3 pt-8"
       >
         <div className="no-drag flex items-center gap-2 px-4 pb-4">
           <CalendarCheck2 aria-hidden className="h-5 w-5" />
@@ -91,8 +91,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-surface-hover ${
-                    active ? 'bg-surface-selected font-medium text-fg' : 'text-fg-secondary'
+                  className={`flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-surface-3 ${
+                    active ? 'bg-surface-4 font-medium text-fg' : 'text-fg-muted'
                   }`}
                 >
                   <Icon aria-hidden className="h-4 w-4" />

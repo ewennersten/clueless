@@ -8,59 +8,64 @@ module.exports = {
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
   ],
   // Board/option colors come from data (color_key), so their classes can't be
-  // found by scanning source; keep them all.
-  safelist: [{ pattern: /^(bg|text|border)-palette-(gray|brown|orange|yellow|green|teal|blue|indigo|purple|pink|red|slate)(-fg)?$/ }],
+  // found by scanning source; keep them all. Prefer data-color="<key>" with
+  // bg-board / text-board-on, which needs no safelist.
+  safelist: [{ pattern: /^(bg|text|border)-board-(plum|tangerine|pine|signal|grape|cobalt|orchid|lemon|indigo|lime)(-on|-mark)?$/ }],
   theme: {
   	extend: {
   		fontFamily: {
-  			sans: [
-  				'var(--font-source-sans-3)'
-  			]
+  			sans: ['var(--font-ui)'],
+  			display: ['var(--font-display)']
   		},
   		// Every color is a token (CSS variable in src/app/globals.css). Use the
   		// semantic names in new code; the shadcn names exist for the ui/ components.
   		colors: {
+  			canvas: 'var(--canvas)',
   			surface: {
-  				DEFAULT: 'var(--surface-app)',
-  				panel: 'var(--surface-panel)',
-  				raised: 'var(--surface-raised)',
-  				sunken: 'var(--surface-sunken)',
-  				hover: 'var(--surface-hover)',
-  				selected: 'var(--surface-selected)'
+  				'1': 'var(--surface-1)',
+  				'2': 'var(--surface-2)',
+  				'3': 'var(--surface-3)',
+  				'4': 'var(--surface-4)'
   			},
   			fg: {
-  				DEFAULT: 'var(--fg)',
-  				secondary: 'var(--fg-secondary)',
-  				muted: 'var(--fg-muted)',
-  				inverse: 'var(--fg-inverse)',
-  				link: 'var(--fg-link)'
+  				DEFAULT: 'var(--text)',
+  				muted: 'var(--text-muted)',
+  				subtle: 'var(--text-subtle)',
+  				disabled: 'var(--text-disabled)'
   			},
+  			ink: 'var(--ink)',
+  			link: { DEFAULT: 'var(--link)', hover: 'var(--link-hover)' },
   			line: {
   				DEFAULT: 'var(--line)',
-  				strong: 'var(--line-strong)'
+  				strong: 'var(--line-strong)',
+  				hover: 'var(--line-hover)'
   			},
   			brand: {
   				DEFAULT: 'var(--brand)',
   				hover: 'var(--brand-hover)',
+  				pressed: 'var(--brand-pressed)',
   				fg: 'var(--brand-fg)'
   			},
-  			danger: { DEFAULT: 'var(--danger)', fg: 'var(--danger-fg)' },
-  			success: { DEFAULT: 'var(--success)', fg: 'var(--success-fg)' },
-  			warning: { DEFAULT: 'var(--warning)', fg: 'var(--warning-fg)' },
-  			focus: 'var(--focus-ring)',
-  			palette: {
-  				gray: { DEFAULT: 'var(--palette-gray)', fg: 'var(--palette-gray-fg)' },
-  				brown: { DEFAULT: 'var(--palette-brown)', fg: 'var(--palette-brown-fg)' },
-  				orange: { DEFAULT: 'var(--palette-orange)', fg: 'var(--palette-orange-fg)' },
-  				yellow: { DEFAULT: 'var(--palette-yellow)', fg: 'var(--palette-yellow-fg)' },
-  				green: { DEFAULT: 'var(--palette-green)', fg: 'var(--palette-green-fg)' },
-  				teal: { DEFAULT: 'var(--palette-teal)', fg: 'var(--palette-teal-fg)' },
-  				blue: { DEFAULT: 'var(--palette-blue)', fg: 'var(--palette-blue-fg)' },
-  				indigo: { DEFAULT: 'var(--palette-indigo)', fg: 'var(--palette-indigo-fg)' },
-  				purple: { DEFAULT: 'var(--palette-purple)', fg: 'var(--palette-purple-fg)' },
-  				pink: { DEFAULT: 'var(--palette-pink)', fg: 'var(--palette-pink-fg)' },
-  				red: { DEFAULT: 'var(--palette-red)', fg: 'var(--palette-red-fg)' },
-  				slate: { DEFAULT: 'var(--palette-slate)', fg: 'var(--palette-slate-fg)' },
+  			danger: { DEFAULT: 'var(--danger)', hover: 'var(--danger-hover)', pressed: 'var(--danger-pressed)', fg: 'var(--on-danger)' },
+  			success: { DEFAULT: 'var(--success)', fg: 'var(--on-success)' },
+  			warning: { DEFAULT: 'var(--warning)', fg: 'var(--on-warning)' },
+  			recording: { DEFAULT: 'var(--recording)', fg: 'var(--on-recording)' },
+  			focus: 'var(--focus)',
+  			// The current board (data-color on an ancestor) and every palette color.
+  			board: {
+  				DEFAULT: 'var(--board)',
+  				on: 'var(--on-board)',
+  				mark: 'var(--board-mark)',
+  				plum: { DEFAULT: 'var(--board-plum)', on: 'var(--on-board-plum)', mark: 'var(--board-plum-mark)' },
+  				tangerine: { DEFAULT: 'var(--board-tangerine)', on: 'var(--on-board-tangerine)', mark: 'var(--board-tangerine-mark)' },
+  				pine: { DEFAULT: 'var(--board-pine)', on: 'var(--on-board-pine)', mark: 'var(--board-pine-mark)' },
+  				signal: { DEFAULT: 'var(--board-signal)', on: 'var(--on-board-signal)', mark: 'var(--board-signal-mark)' },
+  				grape: { DEFAULT: 'var(--board-grape)', on: 'var(--on-board-grape)', mark: 'var(--board-grape-mark)' },
+  				cobalt: { DEFAULT: 'var(--board-cobalt)', on: 'var(--on-board-cobalt)', mark: 'var(--board-cobalt-mark)' },
+  				orchid: { DEFAULT: 'var(--board-orchid)', on: 'var(--on-board-orchid)', mark: 'var(--board-orchid-mark)' },
+  				lemon: { DEFAULT: 'var(--board-lemon)', on: 'var(--on-board-lemon)', mark: 'var(--board-lemon-mark)' },
+  				indigo: { DEFAULT: 'var(--board-indigo)', on: 'var(--on-board-indigo)', mark: 'var(--board-indigo-mark)' },
+  				lime: { DEFAULT: 'var(--board-lime)', on: 'var(--on-board-lime)', mark: 'var(--board-lime-mark)' },
   			},
   			background: 'var(--background)',
   			foreground: 'var(--foreground)',
@@ -75,7 +80,7 @@ module.exports = {
   				DEFAULT: 'var(--secondary)',
   				foreground: 'var(--secondary-foreground)'
   			},
-  			tertiary: 'var(--fg-muted)',
+  			tertiary: 'var(--text-subtle)',
   			card: {
   				DEFAULT: 'var(--card)',
   				foreground: 'var(--card-foreground)'
@@ -107,7 +112,20 @@ module.exports = {
   		borderRadius: {
   			lg: 'var(--radius)',
   			md: 'calc(var(--radius) - 2px)',
-  			sm: 'calc(var(--radius) - 4px)'
+  			sm: 'calc(var(--radius) - 4px)',
+  			tab: 'var(--radius-tab)',
+  			panel: 'var(--radius-panel)',
+  			card: 'var(--radius-card)',
+  			input: 'var(--radius-input)'
+  		},
+  		// Hard offset blocks only: lift while dragging, block under menus and popovers.
+  		boxShadow: {
+  			lift: 'var(--lift)',
+  			block: 'var(--block)'
+  		},
+  		transitionTimingFunction: {
+  			snap: 'var(--ease-snap)',
+  			pop: 'var(--ease-pop)'
   		},
   		keyframes: {
   			'accordion-down': {

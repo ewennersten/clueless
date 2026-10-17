@@ -124,15 +124,15 @@ export function buildSeedDatabase(today: Date = new Date()): MockDb {
     });
   const defs = {
     priority: prop('Priority', 'select', undefined, [
-      ['Low', 'gray'],
-      ['Medium', 'yellow'],
-      ['High', 'red'],
+      ['Low', 'indigo'],
+      ['Medium', 'lemon'],
+      ['High', 'tangerine'],
     ]),
     tags: prop('Tags', 'multi_select', undefined, [
-      ['Design', 'purple'],
-      ['Backend', 'blue'],
-      ['Bug', 'red'],
-      ['Research', 'teal'],
+      ['Design', 'grape'],
+      ['Backend', 'cobalt'],
+      ['Bug', 'signal'],
+      ['Research', 'pine'],
     ]),
     blocked: prop('Blocked', 'checkbox'),
     effort: prop('Effort', 'slider', { min: 0, max: 10, step: 1, unit: 'pts' }),
@@ -164,24 +164,24 @@ export function buildSeedDatabase(today: Date = new Date()): MockDb {
     return { id: b.id, cols };
   };
   const boards: Record<BoardKey, { id: string; cols: Map<string, string> }> = {
-    launch: board('Product launch', 'blue', [
-      ['Backlog', 'slate'],
-      ['To do', 'blue'],
-      ['In progress', 'orange'],
-      ['Review', 'purple'],
-      ['Done', 'green', true],
+    launch: board('Product launch', 'cobalt', [
+      ['Backlog'],
+      ['To do'],
+      ['In progress'],
+      ['Review'],
+      ['Done', undefined, true],
     ]),
-    home: board('Home', 'green', [
-      ['Att göra', 'yellow'],
-      ['Pågår', 'orange'],
-      ['Klart', 'green', true],
+    home: board('Home', 'orchid', [
+      ['Att göra'],
+      ['Pågår'],
+      ['Klart', undefined, true],
     ]),
     // No "marks complete" column: completion never moves cards here.
-    rituals: board('Team rituals', 'purple', [
-      ['This week', 'teal'],
-      ['Next week', 'indigo'],
-      ['Ideas', 'pink'],
-      ['Parked', 'gray'],
+    rituals: board('Team rituals', 'pine', [
+      ['This week'],
+      ['Next week'],
+      ['Ideas'],
+      ['Parked'],
     ]),
   };
   const inProgress = boards.launch.cols.get('In progress');

@@ -37,7 +37,7 @@ export function AreaRouter({
     return (
       // The transform makes Meetily's position:fixed sidebar fixed to this area
       // instead of the window, so it sits next to the app navigation.
-      <div data-theme="light" className="h-full overflow-hidden bg-surface text-fg [transform:translateZ(0)]">
+      <div data-theme="light" className="h-full overflow-hidden bg-canvas text-fg [transform:translateZ(0)]">
         {showOnboarding ? (
           <OnboardingFlow onComplete={onOnboardingComplete} />
         ) : (
@@ -52,7 +52,7 @@ export function AreaRouter({
 
   if (under(pathname, LEGACY_PATHS)) {
     return (
-      <div data-theme="light" className="h-full overflow-y-auto bg-surface text-fg">
+      <div data-theme="light" className="h-full overflow-y-auto bg-canvas text-fg">
         {children}
       </div>
     );

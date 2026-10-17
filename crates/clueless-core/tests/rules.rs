@@ -21,11 +21,11 @@ async fn task_on_two_boards_has_independent_placement_and_shared_values() {
             options: vec![
                 NewOptionSpec {
                     label: "High".into(),
-                    color_key: "red".into(),
+                    color_key: "signal".into(),
                 },
                 NewOptionSpec {
                     label: "Low".into(),
-                    color_key: "gray".into(),
+                    color_key: "indigo".into(),
                 },
             ],
             placement: Placement::End,
@@ -191,7 +191,7 @@ async fn completing_moves_the_task_into_marks_complete_columns_on_every_board() 
     let plain = s
         .board_create(CreateBoardInput {
             name: "Plain".into(),
-            color_key: "green".into(),
+            color_key: "lime".into(),
             columns: vec![NewColumnSpec {
                 name: "List".into(),
                 ..Default::default()
@@ -436,11 +436,11 @@ async fn deleting_an_option_removes_it_from_values() {
             options: vec![
                 NewOptionSpec {
                     label: "a".into(),
-                    color_key: "red".into(),
+                    color_key: "signal".into(),
                 },
                 NewOptionSpec {
                     label: "b".into(),
-                    color_key: "blue".into(),
+                    color_key: "cobalt".into(),
                 },
             ],
             placement: Placement::End,

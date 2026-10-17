@@ -32,6 +32,39 @@ pub(crate) fn required(value: &str, code: &'static str, what: &str) -> Result<St
     Ok(trimmed.to_string())
 }
 
+/// The board palette (`color_key` of boards, columns and property options). The
+/// order is the order the color pickers show. Keep in sync with
+/// `frontend/src/features/colors.ts`.
+pub const COLOR_KEYS: [&str; 10] = [
+    "plum",
+    "tangerine",
+    "pine",
+    "signal",
+    "grape",
+    "cobalt",
+    "orchid",
+    "lemon",
+    "indigo",
+    "lime",
+];
+
+/// A required color key that must be in [`COLOR_KEYS`].
+pub(crate) fn color(value: &str, what: &str) -> Result<String> {
+    let key = required(value, "color_required", what)?;
+    if !COLOR_KEYS.contains(&key.as_str()) {
+        return Err(CoreError::invalid(
+            "invalid_color",
+            format!("{what} \"{key}\" is not in the palette"),
+        ));
+    }
+    Ok(key)
+}
+
+/// An optional color key: `None` stays `None`, anything else must be in the palette.
+pub(crate) fn optional_color(value: &Option<String>, what: &str) -> Result<Option<String>> {
+    value.as_deref().map(|key| color(key, what)).transpose()
+}
+
 /// `(id, position)` pairs for one ordering scope, sorted by position.
 pub(crate) async fn siblings(
     conn: &mut SqliteConnection,

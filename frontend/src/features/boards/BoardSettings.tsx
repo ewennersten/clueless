@@ -110,7 +110,7 @@ export function BoardSettings({ view, onClose }: { view: BoardView; onClose: () 
   const ordered = view.properties.map((p) => p.property.id);
 
   return (
-    <aside aria-label={t('boardSettings.title')} className="absolute inset-y-0 right-0 z-20 flex w-[26rem] flex-col border-l border-line bg-surface-panel">
+    <aside aria-label={t('boardSettings.title')} className="absolute inset-y-0 right-0 z-20 flex w-[26rem] flex-col border-l border-line bg-surface-1">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <h2 className="font-semibold">{t('boardSettings.title')}</h2>
         <Button size="sm" variant="ghost" aria-label={t('common.close')} onClick={onClose}>
@@ -173,7 +173,7 @@ export function BoardSettings({ view, onClose }: { view: BoardView; onClose: () 
           <h3 id="board-properties-heading" className="text-sm font-semibold">
             {t('boardSettings.properties')}
           </h3>
-          <p className="text-xs text-fg-muted">{t('boardSettings.propertiesHint')}</p>
+          <p className="text-xs text-fg-subtle">{t('boardSettings.propertiesHint')}</p>
           <ul className="space-y-1">
             {library.map((property) => {
               const bp = selected.get(property.id);
@@ -196,7 +196,7 @@ export function BoardSettings({ view, onClose }: { view: BoardView; onClose: () 
                   </label>
                   {bp && (
                     <>
-                      <label className="flex items-center gap-1 text-xs text-fg-secondary">
+                      <label className="flex items-center gap-1 text-xs text-fg-muted">
                         <input
                           type="checkbox"
                           checked={bp.showOnCard}
@@ -208,7 +208,7 @@ export function BoardSettings({ view, onClose }: { view: BoardView; onClose: () 
                         />
                         {t('boardSettings.onCard')}
                       </label>
-                      <label className="flex items-center gap-1 text-xs text-fg-secondary">
+                      <label className="flex items-center gap-1 text-xs text-fg-muted">
                         <input
                           type="checkbox"
                           checked={bp.showInList}

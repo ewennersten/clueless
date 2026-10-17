@@ -192,7 +192,7 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
     const b = c.board_create({
       input: {
         name,
-        colorKey: 'blue',
+        colorKey: 'cobalt',
         placement: END,
         columns: [
           { name: 'To do', marksComplete: false },
@@ -215,7 +215,7 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   const a = board('A');
   const b = board('B');
   const plain = c.board_create({
-    input: { name: 'Plain', colorKey: 'green', placement: END, columns: [{ name: 'List', marksComplete: false }] },
+    input: { name: 'Plain', colorKey: 'lime', placement: END, columns: [{ name: 'List', marksComplete: false }] },
   });
   const plainCol = c.board_view({ id: plain.id }).columns[0].id;
   c.task_create({
@@ -255,6 +255,7 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   expectCode(() => c.column_delete({ id: b.cols[2].id, moveCardsTo: null }), 'column_not_empty');
   expectCode(() => c.task_add_to_board({ taskId: t, input: { boardId: a.b.id, placement: END } }), 'already_on_board');
   expectCode(() => c.task_create({ input: { title: '  ', dueHasTime: false, boards: [] } }), 'title_required');
+  expectCode(() => c.board_create({ input: { name: 'X', colorKey: 'blue', placement: END, columns: [] } }), 'invalid_color');
   passed.push('completion');
 
   // --- checklist cascade --------------------------------------------------
@@ -277,7 +278,7 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   passed.push('checklist');
 
   // --- option deletion ----------------------------------------------------
-  const color = (label: string) => ({ label, colorKey: 'red' });
+  const color = (label: string) => ({ label, colorKey: 'signal' });
   const prio = c.property_create({
     input: { name: 'Priority', type: 'select', options: [color('Low'), color('High')], placement: END },
   });

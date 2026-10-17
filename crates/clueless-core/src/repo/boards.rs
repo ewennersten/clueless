@@ -4,7 +4,7 @@ use sqlx::SqliteConnection;
 use crate::activity::{self, Changes};
 use crate::model::{Board, CreateBoardInput, CreateColumnInput, UpdateBoardInput};
 use crate::order::{self, Placement};
-use crate::repo::{columns, required, siblings};
+use crate::repo::{color, columns, required, siblings};
 use crate::util::{new_id, now_iso};
 use crate::{CoreError, Result};
 
@@ -29,7 +29,7 @@ pub async fn get(conn: &mut SqliteConnection, id: &str) -> Result<Board> {
 
 pub async fn create(conn: &mut SqliteConnection, input: &CreateBoardInput) -> Result<Board> {
     let name = required(&input.name, "name_required", "Board name")?;
-    let color_key = required(&input.color_key, "color_required", "Board color")?;
+    let color_key = color(&input.color_key, "Board color")?;
     let id = new_id();
     let position = order::place(&siblings(conn, SIBLINGS, &[]).await?, &input.placement, &id)?;
     let now = now_iso();
@@ -83,7 +83,7 @@ pub async fn update(
         None => before.name.clone(),
     };
     let color_key = match &input.color_key {
-        Some(color) => required(color, "color_required", "Board color")?,
+        Some(key) => color(key, "Board color")?,
         None => before.color_key.clone(),
     };
     let mut changes = Changes::new();
