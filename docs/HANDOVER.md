@@ -5,7 +5,7 @@ what those don't: state, deviations, open items and gotchas. Replace it at the e
 each phase.
 
 ## State
-- Phase 1A is done and pushed (`main`). Next: phase 1B (board UI from the Claude
+- Phase 1A is done, pushed (`main`) and manually tested. Next: phase 1B (board UI from the Claude
   Design handoff — "prompt 2").
 - Repo: `~/Developer/clueless` (moved out of iCloud-synced Documents; never put it
   back — iCloud created "name 2.ext" conflict copies, even inside `.git`).
@@ -36,7 +36,7 @@ each phase.
 Symmetric global completion; onboarding never blocks the task manager; legacy UI
 ratchet; clean migration baseline; dark default; ffmpeg from official sources.
 
-## Manual tests the user still needs to run (help them through these)
+## Manual tests (all passed 2026-10-17)
 Run in a normal terminal from `~/Developer/clueless/frontend`. Report results back
 into this file (or ROADMAP) and fix anything that fails.
 
@@ -47,16 +47,26 @@ into this file (or ROADMAP) and fix anything that fails.
      everything must still be there. Data:
      `~/Library/Application Support/io.github.ewennersten.clueless/clueless.sqlite`.
    - Settings → General → switch to Svenska: UI and the menu-bar menu change.
+   - **Result 2026-10-17: passed.** Feedback: while dragging, the card disappears
+     behind the column until dropped (no `DragOverlay`; the column list clips it)
+     and there is no drop indicator. Works but clumsy; fix in 1B (added to the
+     Kanban item in ROADMAP).
 2. **Recording and transcription** — in the real app, go to **Meetings**.
    - Onboarding: grant microphone + system audio, download Parakeet (~670 MB from
      huggingface.co; the download fails if a checksum doesn't match).
    - Record ~30 s, stop: a transcript must appear, and no audio file may be saved
      (auto_save is off by default).
+   - **Result 2026-10-17: passed.** Microphone and system audio record and transcribe; no audio
+     file was found on disk afterwards. Swedish transcription quality with Parakeet
+     (`parakeet-tdt-0.6b-v3-int8`) is poor — expected; KB-Whisper and per-meeting
+     language are in phase 2.
 3. **Release build / CSP** — `pnpm tauri build`, then open the `.app` under
    `~/Developer/clueless/target/release/bundle/macos/`.
    - All tasks must render. A blank white window means the strict CSP blocks
      Next's inline scripts: check the webview console, then adjust `script-src`
      handling in `src-tauri/tauri.conf.json` (prefer hashes over 'unsafe-inline').
+   - **Result 2026-10-17: passed.** `pnpm tauri build` succeeds and the release app
+     starts and renders; the CSP blocks nothing.
 4. **Optional quick check without Rust** — `pnpm dev`, open http://localhost:3118
    (browser mock with demo data; `?mock=reset` restores it).
 
