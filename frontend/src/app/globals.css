@@ -546,6 +546,17 @@
   --toast-block: var(--danger);
 }
 
+/* The task drawer slides in from the right edge. */
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
 /* A check that pops when it fills (completion, checklist). */
 @keyframes check-pop {
   from {

@@ -67,11 +67,14 @@ test('create a board, add a task, drag it across columns and complete it', async
   const done = column(page, 'Done').getByRole('button', { name: /Drag me/ });
   await expect(done).toBeVisible();
   await done.click();
-  await expect(page.getByRole('checkbox', { name: 'Completed' })).toBeChecked();
+  const drawer = page.getByRole('complementary', { name: 'Task details' });
+  const check = drawer.getByRole('checkbox', { name: 'Mark Drag me as not complete' });
+  await expect(check).toBeChecked();
 
-  // Re-opening from the checkbox moves it out of Done, to the top of the first
+  // Re-opening from the check moves it out of Done, to the top of the first
   // normal column (docs/SPEC.md, Completion).
-  await page.getByRole('checkbox', { name: 'Completed' }).uncheck();
+  await check.click();
+  await expect(drawer.getByRole('checkbox', { name: 'Mark Drag me complete' })).not.toBeChecked();
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(column(page, 'Done').getByRole('button', { name: /Drag me/ })).toHaveCount(0);
   await expect(column(page, 'To do').getByRole('button', { name: /Drag me/ })).toBeVisible();
@@ -130,6 +133,7 @@ test('the list view and the task panel', async ({ page }) => {
   await expect(table).toBeVisible();
   await table.getByRole('row').nth(2).getByRole('cell').nth(1).getByRole('button').click();
   await expect(page.getByRole('complementary', { name: 'Task details' })).toBeVisible();
+  await page.getByRole('button', { name: /^Add item/ }).click();
   await page.getByPlaceholder('Add an item').fill('Checklist step');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('checkbox', { name: 'Checklist step' })).toBeVisible();
@@ -173,6 +177,31 @@ test('list view: inline edits, sort, filter and grouping are saved per board', a
   await expect(page.getByRole('button', { name: 'Remove filter: Priority is not Low' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sort: Priority, highest first' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Group', exact: true })).toBeVisible();
+});
+
+test('task drawer: checklist cascade, add to board with B, comments', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  await column(page, 'In progress').getByRole('button', { name: 'Fix signup email that never arrives', exact: true }).click();
+  const drawer = page.getByRole('complementary', { name: 'Task details' });
+  await expect(drawer).toBeVisible();
+
+  // Checking a parent checks its children, one after another.
+  const parent = drawer.getByRole('checkbox', { name: 'Find the root cause' });
+  await parent.click();
+  await expect(parent).toBeChecked();
+  await expect(drawer.getByRole('checkbox', { name: 'Check the provider bounce list' })).toBeChecked();
+
+  // B opens "Add to board"; Enter adds the first match.
+  await drawer.getByRole('heading', { name: 'Comments' }).click();
+  await page.keyboard.press('b');
+  await page.getByRole('textbox', { name: 'Add to board' }).fill('Home');
+  await page.keyboard.press('Enter');
+  await expect(drawer.getByRole('button', { name: 'Remove from Home' })).toBeVisible();
+
+  // Enter sends a comment.
+  await drawer.getByPlaceholder('Write a comment').fill('Drawer comment');
+  await page.keyboard.press('Enter');
+  await expect(drawer.getByText('Drawer comment')).toBeVisible();
 });
 
 test('folder tabs switch boards, by click and with the keyboard', async ({ page }) => {

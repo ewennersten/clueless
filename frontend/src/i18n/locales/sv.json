@@ -137,6 +137,16 @@
     "inList": "Lista"
   },
   "task": {
+    "onBoards": "På tavlor",
+    "columnOn": "Kolumn på {{board}}",
+    "removeFromNamed": "Ta bort från {{board}}",
+    "addToBoardButton": "Lägg till på tavla",
+    "moreActions": "Fler åtgärder",
+    "archivedNote": "Uppgiften är arkiverad. Återställ den under Fler åtgärder.",
+    "descriptionPlaceholder": "Lägg till en beskrivning",
+    "deleteComment": "Ta bort kommentar",
+    "fromMeeting": "Från ett möte",
+    "created": "Skapad {{when}}",
     "panel": "Uppgiftsdetaljer",
     "title": "Titel",
     "completed": "Klar",
@@ -162,6 +172,9 @@
     "activity": "Aktivitet"
   },
   "checklist": {
+    "addItem": "Lägg till punkt",
+    "indents": "drar in",
+    "deleteNamed": "Ta bort {{text}}",
     "title": "Checklista",
     "progress": "{{done}}/{{total}}",
     "newItem": "Lägg till en punkt",

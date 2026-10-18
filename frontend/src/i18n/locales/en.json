@@ -137,6 +137,16 @@
     "inList": "List"
   },
   "task": {
+    "onBoards": "On boards",
+    "columnOn": "Column on {{board}}",
+    "removeFromNamed": "Remove from {{board}}",
+    "addToBoardButton": "Add to board",
+    "moreActions": "More actions",
+    "archivedNote": "This task is archived. Restore it from More actions.",
+    "descriptionPlaceholder": "Add a description",
+    "deleteComment": "Delete comment",
+    "fromMeeting": "From a meeting",
+    "created": "Created {{when}}",
     "panel": "Task details",
     "title": "Title",
     "completed": "Completed",
@@ -162,6 +172,9 @@
     "activity": "Activity"
   },
   "checklist": {
+    "addItem": "Add item",
+    "indents": "indents",
+    "deleteNamed": "Delete {{text}}",
     "title": "Checklist",
     "progress": "{{done}}/{{total}}",
     "newItem": "Add an item",

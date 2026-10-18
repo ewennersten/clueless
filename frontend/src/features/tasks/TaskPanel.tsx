@@ -1,42 +1,72 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+/**
+ * The task drawer: slides in from the right over the board (which does not dim or
+ * move). Board tabs and a band in the board's color on top, then the title, every
+ * field, description, checklist, boards, source, comments and activity.
+ */
+import * as Popover from '@radix-ui/react-popover';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Archive, ArchiveRestore, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, Clock, MessageSquareQuote, Mic, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
 
 import type { ActivityEntry } from '@/bindings/ActivityEntry';
 import type { Board } from '@/bindings/Board';
 import type { BoardView } from '@/bindings/BoardView';
-import { markClass } from '@/features/colors';
+import type { Comment } from '@/bindings/Comment';
+import type { Membership } from '@/bindings/Membership';
+import type { TaskSummary } from '@/bindings/TaskSummary';
+import { Cell, Picker } from '@/features/boards/ListCells';
+import { propertyField, type Field } from '@/features/boards/listFields';
+import { TabShape } from '@/features/boards/FolderTab';
+import { colorKey } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
-import { Button, Field, personName, Select, TextInput } from '@/features/ui';
+import { isTypingTarget, useWindowKeydown } from '@/features/keyboard';
+import { Kbd } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
 import { Checklist } from './Checklist';
-import { PropertyValueEditor } from './PropertyValue';
+import { Avatar, CompleteCheck } from './TaskCard';
 
-function useLocaleTime() {
+const KEY_B = 'B';
+
+function useWhen() {
   const { i18n } = useTranslation();
-  return useMemo(() => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }), [i18n.language]);
+  return useMemo(() => {
+    const tag = i18n.language.startsWith('sv') ? 'sv-SE' : 'en-GB';
+    const day = new Intl.DateTimeFormat(tag, { weekday: 'short', day: 'numeric', month: 'short' });
+    const time = new Intl.DateTimeFormat(tag, { hour: '2-digit', minute: '2-digit' });
+    return (iso: string) => {
+      const d = new Date(iso);
+      return `${day.format(d)}, ${time.format(d)}`;
+    };
+  }, [i18n.language]);
+}
+
+function Heading({ id, children }: { id?: string; children: React.ReactNode }) {
+  return (
+    <h3 id={id} className="text-[13px] font-[650] text-fg-muted">
+      {children}
+    </h3>
+  );
 }
 
 function ActivityList({ taskId }: { taskId: string }) {
   const { t } = useTranslation();
-  const time = useLocaleTime();
-  const { data: entries } = useCluelessQuery(() => clueless.activity.forTask(taskId, 100), [taskId]);
+  const when = useWhen();
+  const { data: entries } = useCluelessQuery(() => clueless.activity.forTask(taskId, 50), [taskId]);
   const label = (e: ActivityEntry) =>
     t(`activity.${e.entityType}.${e.action}`, { defaultValue: t('activity.generic', { entity: e.entityType, action: e.action }) });
   return (
-    <section aria-labelledby="activity-heading" className="space-y-2">
-      <h3 id="activity-heading" className="text-sm font-semibold">
-        {t('task.activity')}
-      </h3>
-      <ol className="space-y-1 text-xs text-fg-muted">
+    <section aria-labelledby="activity-heading" className="flex flex-col gap-1.5">
+      <Heading id="activity-heading">{t('task.activity')}</Heading>
+      <ol className="flex flex-col gap-1.5">
         {(entries ?? []).map((e) => (
-          <li key={e.id} className="flex justify-between gap-2">
+          <li key={e.id} className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-2 text-[12px] text-fg-muted">
+            <span aria-hidden className="h-1.5 w-1.5 justify-self-center rounded-[2px] bg-line-strong" />
             <span>{label(e)}</span>
-            <time className="shrink-0 text-fg-subtle" dateTime={e.createdAt}>
-              {time.format(new Date(e.createdAt))}
+            <time className="text-fg-subtle" dateTime={e.createdAt}>
+              {when(e.createdAt)}
             </time>
           </li>
         ))}
@@ -45,116 +75,206 @@ function ActivityList({ taskId }: { taskId: string }) {
   );
 }
 
-function Comments({ taskId, comments }: { taskId: string; comments: { id: string; bodyMd: string; createdAt: string }[] }) {
+function Comments({ taskId, comments, meName }: { taskId: string; comments: Comment[]; meName: string }) {
   const { t } = useTranslation();
-  const time = useLocaleTime();
+  const when = useWhen();
   const mutate = useMutate();
+  const { data: me } = useCluelessQuery(() => clueless.people.me(), []);
   const [body, setBody] = useState('');
   return (
-    <section aria-labelledby="comments-heading" className="space-y-2">
-      <h3 id="comments-heading" className="text-sm font-semibold">
-        {t('task.comments')}
-      </h3>
-      <ul className="space-y-2">
-        {comments.map((c) => (
-          <li key={c.id} className="rounded border border-line bg-surface-2 p-2 text-sm">
-            <div className="mb-1 flex items-center justify-between text-xs text-fg-subtle">
-              <time dateTime={c.createdAt}>{time.format(new Date(c.createdAt))}</time>
-              <Button size="sm" variant="ghost" aria-label={t('common.delete')} onClick={() => mutate(() => clueless.comments.delete(c.id))}>
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-            <p className="whitespace-pre-wrap">{c.bodyMd}</p>
-          </li>
-        ))}
-      </ul>
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={async (e) => {
+    <section aria-labelledby="comments-heading" className="flex flex-col gap-2">
+      <Heading id="comments-heading">{t('task.comments')}</Heading>
+      {comments.map((c) => (
+        <div key={c.id} className="group flex gap-2">
+          {me && <Avatar person={me} size={22} />}
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex items-center gap-2 text-[12px] text-fg-muted">
+              <strong className="text-fg">{meName}</strong>
+              <time dateTime={c.createdAt}>{when(c.createdAt)}</time>
+              <button
+                type="button"
+                aria-label={t('task.deleteComment')}
+                title={t('common.delete')}
+                onClick={() => mutate(() => clueless.comments.delete(c.id))}
+                className="ml-auto flex h-6 w-6 items-center justify-center rounded-md text-fg-muted opacity-0 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100"
+              >
+                <Trash2 aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            </span>
+            <p className="whitespace-pre-wrap leading-[19px]">{c.bodyMd}</p>
+          </div>
+        </div>
+      ))}
+      <textarea
+        aria-label={t('task.newComment')}
+        placeholder={t('task.newComment')}
+        rows={1}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        onKeyDown={async (e) => {
+          // Enter sends, Shift+Enter starts a new line.
+          if (e.key !== 'Enter' || e.shiftKey) return;
           e.preventDefault();
-          if (!body.trim()) return;
-          if (await mutate(() => clueless.comments.add(taskId, body))) setBody('');
+          if (body.trim() && (await mutate(() => clueless.comments.add(taskId, body)))) setBody('');
         }}
-      >
-        <textarea
-          aria-label={t('task.newComment')}
-          placeholder={t('task.newComment')}
-          className="min-h-16 rounded border border-line-strong bg-canvas p-2 text-sm text-fg placeholder:text-fg-subtle"
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-        />
-        <Button type="submit" className="self-end">
-          {t('task.addComment')}
-        </Button>
-      </form>
+        className="min-h-8 resize-none rounded-input border border-line-strong bg-surface-2 px-2.5 py-1.5 text-fg placeholder:text-fg-subtle focus:border-focus focus-visible:outline-1 focus-visible:outline-offset-0"
+      />
     </section>
   );
 }
 
-function Memberships({ taskId, memberships, boards }: { taskId: string; memberships: { boardId: string; columnId: string }[]; boards: Board[] }) {
+function OnBoards({
+  taskId,
+  memberships,
+  boards,
+  addOpen,
+  onAddOpen,
+}: {
+  taskId: string;
+  memberships: Membership[];
+  boards: Board[];
+  addOpen: boolean;
+  onAddOpen: (open: boolean) => void;
+}) {
   const { t } = useTranslation();
   const mutate = useMutate();
   const boardIds = memberships.map((m) => m.boardId).join(',');
-  const { data: views } = useCluelessQuery<BoardView[]>(
-    () => Promise.all(memberships.map((m) => clueless.boards.view(m.boardId))),
-    [boardIds],
-  );
+  const { data: views } = useCluelessQuery<BoardView[]>(() => Promise.all(memberships.map((m) => clueless.boards.view(m.boardId))), [boardIds]);
   const available = boards.filter((b) => !b.archivedAt && !memberships.some((m) => m.boardId === b.id));
+  const swatch = (key: string | null, done: boolean) => (key ? 'bg-board' : done ? 'bg-success' : 'bg-line-strong');
 
   return (
-    <section aria-labelledby="boards-heading" className="space-y-2">
-      <h3 id="boards-heading" className="text-sm font-semibold">
-        {t('task.boards')}
-      </h3>
-      {memberships.length === 0 && <p className="text-xs text-fg-subtle">{t('task.noBoards')}</p>}
-      <ul className="space-y-1">
-        {memberships.map((m) => {
-          const view = views?.find((v) => v.board.id === m.boardId);
-          return (
-            <li key={m.boardId} className="flex items-center gap-2">
-              <span aria-hidden className={`h-2.5 w-2.5 rounded-sm ${markClass(view?.board.colorKey)}`} />
-              <span className="min-w-0 flex-1 truncate text-sm">{view?.board.name ?? ''}</span>
-              <Select
-                aria-label={t('task.column')}
-                value={m.columnId}
-                onChange={(e) => mutate(() => clueless.tasks.move(taskId, m.boardId, e.target.value))}
-              >
-                {(view?.columns ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-              <Button size="sm" variant="ghost" aria-label={t('task.removeFromBoard')} title={t('task.removeFromBoard')} onClick={() => mutate(() => clueless.tasks.removeFromBoard(taskId, m.boardId))}>
-                <X className="h-3.5 w-3.5" />
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
-      {available.length > 0 && (
-        <Select
-          aria-label={t('task.addToBoard')}
-          value=""
-          onChange={(e) =>
-            e.target.value &&
-            mutate(() => clueless.tasks.addToBoard(taskId, { boardId: e.target.value, placement: { kind: 'end' } }))
-          }
-        >
-          <option value="">{t('task.addToBoard')}</option>
-          {available.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
+    <section aria-labelledby="boards-heading" className="flex flex-col gap-1.5">
+      <Heading id="boards-heading">{t('task.onBoards')}</Heading>
+      {memberships.length === 0 && <p className="text-[12px] text-fg-subtle">{t('task.noBoards')}</p>}
+      {memberships.map((m) => {
+        const view = views?.find((v) => v.board.id === m.boardId);
+        const board = boards.find((b) => b.id === m.boardId);
+        const column = view?.columns.find((c) => c.id === m.columnId);
+        return (
+          <div key={m.boardId} className="flex h-[34px] items-center gap-2 rounded-lg bg-surface-2 pr-1.5">
+            <span aria-hidden data-color={colorKey(board?.colorKey)} className="w-1.5 self-stretch rounded-l-lg bg-board" />
+            <span className="min-w-0 flex-1 truncate font-semibold">{board?.name}</span>
+            {view && (
+              <Picker
+                label={t('task.columnOn', { board: board?.name ?? '' })}
+                selected={[m.columnId]}
+                items={view.columns.map((c) => ({
+                  id: c.id,
+                  label: c.name,
+                  render: (
+                    <span className="flex items-center gap-1.5" data-color={c.colorKey ?? undefined}>
+                      <span className={`h-2 w-2 rounded-sm ${swatch(c.colorKey, c.marksComplete)}`} />
+                      {c.name}
+                    </span>
+                  ),
+                }))}
+                onPick={([id]) => id && id !== m.columnId && mutate(() => clueless.tasks.move(taskId, m.boardId, id))}
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={t('task.columnOn', { board: board?.name ?? '' })}
+                    data-color={column?.colorKey ?? undefined}
+                    className="flex h-6 items-center gap-1.5 rounded-input border border-line-strong bg-surface-1 pl-2 pr-1.5 text-[12px] hover:border-line-hover"
+                  >
+                    <span className={`h-2 w-2 rounded-sm ${swatch(column?.colorKey ?? null, column?.marksComplete ?? false)}`} />
+                    {column?.name}
+                    <ChevronDown aria-hidden className="h-3 w-3" strokeWidth={1.75} />
+                  </button>
+                }
+              />
+            )}
+            <button
+              type="button"
+              aria-label={t('task.removeFromNamed', { board: board?.name ?? '' })}
+              title={t('task.removeFromBoard')}
+              onClick={() => mutate(() => clueless.tasks.removeFromBoard(taskId, m.boardId))}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-fg-muted hover:bg-surface-3 hover:text-fg"
+            >
+              <X aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
+        );
+      })}
+      {available.length > 0 && <AddToBoard taskId={taskId} available={available} open={addOpen} onOpenChange={onAddOpen} />}
+    </section>
+  );
+}
+
+/** "Add to board" with B as its shortcut; the task goes to the board's default column. */
+function AddToBoard({ taskId, available, open, onOpenChange }: { taskId: string; available: Board[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useTranslation();
+  const mutate = useMutate();
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    if (open) setQuery('');
+  }, [open]);
+  const shown = available.filter((b) => b.name.toLowerCase().includes(query.toLowerCase()));
+  const add = (board: Board) => {
+    onOpenChange(false);
+    void mutate(() => clueless.tasks.addToBoard(taskId, { boardId: board.id, placement: { kind: 'end' } }));
+  };
+  return (
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
+      <Popover.Trigger asChild>
+        <button type="button" className="flex h-7 w-max items-center gap-2 rounded-input px-1.5 font-semibold text-fg-subtle hover:bg-surface-2 hover:text-fg">
+          <Plus aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+          {t('task.addToBoardButton')}
+          <Kbd>{KEY_B}</Kbd>
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="start" sideOffset={4} className="z-50 flex w-[220px] flex-col gap-0.5 rounded-card border border-line-strong bg-surface-2 p-1.5 shadow-block">
+          <input
+            autoFocus
+            aria-label={t('task.addToBoardButton')}
+            placeholder={t('list.searchOptions')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && shown[0]) add(shown[0]);
+            }}
+            className="mb-1 h-[26px] rounded-input border border-line-strong bg-surface-1 px-2 text-[12px] text-fg placeholder:text-fg-subtle focus:border-focus"
+          />
+          {shown.map((b) => (
+            <button key={b.id} type="button" onClick={() => add(b)} className="flex h-7 items-center gap-2 rounded-input px-1.5 text-left hover:bg-surface-3">
+              <span aria-hidden data-color={colorKey(b.colorKey)} className="h-2.5 w-2.5 rounded-[3px] bg-board-mark" />
+              <span className="truncate">{b.name}</span>
+            </button>
           ))}
-        </Select>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+function Source({ quote }: { quote: string | null }) {
+  const { t } = useTranslation();
+  return (
+    <section aria-labelledby="source-heading" className="flex flex-col gap-1.5">
+      <Heading id="source-heading">{t('task.source')}</Heading>
+      {quote ? (
+        <div className="flex flex-col gap-2 rounded-tab border border-line bg-surface-2 p-3">
+          <span className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-surface-4">
+              <Mic aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </span>
+            <span className="font-semibold">{t('task.fromMeeting')}</span>
+          </span>
+          <blockquote className="rounded-lg bg-surface-1 px-2.5 py-2 leading-[19px]">“{quote}”</blockquote>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 rounded-tab border border-dashed border-line-strong p-3 text-[12px] text-fg-muted">
+          <MessageSquareQuote aria-hidden className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          {t('task.noSource')}
+        </div>
       )}
     </section>
   );
 }
 
-export function TaskPanel({ taskId, onClose }: { taskId: string; onClose: () => void }) {
-  const { t } = useTranslation();
+export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClose: () => void; boardId?: string }) {
+  const { t, i18n } = useTranslation();
   const mutate = useMutate();
   const { data: detail } = useCluelessQuery(() => clueless.tasks.get(taskId), [taskId]);
   const { data: people = [] } = useCluelessQuery(() => clueless.people.list(), []);
@@ -162,6 +282,9 @@ export function TaskPanel({ taskId, onClose }: { taskId: string; onClose: () => 
   const { data: boards = [] } = useCluelessQuery(() => clueless.boards.list(true), []);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [addBoardOpen, setAddBoardOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!detail) return;
@@ -169,146 +292,174 @@ export function TaskPanel({ taskId, onClose }: { taskId: string; onClose: () => 
     setDescription(detail.task.descriptionMd);
   }, [detail]);
 
+  // Esc closes (unless a menu or picker is open, which takes Esc first); B adds to a board.
+  useWindowKeydown((event) => {
+    if (document.querySelector('[data-radix-popper-content-wrapper]')) return;
+    if (event.key === 'Escape') onClose();
+    else if (event.key.toLowerCase() === 'b' && !event.metaKey && !event.ctrlKey && !event.altKey && !isTypingTarget(event.target)) {
+      event.preventDefault();
+      setAddBoardOpen(true);
+    }
+  });
+
+  // Keep the title textarea as tall as its text.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    const el = titleRef.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [title]);
 
   if (!detail) return null;
   const task = detail.task;
-  const values = new Map(detail.values.map((v) => [v.propertyId, v.value]));
-  // Timed due dates are stored in UTC; show them in local time.
-  const dueLocal = task.dueAt && task.dueHasTime ? new Date(task.dueAt) : null;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const dueDate = dueLocal
-    ? `${dueLocal.getFullYear()}-${pad(dueLocal.getMonth() + 1)}-${pad(dueLocal.getDate())}`
-    : (task.dueAt ?? '');
-  const dueTime = dueLocal ? `${pad(dueLocal.getHours())}:${pad(dueLocal.getMinutes())}` : '';
-  const setDue = (date: string, time: string) =>
-    mutate(() =>
-      clueless.tasks.update(task.id, {
-        dueAt: date ? (time ? new Date(`${date}T${time}`).toISOString() : date) : null,
-        dueHasTime: Boolean(date && time),
-      }),
-    );
+  const done = task.completedAt !== null;
+  const onBoards = detail.memberships.map((m) => boards.find((b) => b.id === m.boardId)).filter((b): b is Board => !!b);
+  const current = onBoards.find((b) => b.id === boardId) ?? onBoards[0];
+  const tabs = current ? [current, ...onBoards.filter((b) => b.id !== current.id)] : [];
+
+  // The drawer edits fields with the list view's cells; they read a task summary.
+  const summary: TaskSummary = {
+    task,
+    memberships: detail.memberships,
+    values: Object.fromEntries(detail.values.map((v) => [v.propertyId, v.value])),
+    checklistTotal: detail.checklist.length,
+    checklistDone: detail.checklist.filter((i) => i.done).length,
+  };
+  const fields: { field: Field; label: string }[] = [
+    { field: { key: 'assignee', kind: 'assignee' }, label: t('task.assignee') },
+    { field: { key: 'due', kind: 'due' }, label: t('task.due') },
+    ...properties.map((p) => ({ field: { key: propertyField(p.id), kind: p.type, property: p } as Field, label: p.name })),
+  ];
 
   return (
     <aside
       aria-label={t('task.panel')}
-      className="absolute inset-y-0 right-0 z-20 flex w-[30rem] max-w-full flex-col border-l border-line bg-surface-1"
+      className="absolute bottom-0 right-0 top-0 z-40 flex w-[468px] max-w-full animate-[drawer-in_220ms_var(--ease-snap)] flex-col rounded-tl-panel border-l border-t border-line-strong bg-surface-1 shadow-[-6px_0_0_0_var(--canvas)]"
     >
-      <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <input
-          type="checkbox"
-          aria-label={t('task.completed')}
-          checked={task.completedAt !== null}
-          onChange={(e) => mutate(() => clueless.tasks.setCompleted(task.id, e.target.checked))}
-        />
-        <TextInput
-          aria-label={t('task.title')}
-          className="flex-1 border-transparent bg-transparent text-base font-semibold"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={() => title !== task.title && mutate(() => clueless.tasks.update(task.id, { title }))}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-        />
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label={task.archivedAt ? t('task.unarchive') : t('task.archive')}
-          title={task.archivedAt ? t('task.unarchive') : t('task.archive')}
-          onClick={() => mutate(() => clueless.tasks.setArchived(task.id, !task.archivedAt))}
-        >
-          {task.archivedAt ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-        </Button>
-        <Button size="sm" variant="ghost" aria-label={t('common.close')} title={t('common.close')} onClick={onClose}>
-          <X className="h-4 w-4" />
-        </Button>
+      <div
+        data-color={colorKey(current?.colorKey)}
+        className={`flex h-[30px] shrink-0 items-end px-4 ${current ? 'border-b-4 border-board' : 'border-b border-line'}`}
+      >
+        {tabs.map((b, i) => (
+          <span key={b.id} data-color={colorKey(b.colorKey)} className="-mr-3 flex items-end" style={{ zIndex: tabs.length - i }}>
+            <TabShape height={22} fill="fill-board" body="bg-board text-board-on">
+              <span className="max-w-[140px] truncate font-display text-[12px] font-[650] [font-variation-settings:'wdth'_85]">{b.name}</span>
+            </TabShape>
+          </span>
+        ))}
+        <span className="flex-1" />
+        <div className="flex gap-0.5 self-center pt-1.5">
+          <Popover.Root open={moreOpen} onOpenChange={setMoreOpen}>
+            <Popover.Trigger asChild>
+              <button
+                type="button"
+                aria-label={t('task.moreActions')}
+                title={t('task.moreActions')}
+                className="flex h-[26px] w-[26px] items-center justify-center rounded-lg text-fg-muted hover:bg-surface-2 hover:text-fg"
+              >
+                <MoreHorizontal aria-hidden className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content align="end" sideOffset={4} className="z-50 flex w-[200px] flex-col rounded-card border border-line-strong bg-surface-2 p-1.5 shadow-block">
+                <button
+                  type="button"
+                  className="flex h-7 items-center gap-2 rounded-input px-1.5 text-left hover:bg-surface-3"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    void mutate(() => clueless.tasks.setArchived(task.id, !task.archivedAt));
+                  }}
+                >
+                  {task.archivedAt ? (
+                    <ArchiveRestore aria-hidden className="h-4 w-4" strokeWidth={1.75} />
+                  ) : (
+                    <Archive aria-hidden className="h-4 w-4" strokeWidth={1.75} />
+                  )}
+                  {task.archivedAt ? t('task.unarchive') : t('task.archive')}
+                </button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button
+            type="button"
+            aria-label={t('common.close')}
+            title={t('common.close')}
+            onClick={onClose}
+            className="flex h-[26px] w-[26px] items-center justify-center rounded-lg text-fg-muted hover:bg-surface-2 hover:text-fg"
+          >
+            <X aria-hidden className="h-4 w-4" strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
 
-      <div className="flex-1 space-y-6 overflow-y-auto p-4">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t('task.assignee')} htmlFor="task-assignee">
-            <Select
-              id="task-assignee"
-              value={task.assigneePersonId ?? ''}
-              onChange={(e) => mutate(() => clueless.tasks.update(task.id, { assigneePersonId: e.target.value || null }))}
-            >
-              <option value="">{t('common.none')}</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {personName(p, t('people.me'))}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label={t('task.due')} htmlFor="task-due">
-            <div className="flex min-w-0 gap-1">
-              <TextInput id="task-due" type="date" className="min-w-0 flex-1" value={dueDate} onChange={(e) => setDue(e.target.value, dueTime)} />
-              <TextInput
-                className="w-24 shrink-0"
-                type="time"
-                aria-label={t('task.dueTime')}
-                disabled={!dueDate}
-                value={dueTime}
-                onChange={(e) => setDue(dueDate, e.target.value)}
-              />
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pb-6 pt-4">
+        <div className="flex items-start gap-2.5">
+          <CompleteCheck done={done} title={task.title} size={20} onToggle={() => void mutate(() => clueless.tasks.setCompleted(task.id, !done))} />
+          <textarea
+            ref={titleRef}
+            rows={1}
+            aria-label={t('task.title')}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={() => title.trim() && title !== task.title && mutate(() => clueless.tasks.update(task.id, { title }))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                (e.target as HTMLTextAreaElement).blur();
+              }
+            }}
+            className={`min-w-0 flex-1 resize-none overflow-hidden rounded-input bg-transparent text-[19px] font-semibold leading-[25px] outline-none focus-visible:outline-1 focus-visible:outline-offset-2 ${
+              done ? 'text-fg-subtle line-through' : ''
+            }`}
+          />
+        </div>
+        {task.archivedAt && (
+          <p className="flex items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-[12px] text-fg-muted">
+            <Archive aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {t('task.archivedNote')}
+          </p>
+        )}
+
+        <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
+          {fields.map(({ field, label }) => (
+            <div key={field.key} className="contents">
+              <span className="truncate text-fg-muted">{label}</span>
+              <span className="flex min-h-[30px] min-w-0 items-center">
+                <Cell card={summary} field={field} fieldLabel={label} boards={boards} people={people} />
+              </span>
             </div>
-          </Field>
+          ))}
         </div>
 
-        <Field label={t('task.description')} htmlFor="task-description">
+        <section className="flex flex-col gap-1.5">
+          <label htmlFor="task-description" className="text-[13px] font-[650] text-fg-muted">
+            {t('task.description')}
+          </label>
           <textarea
             id="task-description"
-            className="min-h-24 rounded border border-line-strong bg-canvas p-2 text-sm text-fg"
+            placeholder={t('task.descriptionPlaceholder')}
+            className="min-h-20 resize-y rounded-input border border-transparent bg-transparent px-0 py-0.5 leading-[19px] text-fg placeholder:text-fg-subtle hover:border-line focus:border-focus focus:px-2 focus-visible:outline-1 focus-visible:outline-offset-0"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             onBlur={() => description !== task.descriptionMd && mutate(() => clueless.tasks.update(task.id, { descriptionMd: description }))}
           />
-        </Field>
-
-        <Memberships taskId={task.id} memberships={detail.memberships} boards={boards} />
-
-        {properties.length > 0 && (
-          <section aria-labelledby="properties-heading" className="space-y-2">
-            <h3 id="properties-heading" className="text-sm font-semibold">
-              {t('task.properties')}
-            </h3>
-            <div className="grid grid-cols-[8rem_1fr] items-center gap-x-3 gap-y-2">
-              {properties.map((p) => (
-                <div key={p.id} className="contents">
-                  <label htmlFor={`prop-${p.id}`} className="truncate text-sm text-fg-muted">
-                    {p.name}
-                  </label>
-                  <PropertyValueEditor
-                    id={`prop-${p.id}`}
-                    property={p}
-                    value={values.get(p.id)}
-                    people={people}
-                    onChange={(value) => mutate(() => clueless.properties.setValue(task.id, p.id, value))}
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <Checklist taskId={task.id} items={detail.checklist} />
-
-        <section aria-labelledby="source-heading" className="space-y-1">
-          <h3 id="source-heading" className="text-sm font-semibold">
-            {t('task.source')}
-          </h3>
-          {task.sourceQuote ? (
-            <blockquote className="border-l-2 border-line-strong pl-3 text-sm italic">{task.sourceQuote}</blockquote>
-          ) : (
-            <p className="text-xs text-fg-subtle">{t('task.noSource')}</p>
-          )}
         </section>
 
-        <Comments taskId={task.id} comments={detail.comments} />
+        <Checklist taskId={task.id} items={detail.checklist} />
+        <OnBoards taskId={task.id} memberships={detail.memberships} boards={boards} addOpen={addBoardOpen} onAddOpen={setAddBoardOpen} />
+        <Source quote={task.sourceQuote} />
+        <Comments taskId={task.id} comments={detail.comments} meName={t('people.me')} />
         <ActivityList taskId={task.id} />
+        <p className="flex items-center gap-1.5 text-[11px] text-fg-subtle">
+          <Clock aria-hidden className="h-3 w-3" strokeWidth={1.75} />
+          {t('task.created', {
+            when: new Date(task.createdAt).toLocaleDateString(i18n.language.startsWith('sv') ? 'sv-SE' : 'en-GB', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            }),
+          })}
+        </p>
       </div>
     </aside>
   );

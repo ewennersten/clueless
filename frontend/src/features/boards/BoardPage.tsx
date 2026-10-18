@@ -272,7 +272,7 @@ export function BoardPage() {
           </div>
         </section>
       </KanbanDnd>
-      {openTask && <TaskPanel taskId={openTask} onClose={() => setOpenTask(null)} />}
+      {openTask && <TaskPanel taskId={openTask} boardId={board.id} onClose={() => setOpenTask(null)} />}
       {settingsOpen && <BoardSettings view={view} onClose={() => setSettingsOpen(false)} />}
       {newBoardDialog}
       {archivedDialog}

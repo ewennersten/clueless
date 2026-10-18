@@ -146,7 +146,7 @@ export function Picker({
 }
 
 /** A cell's clickable surface: fills the cell, keeps the focus ring visible. */
-const CELL = 'flex h-full min-h-[28px] w-full min-w-0 items-center gap-1.5 rounded-input px-1 text-left hover:bg-surface-3';
+export const CELL = 'flex h-full min-h-[28px] w-full min-w-0 items-center gap-1.5 rounded-input px-1 text-left hover:bg-surface-3';
 
 function TextCell({
   value,
@@ -273,14 +273,15 @@ export function Cell({
   card: TaskSummary;
   field: Field;
   fieldLabel: string;
-  view: BoardView;
+  /** Needed for the `column` field only (the task drawer edits other fields). */
+  view?: BoardView;
   boards: Board[];
   people: Person[];
 }) {
   const { t, i18n } = useTranslation();
   const mutate = useMutate();
-  const ctx = { view, boards, people };
-  const value = rawValue(card, field, ctx);
+  // rawValue only reads the view for the column field.
+  const value = field.kind === 'column' && !view ? null : rawValue(card, field, { view: view as BoardView, boards, people });
   const task = card.task;
   const label = t('list.editCell', { field: fieldLabel, title: task.title });
   const empty = <span className="text-fg-subtle">–</span>;
@@ -302,6 +303,7 @@ export function Cell({
 
   switch (field.kind) {
     case 'column': {
+      if (!view) return null;
       const column = view.columns.find((c) => c.id === value);
       const swatch = (key: string | null, done: boolean) => (key ? 'bg-board' : done ? 'bg-success' : 'bg-line-strong');
       return (
