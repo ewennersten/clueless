@@ -10,7 +10,7 @@ import { useNewTaskRequest } from '@/features/keyboard';
 import { Empty, PageHeader, personName, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
-import { Avatar, CompleteCheck, DueChip } from './TaskCard';
+import { Avatar, CompleteCheck, DueChip, StrikeText } from './TaskCard';
 import { TaskPanel } from './TaskPanel';
 import { useSetCompleted } from './useSetCompleted';
 
@@ -108,10 +108,12 @@ export function AllTasksPage() {
                       <td className="max-w-0 pr-3">
                         <button
                           type="button"
-                          className={`block max-w-full truncate text-left font-medium ${task.completedAt ? 'text-fg-subtle line-through' : ''}`}
+                          className={`block max-w-full truncate text-left font-medium ${task.completedAt ? 'text-fg-subtle' : ''}`}
                           onClick={() => setOpenTask(task.id)}
                         >
-                          {task.title}
+                          <StrikeText taskId={task.id} done={task.completedAt !== null}>
+                            {task.title}
+                          </StrikeText>
                         </button>
                       </td>
                       <td>

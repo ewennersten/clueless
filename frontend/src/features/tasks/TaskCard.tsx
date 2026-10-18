@@ -15,6 +15,7 @@ import type { Person } from '@/bindings/Person';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { COLOR_KEYS, colorKey } from '@/features/colors';
 import { PropertyValueView } from '@/features/tasks/PropertyValue';
+import { justCompleted } from '@/features/tasks/useSetCompleted';
 import { personName } from '@/features/ui';
 
 /** Max index tabs on a card before "+n". */
@@ -207,19 +208,29 @@ export const TaskCard = forwardRef<HTMLElement, TaskCardProps>(function TaskCard
   );
 });
 
+/**
+ * A title that is struck through when done. The strike draws left to right when the
+ * task was just completed here, and is simply there otherwise.
+ */
+export function StrikeText({ taskId, done, children }: { taskId: string; done: boolean; children: ReactNode }) {
+  return <span className={done ? `title-strike ${justCompleted(taskId) ? 'title-strike-draw' : ''}` : ''}>{children}</span>;
+}
+
 /** The title as a button stretched over the whole card, so the card opens on click. */
-export const CardTitle = forwardRef<HTMLButtonElement, HTMLAttributes<HTMLButtonElement> & { done: boolean; text: string }>(
-  function CardTitle({ done, text, className = '', ...rest }, ref) {
+export const CardTitle = forwardRef<HTMLButtonElement, HTMLAttributes<HTMLButtonElement> & { taskId: string; done: boolean; text: string }>(
+  function CardTitle({ taskId, done, text, className = '', ...rest }, ref) {
     return (
       <button
         ref={ref}
         type="button"
         className={`min-w-0 text-left font-medium leading-[18px] after:absolute after:inset-0 after:rounded-card after:content-[''] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus ${
-          done ? 'text-fg-subtle line-through' : 'text-fg'
+          done ? 'text-fg-subtle' : 'text-fg'
         } ${className}`}
         {...rest}
       >
-        {text}
+        <StrikeText taskId={taskId} done={done}>
+          {text}
+        </StrikeText>
       </button>
     );
   },

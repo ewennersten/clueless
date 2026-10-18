@@ -10,7 +10,7 @@ import type { ListSettings } from '@/bindings/ListSettings';
 import type { Person } from '@/bindings/Person';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { useMutate } from '@/features/data';
-import { CompleteCheck } from '@/features/tasks/TaskCard';
+import { CompleteCheck, StrikeText } from '@/features/tasks/TaskCard';
 import { useSetCompleted } from '@/features/tasks/useSetCompleted';
 import { Button, Empty, personName } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
@@ -91,9 +91,11 @@ function TitleCell({ card, onOpen }: { card: TaskSummary; onOpen: (id: string) =
         }
       }}
       title={t('list.renameHint')}
-      className={`block max-w-full truncate text-left font-medium ${done ? 'text-fg-subtle line-through' : 'text-fg'}`}
+      className={`block max-w-full truncate text-left font-medium ${done ? 'text-fg-subtle' : 'text-fg'}`}
     >
-      {card.task.title}
+      <StrikeText taskId={card.task.id} done={done}>
+        {card.task.title}
+      </StrikeText>
     </button>
   );
 }

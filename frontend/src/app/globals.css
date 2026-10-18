@@ -262,6 +262,8 @@
     /* Motion (see the handoff's motion spec). */
     --ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
     --ease-pop: cubic-bezier(0.3, 1.6, 0.5, 1);
+    /* Approximates the toast spring (stiffness 500, damping 30): a slight overshoot. */
+    --ease-toast: cubic-bezier(0.3, 1.25, 0.5, 1);
   }
 
   [data-color='plum'] {
@@ -527,8 +529,9 @@
 /*
  * Toasts (sonner): a light pill with a hard offset block, by default black; a toast
  * about a board passes --toast-block in that board's color. Errors use danger.
+ * `[data-styled]` outranks sonner's own styles, which load after this file.
  */
-[data-sonner-toaster] [data-sonner-toast] {
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
   --normal-bg: var(--text);
   --normal-text: var(--ink);
   --normal-border: var(--text);
@@ -544,6 +547,31 @@
 
 [data-sonner-toaster] [data-sonner-toast][data-type='error'] {
   --toast-block: var(--danger);
+}
+
+/*
+ * Toast motion from the handoff: slides up 16 px from the bottom edge in 180 ms with a
+ * slight spring overshoot (500 / 30), and leaves the same way in 140 ms.
+ */
+[data-sonner-toaster] [data-sonner-toast][data-y-position='bottom'] {
+  --y: translateY(16px);
+  transition:
+    transform 180ms var(--ease-toast),
+    opacity 180ms ease-out,
+    height 180ms var(--ease-snap),
+    box-shadow 200ms;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-y-position='bottom'][data-mounted='true'] {
+  --y: translateY(0);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-removed='true'][data-swipe-out='false'] {
+  --y: translateY(16px);
+  opacity: 0;
+  transition:
+    transform 140ms ease-in,
+    opacity 140ms ease-in;
 }
 
 /* Menus and the palette: a short reveal from the top plus 6 px of travel, no fade. */
@@ -613,6 +641,33 @@
 /* Menus, pickers and popovers open with the palette's reveal (no fade, no scrim). */
 [data-radix-popper-content-wrapper] > [data-state='open'] {
   animation: palette-in 140ms ease-out;
+}
+
+/*
+ * A completed title's strike: a 1.5 px line in the text color, drawn left to right
+ * (120-280 ms into completing). Static on titles that were already done.
+ */
+.title-strike {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 55%;
+  background-size: 100% 1.5px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+@keyframes strike-draw {
+  from {
+    background-size: 0% 1.5px;
+  }
+
+  to {
+    background-size: 100% 1.5px;
+  }
+}
+
+.title-strike-draw {
+  animation: strike-draw 160ms ease-out 120ms both;
 }
 
 /* A check that pops when it fills (completion, checklist). */
