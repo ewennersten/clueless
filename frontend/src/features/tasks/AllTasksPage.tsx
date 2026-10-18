@@ -1,10 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { markClass } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
+import { useNewTaskRequest } from '@/features/keyboard';
 import { Empty, PageHeader, personName, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
@@ -17,6 +19,17 @@ export function AllTasksPage() {
   const [onlyWithoutBoard, setOnlyWithoutBoard] = useState(false);
   const [openTask, setOpenTask] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
+  const quickAdd = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const params = useSearchParams();
+
+  useNewTaskRequest(() => quickAdd.current?.focus());
+  // Arriving from "New task" elsewhere (/?new=1): focus quick add, then drop the flag.
+  useEffect(() => {
+    if (params.get('new') !== '1') return;
+    quickAdd.current?.focus();
+    router.replace('/');
+  }, [params, router]);
 
   const { data: tasks = [], loading } = useCluelessQuery(
     () => clueless.tasks.list({ includeCompleted: showCompleted, withoutBoard: onlyWithoutBoard }),
@@ -50,6 +63,7 @@ export function AllTasksPage() {
         }}
       >
         <TextInput
+          ref={quickAdd}
           className="w-full"
           aria-label={t('allTasks.quickAdd')}
           placeholder={t('allTasks.quickAdd')}

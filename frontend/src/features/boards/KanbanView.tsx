@@ -158,6 +158,7 @@ function ColumnLane({
         }}
       >
         <TextInput
+          id={addTaskInputId(column.id)}
           className="w-full"
           aria-label={t('board.addTaskTo', { column: column.name })}
           placeholder={t('board.addTask')}
@@ -168,6 +169,9 @@ function ColumnLane({
     </section>
   );
 }
+
+/** The inline add field of a column, for focusing it from elsewhere (N, New task). */
+export const addTaskInputId = (columnId: string) => `add-task-${columnId}`;
 
 export function KanbanView({
   view,

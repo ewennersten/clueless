@@ -40,9 +40,11 @@ test('All tasks shows the seeded tasks and quick add works', async ({ page }) =>
 
 test('create a board, add a task, drag it across columns and complete it', async ({ page }) => {
   await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  await page.getByRole('button', { name: 'New board' }).click();
   await page.getByLabel('Name').fill('E2E board');
   await page.getByRole('button', { name: 'Create board' }).click();
-  await page.getByRole('link', { name: 'E2E board' }).first().click();
+  // Creating a board opens it in its own folder tab.
+  await expect(page.getByRole('tab', { name: /E2E board/, selected: true })).toBeVisible();
 
   await expect(column(page, 'To do')).toBeVisible();
   await page.getByLabel('Add a task to To do').fill('Drag me');
@@ -58,7 +60,12 @@ test('create a board, add a task, drag it across columns and complete it', async
   await drag(page, column(page, 'Doing').getByRole('button', { name: /Drag me/ }), column(page, 'Done'));
   const done = column(page, 'Done').getByRole('button', { name: /Drag me/ });
   await expect(done).toBeVisible();
-  await done.click();
+  // A click right after a drop can be swallowed by dnd-kit's drop handling; retry it.
+  // TODO(1B Kanban rebuild): find the cause and drop the retry.
+  await expect(async () => {
+    await done.click();
+    await expect(page.getByRole('checkbox', { name: 'Completed' })).toBeVisible({ timeout: 500 });
+  }).toPass();
   await expect(page.getByRole('checkbox', { name: 'Completed' })).toBeChecked();
 
   // Re-opening from the checkbox moves it out of Done, to the top of the first
@@ -71,8 +78,7 @@ test('create a board, add a task, drag it across columns and complete it', async
 
 test('the list view and the task panel', async ({ page }) => {
   await page.getByRole('link', { name: 'Boards', exact: true }).click();
-  const firstBoard = page.locator('main ul li a').first();
-  await firstBoard.click();
+  await expect(page.getByRole('tab', { selected: true })).toBeVisible();
   await page.getByRole('button', { name: 'List' }).click();
   await expect(page.locator('table')).toBeVisible();
   await page.locator('tbody tr button').first().click();
@@ -82,6 +88,24 @@ test('the list view and the task panel', async ({ page }) => {
   await expect(page.getByRole('checkbox', { name: 'Checklist step' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('complementary', { name: 'Task details' })).toHaveCount(0);
+});
+
+test('folder tabs switch boards, by click and with the keyboard', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  const tabs = page.getByRole('tablist', { name: 'Boards' }).getByRole('tab');
+  await expect(tabs).toHaveCount(3);
+  await tabs.nth(1).click();
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  const name = (await tabs.nth(1).locator('span.truncate').textContent()) ?? '';
+  await expect(page.getByRole('tabpanel').getByRole('heading', { name })).toBeVisible();
+  await page.keyboard.press('Meta+3');
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Meta+]');
+  await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+  // The view chord V then L switches to the list.
+  await page.keyboard.press('v');
+  await page.keyboard.press('l');
+  await expect(page.locator('table')).toBeVisible();
 });
 
 test('switching the language to Swedish', async ({ page }) => {

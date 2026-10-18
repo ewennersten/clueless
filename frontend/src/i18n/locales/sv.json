@@ -1,6 +1,9 @@
 {
   "app": { "name": "Clueless" },
   "nav": {
+    "propertiesShort": "Bibliotek",
+    "newTask": "Ny uppgift",
+    "openMe": "Öppna din profil",
     "main": "Huvudmeny",
     "allTasks": "Alla uppgifter",
     "boards": "Tavlor",
@@ -12,6 +15,7 @@
     "settings": "Inställningar"
   },
   "common": {
+    "cancel": "Avbryt",
     "add": "Lägg till",
     "save": "Spara",
     "delete": "Ta bort",
@@ -40,6 +44,14 @@
     "empty": "Inga uppgifter än."
   },
   "boards": {
+    "tabs": "Tavlor",
+    "newBoard": "Ny tavla",
+    "newBoardTitle": "Ny tavla",
+    "archivedCount_one": "{{count}} arkiverad",
+    "archivedCount_other": "{{count}} arkiverade",
+    "archivedBoards": "Arkiverade tavlor",
+    "openTasks_one": "{{count}} öppen uppgift",
+    "openTasks_other": "{{count}} öppna uppgifter",
     "title": "Tavlor",
     "name": "Namn",
     "color": "Färg",
@@ -54,6 +66,12 @@
     "defaultColumns": { "todo": "Att göra", "doing": "Pågår", "done": "Klart" }
   },
   "board": {
+    "openCount_one": "{{count}} öppen",
+    "openCount_other": "{{count}} öppna",
+    "columnCount_one": "{{count}} kolumn",
+    "columnCount_other": "{{count}} kolumner",
+    "calendar": "Kalender",
+    "calendarLater": "Kalendern kommer senare",
     "notFound": "Den här tavlan finns inte.",
     "viewMode": "Vy",
     "kanban": "Kanban",
@@ -215,5 +233,40 @@
     "invalid_parent": "Checklistepunkten kan inte flyttas dit.",
     "invalid_wip_limit": "WIP-gränsen måste vara ett positivt tal.",
     "invalid_order_key": "Ordningen kunde inte uppdateras. Försök igen."
+  },
+  "firstRun": {
+    "title": "Varje kund får en mapp",
+    "body": "Gör en tavla för varje kund, projekt eller del av livet. En uppgift kan ligga på flera tavlor samtidigt, så inget behöver kopieras.",
+    "local": "Allt stannar på den här Macen",
+    "start": "Börja med den här",
+    "client": {
+      "name": "Kundprojekt",
+      "desc": "För ett konsultuppdrag, från backlog till väntar på kund.",
+      "columns": [
+        "Backlog",
+        "Den här veckan",
+        "Pågår",
+        "Väntar på kund",
+        "Klart"
+      ]
+    },
+    "personal": {
+      "name": "Min vecka",
+      "desc": "En tavla där du planerar din egen vecka och hämtar in uppgifter från kundtavlorna.",
+      "columns": [
+        "Idag",
+        "Den här veckan",
+        "Senare",
+        "Klart"
+      ]
+    },
+    "blank": {
+      "name": "Tom tavla",
+      "desc": "Ge den ett namn, välj en färg och lägg till egna kolumner.",
+      "columns": [
+        "Att göra",
+        "Klart"
+      ]
+    }
   }
 }

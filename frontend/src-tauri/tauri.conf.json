@@ -13,12 +13,17 @@
         "windows": [
             {
                 "title": "Clueless",
-                "width": 1100,
-                "height": 700,
+                "width": 1440,
+                "height": 900,
+                "minWidth": 1024,
+                "minHeight": 640,
                 "resizable": true,
                 "fullscreen": false,
-                "theme": "Light",
-                "decorations": true
+                "theme": "Dark",
+                "decorations": true,
+                "titleBarStyle": "Overlay",
+                "hiddenTitle": true,
+                "trafficLightPosition": { "x": 14, "y": 20 }
             }
         ],
         "macOSPrivateApi": true,
@@ -81,6 +86,7 @@
                         "core:menu:default",
                         "core:tray:default",
                         "core:window:allow-set-title",
+                        "core:window:allow-start-dragging",
                         "store:default",
                         "notification:default",
                         "notification:allow-is-permission-granted",

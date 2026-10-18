@@ -1,6 +1,9 @@
 {
   "app": { "name": "Clueless" },
   "nav": {
+    "propertiesShort": "Library",
+    "newTask": "New task",
+    "openMe": "Open your profile",
     "main": "Main navigation",
     "allTasks": "All tasks",
     "boards": "Boards",
@@ -12,6 +15,7 @@
     "settings": "Settings"
   },
   "common": {
+    "cancel": "Cancel",
     "add": "Add",
     "save": "Save",
     "delete": "Delete",
@@ -40,6 +44,14 @@
     "empty": "No tasks yet."
   },
   "boards": {
+    "tabs": "Boards",
+    "newBoard": "New board",
+    "newBoardTitle": "New board",
+    "archivedCount_one": "{{count}} archived",
+    "archivedCount_other": "{{count}} archived",
+    "archivedBoards": "Archived boards",
+    "openTasks_one": "{{count}} open task",
+    "openTasks_other": "{{count}} open tasks",
     "title": "Boards",
     "name": "Name",
     "color": "Color",
@@ -54,6 +66,12 @@
     "defaultColumns": { "todo": "To do", "doing": "Doing", "done": "Done" }
   },
   "board": {
+    "openCount_one": "{{count}} open",
+    "openCount_other": "{{count}} open",
+    "columnCount_one": "{{count}} column",
+    "columnCount_other": "{{count}} columns",
+    "calendar": "Calendar",
+    "calendarLater": "Calendar comes later",
     "notFound": "This board doesn't exist.",
     "viewMode": "View",
     "kanban": "Kanban",
@@ -215,5 +233,40 @@
     "invalid_parent": "A checklist item can't move there.",
     "invalid_wip_limit": "The WIP limit must be a positive number.",
     "invalid_order_key": "The order couldn't be updated. Try again."
+  },
+  "firstRun": {
+    "title": "Every client gets a folder",
+    "body": "Make a board for each client, project or part of your life. A task can live on several boards at once, so nothing has to be copied.",
+    "local": "Everything stays on this Mac",
+    "start": "Start from this",
+    "client": {
+      "name": "Client project",
+      "desc": "For a consulting assignment, from backlog to waiting on the client.",
+      "columns": [
+        "Backlog",
+        "This week",
+        "In progress",
+        "Waiting on client",
+        "Done"
+      ]
+    },
+    "personal": {
+      "name": "Personal week",
+      "desc": "A board you plan your own week on, pulling in tasks from client boards.",
+      "columns": [
+        "Today",
+        "This week",
+        "Later",
+        "Done"
+      ]
+    },
+    "blank": {
+      "name": "Blank board",
+      "desc": "Name it, pick a color, add your own columns.",
+      "columns": [
+        "To do",
+        "Done"
+      ]
+    }
   }
 }
