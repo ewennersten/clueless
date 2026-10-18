@@ -82,6 +82,7 @@ pub async fn create(conn: &mut SqliteConnection, input: &CreateTaskInput) -> Res
 
     for placement in &input.boards {
         board_tasks::add(conn, &id, placement).await?;
+        properties::apply_defaults(conn, &id, &placement.board_id).await?;
     }
     get(conn, &id).await
 }

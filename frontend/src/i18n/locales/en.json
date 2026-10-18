@@ -94,11 +94,12 @@
     "alsoOn": "Also on {{board}}, in {{column}}",
     "alreadyOn": "Already on {{board}}",
     "dnd": {
-      "instructions": "To pick up a card, press Space. Use the arrow keys to move it, Space again to drop it, or Escape to cancel.",
+      "instructions": "To pick up a card or a column, press Space. Use the arrow keys to move it, Space again to drop it, or Escape to cancel.",
       "pickedUp": "Picked up {{title}}.",
       "over": "{{title}} is over {{target}}.",
       "dropped": "{{title}} was dropped on {{target}}.",
-      "cancelled": "Moving {{title}} was cancelled."
+      "cancelled": "Moving {{title}} was cancelled.",
+      "position": "position {{position}} of {{total}}"
     },
     "openCount_one": "{{count}} open",
     "openCount_other": "{{count}} open",
@@ -112,6 +113,7 @@
     "list": "List",
     "settings": "Board settings",
     "card": "Card",
+    "columnHandle": "Movable column",
     "addTask": "Add a task",
     "addTaskTo": "Add a task to {{column}}",
     "marksCompleteBadge": "· completes tasks",
@@ -223,6 +225,8 @@
     "notes": "Notes"
   },
   "properties": {
+    "defaultValue": "Default for new tasks",
+    "defaultHint": "New tasks on a board that shows this property start with this value. Existing tasks keep theirs.",
     "find": "Find property",
     "new": "New property",
     "archived": "archived",

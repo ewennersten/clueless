@@ -30,6 +30,7 @@ struct DefRow {
     #[sqlx(rename = "type")]
     kind: String,
     config_json: String,
+    default_json: Option<String>,
     position: String,
     archived_at: Option<String>,
     created_at: String,
@@ -48,6 +49,10 @@ fn into_def(row: DefRow, options: Vec<PropertyOption>) -> Result<PropertyDef> {
         name: row.name,
         kind,
         config: serde_json::from_str(&row.config_json)?,
+        default_value: row
+            .default_json
+            .map(|raw| serde_json::from_str(&raw))
+            .transpose()?,
         position: row.position,
         archived_at: row.archived_at,
         created_at: row.created_at,
@@ -211,7 +216,7 @@ pub async fn create(
     get(conn, &id).await
 }
 
-/// The type of a property never changes; name and config can.
+/// The type of a property never changes; name, config and default value can.
 pub async fn update(
     conn: &mut SqliteConnection,
     id: &str,
@@ -226,19 +231,39 @@ pub async fn update(
         Some(config) => validate_config(before.kind, Some(config))?,
         None => before.config.clone(),
     };
+    let checked = PropertyDef {
+        config: config.clone(),
+        ..before.clone()
+    };
+    let default_value = match &input.default_value {
+        Some(Some(value)) if !value.is_null() => {
+            Some(validate_value(conn, &checked, value).await?).filter(|v| !v.is_null())
+        }
+        Some(_) => None,
+        // A config change (say, a narrower slider range) drops a default it no
+        // longer allows.
+        None => match &before.default_value {
+            Some(value) => validate_value(conn, &checked, value).await.ok(),
+            None => None,
+        },
+    };
     let mut changes = Changes::new();
     changes.track("name", &before.name, &name);
     changes.track("config", &before.config, &config);
+    changes.track("defaultValue", &before.default_value, &default_value);
     if changes.is_empty() {
         return Ok(before);
     }
-    sqlx::query("UPDATE property_defs SET name = ?, config_json = ?, updated_at = ? WHERE id = ?")
-        .bind(&name)
-        .bind(config.to_string())
-        .bind(now_iso())
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "UPDATE property_defs SET name = ?, config_json = ?, default_json = ?, updated_at = ? WHERE id = ?",
+    )
+    .bind(&name)
+    .bind(config.to_string())
+    .bind(default_value.as_ref().map(Value::to_string))
+    .bind(now_iso())
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
     activity::record(
         conn,
         None,
@@ -419,6 +444,48 @@ pub async fn reorder_option(
     get_option(conn, id).await
 }
 
+/// `value` without the option or person `id`: `None` when it doesn't refer to it,
+/// `Some(None)` when nothing is left.
+fn without_reference(value: &Value, id: &str) -> Option<Option<Value>> {
+    match value {
+        Value::String(s) if s == id => Some(None),
+        Value::Array(items) if items.iter().any(|v| v.as_str() == Some(id)) => {
+            let kept: Vec<Value> = items
+                .iter()
+                .filter(|v| v.as_str() != Some(id))
+                .cloned()
+                .collect();
+            Some((!kept.is_empty()).then_some(Value::Array(kept)))
+        }
+        _ => None,
+    }
+}
+
+/// Replace a property's default value (after an option or person it referred to
+/// was deleted) and log it.
+async fn set_default(
+    conn: &mut SqliteConnection,
+    property: &PropertyDef,
+    value: Option<&Value>,
+    reason: &str,
+) -> Result<()> {
+    sqlx::query("UPDATE property_defs SET default_json = ?, updated_at = ? WHERE id = ?")
+        .bind(value.map(Value::to_string))
+        .bind(now_iso())
+        .bind(&property.id)
+        .execute(&mut *conn)
+        .await?;
+    activity::record(
+        conn,
+        None,
+        "property",
+        &property.id,
+        "updated",
+        json!({ "defaultValue": { "from": property.default_value, "to": value }, "reason": reason }),
+    )
+    .await
+}
+
 /// Delete an option and remove it from every task value in the same transaction.
 pub async fn delete_option(conn: &mut SqliteConnection, id: &str) -> Result<()> {
     let option = get_option(conn, id).await?;
@@ -430,32 +497,22 @@ pub async fn delete_option(conn: &mut SqliteConnection, id: &str) -> Result<()> 
     .await?;
     for (task_id, value_json) in values {
         let value: Value = serde_json::from_str(&value_json)?;
-        let next = match &value {
-            Value::String(s) if s == id => Some(Value::Null),
-            Value::Array(items) if items.iter().any(|v| v.as_str() == Some(id)) => {
-                let kept: Vec<Value> = items
-                    .iter()
-                    .filter(|v| v.as_str() != Some(id))
-                    .cloned()
-                    .collect();
-                Some(if kept.is_empty() {
-                    Value::Null
-                } else {
-                    Value::Array(kept)
-                })
-            }
-            _ => None,
-        };
-        if let Some(next) = next {
+        if let Some(next) = without_reference(&value, id) {
             write_value(
                 conn,
                 &task_id,
                 &option.property_id,
                 Some(&value),
-                &next,
+                &next.unwrap_or(Value::Null),
                 Some("option_deleted"),
             )
             .await?;
+        }
+    }
+    let property = get(conn, &option.property_id).await?;
+    if let Some(default) = &property.default_value {
+        if let Some(next) = without_reference(default, id) {
+            set_default(conn, &property, next.as_ref(), "option_deleted").await?;
         }
     }
     sqlx::query("DELETE FROM property_options WHERE id = ?")
@@ -823,6 +880,42 @@ async fn write_value(
     .await
 }
 
+/// Give a new task the default value of every property shown on `board_id` that
+/// has one, unless the task already has a value (from an earlier board).
+pub(crate) async fn apply_defaults(
+    conn: &mut SqliteConnection,
+    task_id: &str,
+    board_id: &str,
+) -> Result<()> {
+    for view in list_for_board(conn, board_id).await? {
+        let Some(default) = &view.property.default_value else {
+            continue;
+        };
+        if current_value(conn, task_id, &view.property.id)
+            .await?
+            .is_some()
+        {
+            continue;
+        }
+        // Re-check: a person default may point at someone deleted since.
+        let Ok(value) = validate_value(conn, &view.property, default).await else {
+            continue;
+        };
+        if !value.is_null() {
+            write_value(
+                conn,
+                task_id,
+                &view.property.id,
+                None,
+                &value,
+                Some("default"),
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 /// Set a task's value for a property. `null` (or an empty tag list) clears it.
 pub async fn set_value(
     conn: &mut SqliteConnection,
@@ -919,6 +1012,16 @@ pub(crate) async fn clear_person_values(
     .bind(Value::String(person_id.to_string()).to_string())
     .fetch_all(&mut *conn)
     .await?;
+    let defaults: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM property_defs WHERE type = 'person' AND default_json = ?",
+    )
+    .bind(Value::String(person_id.to_string()).to_string())
+    .fetch_all(&mut *conn)
+    .await?;
+    for id in defaults {
+        let property = get(conn, &id).await?;
+        set_default(conn, &property, None, "person_deleted").await?;
+    }
     let before = Value::String(person_id.to_string());
     for (task_id, property_id) in rows {
         write_value(

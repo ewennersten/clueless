@@ -149,6 +149,9 @@ pub struct PropertyDef {
     pub kind: PropertyType,
     /// Type-specific settings, e.g. `{ "min": 0, "max": 10, "step": 1, "unit": "h" }`.
     pub config: Value,
+    /// Value given to tasks created on a board that shows the property, in the same
+    /// shape as a task value. `null` means no default.
+    pub default_value: Option<Value>,
     pub position: String,
     pub archived_at: Option<String>,
     pub created_at: String,
@@ -581,6 +584,10 @@ pub struct UpdatePropertyInput {
     #[serde(default)]
     #[ts(optional)]
     pub config: Option<Value>,
+    /// Set or clear (`null`) the default value for new tasks.
+    #[serde(default, deserialize_with = "double_option")]
+    #[ts(optional)]
+    pub default_value: Option<Option<Value>>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, TS)]

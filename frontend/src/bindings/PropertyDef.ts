@@ -10,4 +10,9 @@ export type PropertyDef = { id: string, name: string, type: PropertyType,
 /**
  * Type-specific settings, e.g. `{ "min": 0, "max": 10, "step": 1, "unit": "h" }`.
  */
-config: JsonValue, position: string, archivedAt: string | null, createdAt: string, updatedAt: string, options: Array<PropertyOption>, };
+config: JsonValue, 
+/**
+ * Value given to tasks created on a board that shows the property, in the same
+ * shape as a task value. `null` means no default.
+ */
+defaultValue: JsonValue | null, position: string, archivedAt: string | null, createdAt: string, updatedAt: string, options: Array<PropertyOption>, };

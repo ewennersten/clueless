@@ -2,7 +2,8 @@
 
 /**
  * The global property library: a searchable list on the left and an editor on the
- * right (name, type, options with colors, type settings, where it is used, archive).
+ * right (name, type, options with colors, type settings, default value for new tasks,
+ * where it is used, archive).
  * Used in board settings and on its own page. A property's type is chosen when it is
  * created; values belong to the task and are shared on every board.
  */
@@ -15,6 +16,10 @@ import type { BoardView } from '@/bindings/BoardView';
 import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { PropertyOption } from '@/bindings/PropertyOption';
 import type { PropertyType } from '@/bindings/PropertyType';
+import type { Task } from '@/bindings/Task';
+import type { TaskSummary } from '@/bindings/TaskSummary';
+import { Cell } from '@/features/boards/ListCells';
+import { propertyField, type Field } from '@/features/boards/listFields';
 import { COLOR_KEYS, colorKey, DEFAULT_COLOR } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { SortableList, SortableRow } from '@/features/SortableList';
@@ -140,6 +145,52 @@ function ConfigEditor({ property }: { property: PropertyDef }) {
   );
 }
 
+/** A stand-in task so the list view's cells can edit a default value. */
+function defaultCard(property: PropertyDef): TaskSummary {
+  const task: Task = {
+    id: '',
+    title: '',
+    descriptionMd: '',
+    assigneePersonId: null,
+    dueAt: null,
+    dueHasTime: false,
+    completedAt: null,
+    sourceMeetingId: null,
+    sourceQuote: null,
+    sourceStartMs: null,
+    sourceEndMs: null,
+    archivedAt: null,
+    createdAt: '',
+    updatedAt: '',
+  };
+  const values = property.defaultValue === null ? {} : { [property.id]: property.defaultValue };
+  return { task, memberships: [], values, checklistTotal: 0, checklistDone: 0 };
+}
+
+/** The value new tasks get on a board that shows the property. */
+function DefaultEditor({ property }: { property: PropertyDef }) {
+  const { t } = useTranslation();
+  const mutate = useMutate();
+  const { data: people = [] } = useCluelessQuery(() => clueless.people.list(), []);
+  const field = { key: propertyField(property.id), kind: property.type, property } as Field;
+  return (
+    <div className="flex flex-col gap-1">
+      <span className={LABEL}>{t('properties.defaultValue')}</span>
+      <span className="flex h-[30px] max-w-[260px] items-center rounded-input bg-surface-2 px-1">
+        <Cell
+          card={defaultCard(property)}
+          field={field}
+          fieldLabel={t('properties.defaultValue')}
+          boards={[]}
+          people={people}
+          onSetValue={(value) => void mutate(() => clueless.properties.update(property.id, { defaultValue: value }))}
+        />
+      </span>
+      <span className="text-[12px] text-fg-subtle">{t('properties.defaultHint')}</span>
+    </div>
+  );
+}
+
 function Editor({ property, usedOn }: { property: PropertyDef; usedOn: BoardView['board'][] }) {
   const { t } = useTranslation();
   const mutate = useMutate();
@@ -196,6 +247,7 @@ function Editor({ property, usedOn }: { property: PropertyDef; usedOn: BoardView
         </div>
       )}
       {(property.type === 'slider' || property.type === 'number') && <ConfigEditor property={property} />}
+      <DefaultEditor property={property} />
       <div className="flex flex-col gap-1.5">
         <span className={LABEL}>{t('properties.usedOn')}</span>
         <div className="flex flex-wrap gap-1">

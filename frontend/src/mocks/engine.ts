@@ -58,7 +58,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 3;
+export const MOCK_DB_VERSION = 4;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -652,6 +652,31 @@ export class Engine {
       .map((boardProperty) => ({ boardProperty, property: this.property(boardProperty.propertyId) }));
   }
 
+  /** Replace a property's default (after what it referred to was deleted) and log it. */
+  setDefault(row: PropertyRow, value: JsonValue | null, reason: string) {
+    const from = row.defaultValue;
+    Object.assign(row, { defaultValue: value, updatedAt: this.now() });
+    this.record(null, 'property', row.id, 'updated', { defaultValue: { from, to: value }, reason });
+  }
+
+  /**
+   * Give a new task the default of every property shown on `boardId` that has one,
+   * unless the task already has a value (from an earlier board).
+   */
+  applyDefaults(taskId: string, boardId: string) {
+    for (const { property } of this.listForBoard(boardId)) {
+      if (property.defaultValue === null) continue;
+      if (this.db.values.some((v) => v.taskId === taskId && v.propertyId === property.id)) continue;
+      let value: JsonValue;
+      try {
+        value = this.validateValue(property, property.defaultValue);
+      } catch {
+        continue;
+      }
+      if (value !== null) this.writeValue(taskId, property.id, null, value, 'default');
+    }
+  }
+
   /** Check `value` against the property's type and return its normalized form. */
   validateValue(property: PropertyDef, value: JsonValue): JsonValue {
     const invalid = (message: string): never => fail('invalid_property_value', message);
@@ -842,6 +867,19 @@ const PROPERTY_TYPES: PropertyType[] = [
 ];
 
 /** properties::validate_config — normalize a property's type-specific config. */
+/**
+ * `value` without the option or person `id`: undefined when it doesn't refer to it,
+ * null when nothing is left.
+ */
+function withoutReference(value: JsonValue, id: string): JsonValue | null | undefined {
+  if (value === id) return null;
+  if (Array.isArray(value) && value.includes(id)) {
+    const kept = value.filter((x) => x !== id);
+    return kept.length ? kept : null;
+  }
+  return undefined;
+}
+
 function validateConfig(type: PropertyType, config: JsonValue | undefined): JsonValue {
   const invalid = (message: string): never => fail('invalid_property_config', message);
   let map: Record<string, JsonValue> = {};
@@ -1109,7 +1147,10 @@ export function commands(e: Engine): CommandImpl {
         updatedAt: now,
       });
       e.record(id, 'task', id, 'created', { title });
-      for (const placement of input.boards ?? []) e.addToBoard(id, placement);
+      for (const placement of input.boards ?? []) {
+        e.addToBoard(id, placement);
+        e.applyDefaults(id, placement.boardId);
+      }
       return out(e.detail(id));
     },
 
@@ -1178,7 +1219,17 @@ export function commands(e: Engine): CommandImpl {
       const id = e.newId();
       const position = place(pairs(db.properties, (p) => p.id), input.placement, id);
       const now = e.now();
-      db.properties.push({ id, name, type: input.type, config, position, archivedAt: null, createdAt: now, updatedAt: now });
+      db.properties.push({
+        id,
+        name,
+        type: input.type,
+        config,
+        defaultValue: null,
+        position,
+        archivedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      });
       e.record(null, 'property', id, 'created', { name, type: input.type });
       for (const option of options) e.createOption(id, option, END);
       return out(e.property(id));
@@ -1189,11 +1240,27 @@ export function commands(e: Engine): CommandImpl {
       const row = db.properties.find((p) => p.id === id) as PropertyRow;
       const name = input?.name != null ? required(input.name, 'name_required', 'Property name') : before.name;
       const config = input?.config != null ? validateConfig(before.type, input.config) : before.config;
+      const checked = { ...before, config };
+      let defaultValue: JsonValue | null;
+      if (input?.defaultValue !== undefined) {
+        defaultValue = input.defaultValue === null ? null : e.validateValue(checked, input.defaultValue);
+      } else {
+        // A config change (say, a narrower slider range) drops a default it no longer allows.
+        defaultValue = null;
+        if (before.defaultValue !== null) {
+          try {
+            defaultValue = e.validateValue(checked, before.defaultValue);
+          } catch {
+            defaultValue = null;
+          }
+        }
+      }
       const changes = new Changes();
       changes.track('name', before.name, name);
       changes.track('config', before.config, config);
+      changes.track('defaultValue', before.defaultValue, defaultValue);
       if (changes.isEmpty()) return out(before);
-      Object.assign(row, { name, config, updatedAt: e.now() });
+      Object.assign(row, { name, config, defaultValue, updatedAt: e.now() });
       e.record(null, 'property', id, 'updated', changes.payload());
       return out(e.property(id));
     },
@@ -1249,13 +1316,13 @@ export function commands(e: Engine): CommandImpl {
       const option = e.option(id);
       // Remove the option from every task value in the same transaction.
       for (const v of db.values.filter((x) => x.propertyId === option.propertyId)) {
-        let next: JsonValue | undefined;
-        if (v.value === id) next = null;
-        else if (Array.isArray(v.value) && v.value.includes(id)) {
-          const kept = v.value.filter((x) => x !== id);
-          next = kept.length ? kept : null;
-        }
+        const next = withoutReference(v.value, id);
         if (next !== undefined) e.writeValue(v.taskId, option.propertyId, v.value, next, 'option_deleted');
+      }
+      const row = db.properties.find((p) => p.id === option.propertyId) as PropertyRow;
+      if (row.defaultValue !== null) {
+        const next = withoutReference(row.defaultValue, id);
+        if (next !== undefined) e.setDefault(row, next, 'option_deleted');
       }
       db.options.splice(db.options.indexOf(option), 1);
       e.record(null, 'property_option', id, 'deleted', { propertyId: option.propertyId, label: option.label });
@@ -1481,6 +1548,9 @@ export function commands(e: Engine): CommandImpl {
         });
       }
       const personProps = new Set(db.properties.filter((p) => p.type === 'person').map((p) => p.id));
+      for (const row of db.properties.filter((p) => personProps.has(p.id) && p.defaultValue === id)) {
+        e.setDefault(row, null, 'person_deleted');
+      }
       for (const v of db.values.filter((x) => personProps.has(x.propertyId) && x.value === id)) {
         e.writeValue(v.taskId, v.propertyId, id, null, 'person_deleted');
       }

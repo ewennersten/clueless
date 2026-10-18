@@ -94,11 +94,12 @@
     "alsoOn": "Finns nu även på {{board}}, i {{column}}",
     "alreadyOn": "Finns redan på {{board}}",
     "dnd": {
-      "instructions": "Tryck på blanksteg för att lyfta ett kort. Flytta det med piltangenterna, släpp det med blanksteg igen eller avbryt med Escape.",
+      "instructions": "Tryck på blanksteg för att lyfta ett kort eller en kolumn. Flytta med piltangenterna, släpp med blanksteg igen eller avbryt med Escape.",
       "pickedUp": "Lyfte {{title}}.",
       "over": "{{title}} är över {{target}}.",
       "dropped": "{{title}} släpptes på {{target}}.",
-      "cancelled": "Flytten av {{title}} avbröts."
+      "cancelled": "Flytten av {{title}} avbröts.",
+      "position": "plats {{position}} av {{total}}"
     },
     "openCount_one": "{{count}} öppen",
     "openCount_other": "{{count}} öppna",
@@ -112,6 +113,7 @@
     "list": "Lista",
     "settings": "Tavlans inställningar",
     "card": "Kort",
+    "columnHandle": "Flyttbar kolumn",
     "addTask": "Lägg till en uppgift",
     "addTaskTo": "Lägg till en uppgift i {{column}}",
     "marksCompleteBadge": "· klarmarkerar",
@@ -223,6 +225,8 @@
     "notes": "Anteckningar"
   },
   "properties": {
+    "defaultValue": "Standardvärde för nya uppgifter",
+    "defaultHint": "Nya uppgifter på en tavla som visar egenskapen får det här värdet. Befintliga uppgifter behåller sitt.",
     "find": "Sök egenskap",
     "new": "Ny egenskap",
     "archived": "arkiverad",

@@ -308,7 +308,8 @@ async fn every_mutation_writes_activity() {
             est.id.clone(),
             UpdatePropertyInput {
                 name: Some("Hours".into()),
-                config: None
+                config: None,
+                default_value: None
             }
         )
     );

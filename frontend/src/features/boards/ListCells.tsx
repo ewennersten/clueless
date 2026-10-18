@@ -270,6 +270,7 @@ export function Cell({
   view,
   boards,
   people,
+  onSetValue,
 }: {
   card: TaskSummary;
   field: Field;
@@ -278,6 +279,8 @@ export function Cell({
   view?: BoardView;
   boards: Board[];
   people: Person[];
+  /** Saves a property value somewhere else than on the card's task (a default). */
+  onSetValue?: (next: JsonValue) => void;
 }) {
   const { t, i18n } = useTranslation();
   const mutate = useMutate();
@@ -285,9 +288,12 @@ export function Cell({
   // rawValue only reads the view for the column field.
   const value = field.kind === 'column' && !view ? null : rawValue(card, field, { view: view as BoardView, boards, people });
   const task = card.task;
-  const label = t('list.editCell', { field: fieldLabel, title: task.title });
+  const label = onSetValue ? fieldLabel : t('list.editCell', { field: fieldLabel, title: task.title });
   const empty = <span className="text-fg-subtle">–</span>;
-  const setValue = (next: JsonValue) => field.property && mutate(() => clueless.properties.setValue(task.id, field.property!.id, next));
+  const setValue = (next: JsonValue) => {
+    if (onSetValue) onSetValue(next);
+    else if (field.property) void mutate(() => clueless.properties.setValue(task.id, field.property!.id, next));
+  };
   const peopleItems = useMemo(
     () =>
       people.map((p) => ({
