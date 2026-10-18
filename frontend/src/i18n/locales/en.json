@@ -240,6 +240,8 @@
     "comment": { "added": "Comment added", "updated": "Comment edited", "deleted": "Comment deleted" }
   },
   "errors": {
+    "invalid_list_field": "That field no longer exists.",
+    "invalid_list_group": "The list can’t be grouped by that field.",
     "unknown": "Something went wrong.",
     "database": "The database could not complete the change.",
     "not_found": "That item no longer exists.",
@@ -301,6 +303,74 @@
         "To do",
         "Done"
       ]
+    }
+  },
+  "list": {
+    "table": "Tasks",
+    "sort": "Sort",
+    "sortBy": "Sort: {{field}}, {{direction}}",
+    "sortMany": "Sort: {{count}} keys",
+    "sortField": "Sort by",
+    "sortDirection": "Direction",
+    "addSort": "Add sort",
+    "removeSort": "Remove sort",
+    "dir": {
+      "number": {
+        "asc": "lowest first",
+        "desc": "highest first"
+      },
+      "date": {
+        "asc": "earliest first",
+        "desc": "latest first"
+      },
+      "check": {
+        "asc": "unchecked first",
+        "desc": "checked first"
+      },
+      "text": {
+        "asc": "A to Z",
+        "desc": "Z to A"
+      }
+    },
+    "filter": "Filter",
+    "filterField": "Field",
+    "filterOp": "Condition",
+    "filterValue": "Value",
+    "removeFilter": "Remove filter: {{filter}}",
+    "apply": "Apply",
+    "op": {
+      "is": "is",
+      "isNot": "is not",
+      "contains": "contains",
+      "isEmpty": "is empty",
+      "isNotEmpty": "is not empty",
+      "before": "before",
+      "after": "after",
+      "lessThan": "less than",
+      "moreThan": "more than"
+    },
+    "checked": "Checked",
+    "notChecked": "Not checked",
+    "group": "Group",
+    "groupBy": "Group: {{field}}",
+    "noGrouping": "No grouping",
+    "groupNone": "No {{field}}",
+    "collapse": "Collapse {{group}}",
+    "expand": "Expand {{group}}",
+    "properties": "Properties",
+    "count": "{{shown}} of {{total}} tasks",
+    "noMatch": "No tasks match these filters.",
+    "clearFilters": "Clear filters",
+    "searchOptions": "Search options",
+    "editCell": "{{field}} for {{title}}",
+    "renameHint": "Double-click or press F2 to rename",
+    "field": {
+      "title": "Task",
+      "column": "Column",
+      "due": "Due",
+      "assignee": "Assignee",
+      "completed": "Completed",
+      "boards": "Boards"
     }
   }
 }

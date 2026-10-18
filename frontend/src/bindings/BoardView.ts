@@ -2,6 +2,7 @@
 import type { Board } from "./Board";
 import type { BoardPropertyView } from "./BoardPropertyView";
 import type { Column } from "./Column";
+import type { ListSettings } from "./ListSettings";
 import type { TaskSummary } from "./TaskSummary";
 
 /**
@@ -15,4 +16,8 @@ properties: Array<BoardPropertyView>,
 /**
  * Cards sorted by column position, then card position.
  */
-cards: Array<TaskSummary>, };
+cards: Array<TaskSummary>, 
+/**
+ * How this board's list view is sorted, filtered and grouped.
+ */
+listSettings: ListSettings, };

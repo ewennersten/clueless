@@ -34,6 +34,7 @@ import type { PropertyType } from '@/bindings/PropertyType';
 import type { PropertyValue } from '@/bindings/PropertyValue';
 import type { SearchHit } from '@/bindings/SearchHit';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
+import type { ListSettings } from '@/bindings/ListSettings';
 import type { Task } from '@/bindings/Task';
 import type { TaskDetail } from '@/bindings/TaskDetail';
 import type { TaskSummary } from '@/bindings/TaskSummary';
@@ -57,7 +58,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 2;
+export const MOCK_DB_VERSION = 3;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -74,6 +75,16 @@ export interface MockDb {
   comments: Comment[];
   people: Person[];
   activity: ActivityEntry[];
+  /** board_view_settings: board id → saved list settings. */
+  listSettings: Record<string, ListSettings>;
+}
+
+/** Built-in list fields and the ones a list can be grouped by (views.rs). */
+const LIST_FIELDS = ['title', 'column', 'due', 'assignee', 'completed', 'boards'];
+const LIST_GROUP_FIELDS = ['column', 'assignee', 'completed'];
+
+export function defaultListSettings(): ListSettings {
+  return { sort: [], filters: [], groupBy: 'column', hidden: [] };
 }
 
 /** Source of ids and timestamps; the seed uses a deterministic one. */
@@ -121,6 +132,7 @@ export function emptyDb(clock: Clock): MockDb {
     values: [],
     checklist: [],
     comments: [],
+    listSettings: {},
     people: [
       {
         id: clock.newId(),
@@ -967,7 +979,33 @@ export function commands(e: Engine): CommandImpl {
         .filter((x): x is { m: Membership; task: TaskRow } => !!x.task && x.task.archivedAt === null)
         .sort((a, b) => cmp(colPos.get(a.m.columnId) ?? '', colPos.get(b.m.columnId) ?? '') || cmp(a.m.position, b.m.position))
         .map((x) => x.task);
-      return out({ board, columns, properties: e.listForBoard(id), cards: e.summaries(cards) });
+      return out({
+        board,
+        columns,
+        properties: e.listForBoard(id),
+        cards: e.summaries(cards),
+        listSettings: db.listSettings[id] ?? defaultListSettings(),
+      });
+    },
+
+    board_list_settings_set: ({ id, settings }) => {
+      e.board(id);
+      const kindOf = (field: string) => {
+        if (LIST_FIELDS.includes(field)) return null;
+        const property = field.startsWith('property:') ? db.properties.find((p) => p.id === field.slice('property:'.length)) : undefined;
+        if (!property) fail('invalid_list_field', `Unknown list field "${field}"`);
+        return property!.type;
+      };
+      for (const field of [...settings.sort.map((x) => x.field), ...settings.filters.map((x) => x.field), ...settings.hidden]) kindOf(field);
+      if (settings.groupBy != null) {
+        const kind = kindOf(settings.groupBy);
+        const groupable = kind === null ? LIST_GROUP_FIELDS.includes(settings.groupBy) : ['select', 'person', 'checkbox'].includes(kind);
+        if (!groupable) fail('invalid_list_group', `Can't group by "${settings.groupBy}"`);
+      }
+      const saved: ListSettings = { sort: settings.sort ?? [], filters: settings.filters ?? [], groupBy: settings.groupBy ?? null, hidden: settings.hidden ?? [] };
+      db.listSettings[id] = saved;
+      e.record(null, 'board', id, 'list_settings_updated', saved);
+      return out(saved);
     },
 
     // --- columns ----------------------------------------------------------

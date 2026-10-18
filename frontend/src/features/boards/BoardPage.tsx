@@ -266,7 +266,7 @@ export function BoardPage() {
                 addRequest={addRequest}
               />
               ) : (
-                <ListView view={view} people={people} onOpen={setOpenTask} />
+                <ListView view={view} boards={allBoards} people={people} openTaskId={openTask} onOpen={setOpenTask} />
               )}
             </div>
           </div>

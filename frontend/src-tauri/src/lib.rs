@@ -609,6 +609,7 @@ pub fn run() {
             clueless_commands::board_reorder,
             clueless_commands::board_set_archived,
             clueless_commands::board_view,
+            clueless_commands::board_list_settings_set,
             clueless_commands::column_create,
             clueless_commands::column_update,
             clueless_commands::column_reorder,

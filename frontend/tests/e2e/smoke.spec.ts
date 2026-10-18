@@ -126,14 +126,53 @@ test('the list view and the task panel', async ({ page }) => {
   await page.getByRole('link', { name: 'Boards', exact: true }).click();
   await expect(page.getByRole('tab', { selected: true })).toBeVisible();
   await page.getByRole('button', { name: 'List' }).click();
-  await expect(page.locator('table')).toBeVisible();
-  await page.locator('tbody tr button').first().click();
+  const table = page.getByRole('table', { name: 'Tasks' });
+  await expect(table).toBeVisible();
+  await table.getByRole('row').nth(2).getByRole('cell').nth(1).getByRole('button').click();
   await expect(page.getByRole('complementary', { name: 'Task details' })).toBeVisible();
   await page.getByPlaceholder('Add an item').fill('Checklist step');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('checkbox', { name: 'Checklist step' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('complementary', { name: 'Task details' })).toHaveCount(0);
+});
+
+test('list view: inline edits, sort, filter and grouping are saved per board', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  await page.getByRole('button', { name: 'List' }).click();
+  const table = page.getByRole('table', { name: 'Tasks' });
+  await expect(table.getByRole('button', { name: 'Load test the API', exact: true })).toBeVisible();
+
+  // Inline edit: the priority picker takes a digit (3 = High).
+  await table.getByRole('button', { name: 'Priority for Load test the API' }).click();
+  await page.keyboard.press('3');
+  await expect(table.getByRole('button', { name: 'Priority for Load test the API' })).toHaveText('High');
+
+  // Sort by priority, highest first.
+  await page.getByRole('button', { name: 'Sort', exact: true }).click();
+  await page.getByRole('button', { name: 'Add sort' }).click();
+  await page.getByLabel('Sort by').selectOption({ label: 'Priority' });
+  await page.getByLabel('Direction').selectOption('desc');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Sort: Priority, highest first' })).toBeVisible();
+
+  // Filter: priority is not Low.
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByLabel('Field').selectOption({ label: 'Priority' });
+  await page.getByLabel('Condition').selectOption('isNot');
+  await page.getByRole('group', { name: 'Value' }).getByLabel('Low').check();
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByRole('button', { name: 'Remove filter: Priority is not Low' })).toBeVisible();
+  await expect(table.getByRole('button', { name: 'Set up a public status page', exact: true })).toHaveCount(0);
+
+  // No grouping, then reload: the settings come back from the board.
+  await page.getByRole('button', { name: 'Group: Column' }).click();
+  await page.getByRole('radio', { name: 'No grouping' }).click();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Remove filter: Priority is not Low' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sort: Priority, highest first' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Group', exact: true })).toBeVisible();
 });
 
 test('folder tabs switch boards, by click and with the keyboard', async ({ page }) => {
@@ -151,7 +190,7 @@ test('folder tabs switch boards, by click and with the keyboard', async ({ page 
   // The view chord V then L switches to the list.
   await page.keyboard.press('v');
   await page.keyboard.press('l');
-  await expect(page.locator('table')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Tasks' })).toBeVisible();
 });
 
 test('switching the language to Swedish', async ({ page }) => {

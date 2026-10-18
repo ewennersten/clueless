@@ -34,7 +34,7 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [x] Design tokens from the handoff; locally bundled fonts with licenses
 - [x] App shell and board folder tabs (tab shape, board color band)
 - [x] Kanban: drag and drop within and across columns and onto other boards' tabs; column add/rename/recolor/reorder; inline add; "marks complete"; multi-board index tabs on cards. The dragged card always stays on top of everything (a `DragOverlay`, never clipped by a column), and a clear drop indicator shows where it will land, also across columns
-- [ ] List/table view: properties as columns, inline editing for every type, sort, filter, group-by, saved per-board view settings
+- [x] List/table view: properties as columns, inline editing for every type, sort, filter, group-by, saved per-board view settings
 - [ ] Task drawer: all built-in fields, board memberships, nested checklist with cascade animation, comments, activity, source placeholder
 - [ ] Board settings and the global property library editor
 - [ ] People registry screens (list, detail, Me)

@@ -37,6 +37,7 @@ import type { Task } from '@/bindings/Task';
 import type { TaskDetail } from '@/bindings/TaskDetail';
 import type { TaskFilter } from '@/bindings/TaskFilter';
 import type { TaskSummary } from '@/bindings/TaskSummary';
+import type { ListSettings } from '@/bindings/ListSettings';
 import type { UpdateBoardInput } from '@/bindings/UpdateBoardInput';
 import type { UpdateColumnInput } from '@/bindings/UpdateColumnInput';
 import type { UpdateOptionInput } from '@/bindings/UpdateOptionInput';
@@ -56,6 +57,7 @@ export interface CluelessCommands {
   board_reorder: Cmd<Id & Placed, Board>;
   board_set_archived: Cmd<Id & { archived: boolean }, Board>;
   board_view: Cmd<Id, BoardView>;
+  board_list_settings_set: Cmd<Id & { settings: ListSettings }, ListSettings>;
   // columns
   column_create: Cmd<{ input: CreateColumnInput }, Column>;
   column_update: Cmd<Id & { input: UpdateColumnInput }, Column>;
@@ -113,6 +115,7 @@ export type ResultOf<K extends CommandName> = CluelessCommands[K]['result'];
 /** Every command name, used by the browser mock's dispatcher. */
 export const COMMAND_NAMES = [
   'boards_list', 'board_create', 'board_update', 'board_reorder', 'board_set_archived', 'board_view',
+  'board_list_settings_set',
   'column_create', 'column_update', 'column_reorder', 'column_delete',
   'tasks_list', 'task_get', 'task_create', 'task_update', 'task_set_archived', 'task_set_completed',
   'task_add_to_board', 'task_remove_from_board', 'task_move',
@@ -160,6 +163,7 @@ export const clueless = {
     reorder: (id: string, placement: Placement) => call('board_reorder', { id, placement }),
     setArchived: (id: string, archived: boolean) => call('board_set_archived', { id, archived }),
     view: (id: string) => call('board_view', { id }),
+    setListSettings: (id: string, settings: ListSettings) => call('board_list_settings_set', { id, settings }),
   },
   columns: {
     create: (input: CreateColumnInput) => call('column_create', { input }),

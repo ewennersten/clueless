@@ -59,6 +59,9 @@ impl Store {
     pub async fn board_view(&self, id: String) -> Result<BoardView> {
         tx!(self, |c| views::board_view(c, &id).await?)
     }
+    pub async fn board_list_settings_set(&self, id: String, settings: ListSettings) -> Result<ListSettings> {
+        tx!(self, |c| views::set_list_settings(c, &id, &settings).await?)
+    }
 
     // --- columns ----------------------------------------------------------
 

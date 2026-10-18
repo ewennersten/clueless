@@ -102,6 +102,7 @@ export const cluelessMockHandlers: Handlers = {
   board_reorder: (a) => mutate((c) => c.board_reorder(a)),
   board_set_archived: (a) => mutate((c) => c.board_set_archived(a)),
   board_view: (a) => query((c) => c.board_view(a)),
+  board_list_settings_set: (a) => mutate((c) => c.board_list_settings_set(a)),
   // columns
   column_create: (a) => mutate((c) => c.column_create(a)),
   column_update: (a) => mutate((c) => c.column_update(a)),

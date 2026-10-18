@@ -123,6 +123,12 @@ back.
 
 ### Views
 - **Per board:** Kanban and list/table (phase 1), calendar (phase 3).
+- **List view settings are saved per board** (`board_view_settings`): sort keys (in
+  order, empty values last), filters (all must match; `is`, `is not`, `contains`,
+  `is empty`, `is not empty`, `before`, `after`), grouping (column, assignee,
+  completed, or a select, person or checkbox property; default: column) and hidden
+  fields. Fields are `title`, `column`, `due`, `assignee`, `completed`, `boards` or
+  `property:<id>`; unknown fields are rejected. Every cell edits its value inline.
 - **Global:** All tasks (every task, including ones on no board) and My day (phase 3).
 
 ### Phase 3 extras

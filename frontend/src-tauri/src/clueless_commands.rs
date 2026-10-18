@@ -43,6 +43,7 @@ commands! {
     board_reorder(id: String, placement: Placement) -> Board;
     board_set_archived(id: String, archived: bool) -> Board;
     board_view(id: String) -> BoardView;
+    board_list_settings_set(id: String, settings: ListSettings) -> ListSettings;
     // columns
     column_create(input: CreateColumnInput) -> Column;
     column_update(id: String, input: UpdateColumnInput) -> Column;

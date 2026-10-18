@@ -240,6 +240,8 @@
     "comment": { "added": "Kommentar tillagd", "updated": "Kommentar ändrad", "deleted": "Kommentar borttagen" }
   },
   "errors": {
+    "invalid_list_field": "Det fältet finns inte längre.",
+    "invalid_list_group": "Listan kan inte grupperas efter det fältet.",
     "unknown": "Något gick fel.",
     "database": "Databasen kunde inte genomföra ändringen.",
     "not_found": "Det finns inte längre.",
@@ -301,6 +303,74 @@
         "Att göra",
         "Klart"
       ]
+    }
+  },
+  "list": {
+    "table": "Uppgifter",
+    "sort": "Sortera",
+    "sortBy": "Sortera: {{field}}, {{direction}}",
+    "sortMany": "Sortera: {{count}} nycklar",
+    "sortField": "Sortera efter",
+    "sortDirection": "Riktning",
+    "addSort": "Lägg till sortering",
+    "removeSort": "Ta bort sortering",
+    "dir": {
+      "number": {
+        "asc": "lägst först",
+        "desc": "högst först"
+      },
+      "date": {
+        "asc": "tidigast först",
+        "desc": "senast först"
+      },
+      "check": {
+        "asc": "ej ikryssade först",
+        "desc": "ikryssade först"
+      },
+      "text": {
+        "asc": "A till Ö",
+        "desc": "Ö till A"
+      }
+    },
+    "filter": "Filter",
+    "filterField": "Fält",
+    "filterOp": "Villkor",
+    "filterValue": "Värde",
+    "removeFilter": "Ta bort filter: {{filter}}",
+    "apply": "Använd",
+    "op": {
+      "is": "är",
+      "isNot": "är inte",
+      "contains": "innehåller",
+      "isEmpty": "är tomt",
+      "isNotEmpty": "är inte tomt",
+      "before": "före",
+      "after": "efter",
+      "lessThan": "mindre än",
+      "moreThan": "mer än"
+    },
+    "checked": "Ikryssad",
+    "notChecked": "Inte ikryssad",
+    "group": "Gruppera",
+    "groupBy": "Gruppera: {{field}}",
+    "noGrouping": "Ingen gruppering",
+    "groupNone": "Utan {{field}}",
+    "collapse": "Fäll ihop {{group}}",
+    "expand": "Fäll ut {{group}}",
+    "properties": "Egenskaper",
+    "count": "{{shown}} av {{total}} uppgifter",
+    "noMatch": "Inga uppgifter matchar filtren.",
+    "clearFilters": "Rensa filter",
+    "searchOptions": "Sök alternativ",
+    "editCell": "{{field}} för {{title}}",
+    "renameHint": "Dubbelklicka eller tryck F2 för att byta namn",
+    "field": {
+      "title": "Uppgift",
+      "column": "Kolumn",
+      "due": "Förfaller",
+      "assignee": "Ansvarig",
+      "completed": "Klar",
+      "boards": "Tavlor"
     }
   }
 }

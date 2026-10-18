@@ -273,6 +273,74 @@ pub struct BoardView {
     pub properties: Vec<BoardPropertyView>,
     /// Cards sorted by column position, then card position.
     pub cards: Vec<TaskSummary>,
+    /// How this board's list view is sorted, filtered and grouped.
+    pub list_settings: ListSettings,
+}
+
+/// The saved list view of a board. Fields are `title`, `column`, `due`, `assignee`,
+/// `completed`, `boards` or `property:<id>`; the frontend applies the settings to
+/// the board's cards.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ListSettings {
+    /// Applied in order: the first key wins, later keys break ties.
+    #[serde(default)]
+    pub sort: Vec<ListSort>,
+    /// All filters must match.
+    #[serde(default)]
+    pub filters: Vec<ListFilter>,
+    /// `column`, `assignee`, `completed` or a select, person or checkbox property.
+    #[serde(default)]
+    pub group_by: Option<String>,
+    /// Fields hidden as list columns.
+    #[serde(default)]
+    pub hidden: Vec<String>,
+}
+
+impl Default for ListSettings {
+    fn default() -> Self {
+        Self {
+            sort: Vec::new(),
+            filters: Vec::new(),
+            group_by: Some("column".into()),
+            hidden: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ListSort {
+    pub field: String,
+    #[serde(default)]
+    pub descending: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ListFilter {
+    pub field: String,
+    pub op: FilterOp,
+    /// An option id or ids for `is` / `isNot` on options, text for `contains`, an ISO
+    /// date for `before` / `after`, a person id, or a boolean.
+    #[serde(default)]
+    pub value: Option<Value>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum FilterOp {
+    Is,
+    IsNot,
+    Contains,
+    IsEmpty,
+    IsNotEmpty,
+    Before,
+    After,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
