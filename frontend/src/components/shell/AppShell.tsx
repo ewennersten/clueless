@@ -75,11 +75,15 @@ function RailLink({ item, pathname }: { item: NavItem; pathname: string }) {
 }
 
 function useToday(locale: string) {
-  const [now, setNow] = useState(() => new Date());
+  // Set after mount: the static export is rendered at build time, so a date in the
+  // first render would not match the browser's and break hydration.
+  const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
+    setNow(new Date());
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+  if (!now) return '';
   // en-GB reads "Fri 16 Oct", like the design; Swedish reads "fre 16 okt.".
   const tag = locale.startsWith('sv') ? 'sv-SE' : 'en-GB';
   return new Intl.DateTimeFormat(tag, { weekday: 'short', day: 'numeric', month: 'short' }).format(now);

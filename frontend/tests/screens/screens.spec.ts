@@ -1,0 +1,113 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Screenshots of every screen at 1440×900 and 1280×800, for comparing with the design
+ * handoff by eye. Run with `pnpm test:screens`; images land in `screens/` (ignored by
+ * git). The clock is frozen so dates and due chips are stable.
+ */
+const SIZES = [
+  { name: '1440x900', width: 1440, height: 900 },
+  { name: '1280x800', width: 1280, height: 800 },
+];
+
+const NOW = new Date('2026-10-16T10:00:00');
+
+async function open(page: Page, url: string) {
+  await page.clock.setFixedTime(NOW);
+  await page.goto(url);
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).or(page.getByRole('textbox', { name: 'New task' }))).toBeVisible();
+  await page.waitForTimeout(500);
+}
+
+const board = (page: Page) => page.getByRole('link', { name: 'Boards', exact: true }).click();
+
+const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
+  { name: '01-all-tasks', go: async (page) => open(page, '/?mock=reset') },
+  {
+    name: '02-board-kanban',
+    go: async (page) => {
+      await open(page, '/?mock=reset');
+      await board(page);
+      await expect(page.getByRole('tabpanel')).toBeVisible();
+    },
+  },
+  {
+    name: '03-board-list',
+    go: async (page) => {
+      await open(page, '/?mock=reset');
+      await board(page);
+      await page.getByRole('button', { name: 'List' }).click();
+      await expect(page.getByRole('table', { name: 'Tasks' })).toBeVisible();
+    },
+  },
+  {
+    name: '04-task-drawer',
+    go: async (page) => {
+      await open(page, '/?mock=reset');
+      await board(page);
+      await page.getByRole('button', { name: 'Fix signup email that never arrives', exact: true }).click();
+      await expect(page.getByRole('complementary', { name: 'Task details' })).toBeVisible();
+    },
+  },
+  {
+    name: '05-board-settings',
+    go: async (page) => {
+      await open(page, '/?mock=reset');
+      await board(page);
+      await page.getByRole('button', { name: 'Board settings' }).click();
+      await expect(page.getByRole('region', { name: 'Property library' })).toBeVisible();
+    },
+  },
+  {
+    name: '06-palette',
+    go: async (page) => {
+      await open(page, '/?mock=reset');
+      await board(page);
+      await page.keyboard.press('Meta+k');
+      await page.getByRole('combobox', { name: 'Search' }).fill('launch');
+    },
+  },
+  {
+    name: '07-quick-add',
+    go: async (page) => {
+      await open(page, '/quick-add?mock=reset');
+      await page.getByRole('textbox', { name: 'New task' }).fill('Renew domain fri !high #home @maya');
+    },
+  },
+  {
+    name: '08-first-run',
+    go: async (page) => {
+      await open(page, '/?mock=reset');
+      await page.evaluate(() => {
+        const key = 'clueless.mock.v1';
+        const db = JSON.parse(localStorage.getItem(key) ?? '{}');
+        Object.assign(db, { boards: [], columns: [], boardTasks: [], listSettings: {} });
+        localStorage.setItem(key, JSON.stringify(db));
+        localStorage.removeItem('clueless.ui.lastBoard');
+      });
+      await open(page, '/boards');
+      await expect(page.getByRole('heading', { name: 'Every client gets a folder' })).toBeVisible();
+    },
+  },
+  { name: '09-people', go: async (page) => open(page, '/people?mock=reset&id=me') },
+  { name: '10-property-library', go: async (page) => open(page, '/properties?mock=reset') },
+  {
+    name: '11-shortcuts',
+    go: async (page) => {
+      await open(page, '/?mock=reset');
+      await page.keyboard.press('Shift+?');
+      await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+    },
+  },
+];
+
+for (const size of SIZES) {
+  for (const screen of SCREENS) {
+    test(`${size.name} ${screen.name}`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await screen.go(page);
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `screens/${size.name}/${screen.name}.png` });
+    });
+  }
+}

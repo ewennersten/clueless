@@ -41,7 +41,7 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [x] ⌘K palette and quick-add window on a configurable global shortcut
 - [x] Keyboard navigation, "?" shortcut sheet, visible focus ring
 - [x] Motion spec with Framer Motion, respecting prefers-reduced-motion
-- [ ] Playwright screenshots of every screen at 1440×900 and 1280×800, compared with the design
+- [x] Playwright screenshots of every screen at 1440×900 and 1280×800, compared with the design
 
 ## Phase 2 — meetings
 - [ ] Fine pass, diarization and audio deletion (temporary audio, crash-safe cleanup, "never keep audio" option)

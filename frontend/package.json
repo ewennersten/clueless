@@ -29,7 +29,8 @@
         "bindings:check": "pnpm bindings && git diff --exit-code -- src/bindings",
         "check:style": "node scripts/check-style.mjs",
         "check:i18n": "node scripts/check-i18n.mjs",
-        "test:e2e": "playwright test"
+        "test:e2e": "playwright test",
+        "test:screens": "playwright test --config playwright.screens.config.ts"
     },
     "dependencies": {
         "@blocknote/core": "0.36.0",

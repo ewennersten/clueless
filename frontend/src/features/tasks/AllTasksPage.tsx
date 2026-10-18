@@ -4,16 +4,18 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { markClass } from '@/features/colors';
+import { colorKey } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { useNewTaskRequest } from '@/features/keyboard';
 import { Empty, PageHeader, personName, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
+import { Avatar, CompleteCheck, DueChip } from './TaskCard';
 import { TaskPanel } from './TaskPanel';
+import { useSetCompleted } from './useSetCompleted';
 
 export function AllTasksPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const mutate = useMutate();
   const [showCompleted, setShowCompleted] = useState(true);
   const [onlyWithoutBoard, setOnlyWithoutBoard] = useState(false);
@@ -42,103 +44,108 @@ export function AllTasksPage() {
   const { data: boards = [] } = useCluelessQuery(() => clueless.boards.list(true), []);
   const { data: people = [] } = useCluelessQuery(() => clueless.people.list(), []);
   const boardById = useMemo(() => new Map(boards.map((b) => [b.id, b])), [boards]);
-  const dateFormat = useMemo(() => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }), [i18n.language]);
+  const setCompleted = useSetCompleted();
+
+  const toggle = (on: boolean) =>
+    `inline-flex h-[26px] items-center rounded-full border px-2.5 text-[13px] font-semibold ${
+      on ? 'border-fg bg-fg text-ink' : 'border-line-strong bg-surface-1 text-fg-muted hover:text-fg'
+    }`;
 
   return (
     <div className="flex h-full flex-col">
       <PageHeader title={t('allTasks.title')}>
-        <label className="flex items-center gap-1.5 text-sm text-fg-muted">
-          <input type="checkbox" checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} />
+        <button type="button" aria-pressed={showCompleted} className={toggle(showCompleted)} onClick={() => setShowCompleted(!showCompleted)}>
           {t('allTasks.showCompleted')}
-        </label>
-        <label className="flex items-center gap-1.5 text-sm text-fg-muted">
-          <input type="checkbox" checked={onlyWithoutBoard} onChange={(e) => setOnlyWithoutBoard(e.target.checked)} />
+        </button>
+        <button type="button" aria-pressed={onlyWithoutBoard} className={toggle(onlyWithoutBoard)} onClick={() => setOnlyWithoutBoard(!onlyWithoutBoard)}>
           {t('allTasks.withoutBoard')}
-        </label>
+        </button>
       </PageHeader>
 
-      <form
-        className="border-b border-line px-6 py-3"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!newTitle.trim()) return;
-          const created = await mutate(() => clueless.tasks.create({ title: newTitle, dueHasTime: false, boards: [] }));
-          if (created) setNewTitle('');
-        }}
-      >
-        <TextInput
-          ref={quickAdd}
-          className="w-full"
-          aria-label={t('allTasks.quickAdd')}
-          placeholder={t('allTasks.quickAdd')}
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
-        />
-      </form>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!newTitle.trim()) return;
+            const created = await mutate(() => clueless.tasks.create({ title: newTitle, dueHasTime: false, boards: [] }));
+            if (created) setNewTitle('');
+          }}
+        >
+          <TextInput
+            ref={quickAdd}
+            className="h-9 w-full rounded-card text-[14px]"
+            aria-label={t('allTasks.quickAdd')}
+            placeholder={t('allTasks.quickAdd')}
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+          />
+        </form>
 
-      <div className="flex-1 overflow-y-auto">
-        {!loading && tasks.length === 0 ? (
-          <Empty>{t('allTasks.empty')}</Empty>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-surface-1 text-left text-xs uppercase tracking-wide text-fg-subtle">
-              <tr>
-                <th scope="col" className="w-8 px-6 py-2">
-                  <span className="sr-only">{t('task.completed')}</span>
-                </th>
-                <th scope="col" className="py-2">{t('task.title')}</th>
-                <th scope="col" className="py-2">{t('task.boards')}</th>
-                <th scope="col" className="py-2">{t('task.assignee')}</th>
-                <th scope="col" className="py-2 pr-6">{t('task.due')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tasks.map(({ task, memberships }) => (
-                <tr
-                  key={task.id}
-                  className={`border-b border-line hover:bg-surface-3 ${openTask === task.id ? 'bg-surface-4' : ''}`}
-                >
-                  <td className="px-6 py-2">
-                    <input
-                      type="checkbox"
-                      aria-label={t('task.completeNamed', { title: task.title })}
-                      checked={task.completedAt !== null}
-                      onChange={(e) => mutate(() => clueless.tasks.setCompleted(task.id, e.target.checked))}
-                    />
-                  </td>
-                  <td className="py-2">
-                    <button
-                      type="button"
-                      className={`text-left hover:underline ${task.completedAt ? 'text-fg-subtle line-through' : ''}`}
-                      onClick={() => setOpenTask(task.id)}
-                    >
-                      {task.title}
-                    </button>
-                  </td>
-                  <td className="py-2">
-                    <span className="flex flex-wrap gap-1">
-                      {memberships.map((m) => {
-                        const board = boardById.get(m.boardId);
-                        return board ? (
-                          <span key={m.boardId} className="inline-flex items-center gap-1 text-xs text-fg-muted">
-                            <span aria-hidden className={`h-2 w-2 rounded-sm ${markClass(board.colorKey)}`} />
-                            {board.name}
-                          </span>
-                        ) : null;
-                      })}
-                    </span>
-                  </td>
-                  <td className="py-2 text-fg-muted">
-                    {personName(people.find((p) => p.id === task.assigneePersonId), t('people.me'))}
-                  </td>
-                  <td className="py-2 pr-6 text-fg-muted">
-                    {task.dueAt ? dateFormat.format(new Date(task.dueHasTime ? task.dueAt : `${task.dueAt}T00:00:00`)) : ''}
-                  </td>
+        <div className="min-h-0 flex-1 overflow-y-auto rounded-t-[14px] bg-surface-1">
+          {!loading && tasks.length === 0 ? (
+            <Empty>{t('allTasks.empty')}</Empty>
+          ) : (
+            <table className="w-full border-collapse">
+              <thead className="sticky top-0 z-[1] bg-surface-1 text-left text-[12px] font-semibold text-fg-muted">
+                <tr className="h-8 border-b border-line">
+                  <th scope="col" className="w-10 pl-3">
+                    <span className="sr-only">{t('task.completed')}</span>
+                  </th>
+                  <th scope="col" className="font-semibold">{t('list.field.title')}</th>
+                  <th scope="col" className="w-[260px] font-semibold">{t('task.boards')}</th>
+                  <th scope="col" className="w-[180px] font-semibold">{t('task.assignee')}</th>
+                  <th scope="col" className="w-[120px] pr-3 font-semibold">{t('task.due')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+              </thead>
+              <tbody>
+                {tasks.map(({ task, memberships }) => {
+                  const assignee = people.find((p) => p.id === task.assigneePersonId);
+                  return (
+                    <tr key={task.id} className={`h-9 border-b border-surface-3 hover:bg-surface-2 ${openTask === task.id ? 'bg-surface-2' : ''}`}>
+                      <td className="pl-3">
+                        <CompleteCheck done={task.completedAt !== null} title={task.title} onToggle={() => void setCompleted(task.id, task.title, task.completedAt === null)} />
+                      </td>
+                      <td className="max-w-0 pr-3">
+                        <button
+                          type="button"
+                          className={`block max-w-full truncate text-left font-medium ${task.completedAt ? 'text-fg-subtle line-through' : ''}`}
+                          onClick={() => setOpenTask(task.id)}
+                        >
+                          {task.title}
+                        </button>
+                      </td>
+                      <td>
+                        <span className="flex flex-wrap gap-1">
+                          {memberships.map((m) => {
+                            const board = boardById.get(m.boardId);
+                            return board ? (
+                              <span
+                                key={m.boardId}
+                                data-color={colorKey(board.colorKey)}
+                                className="inline-flex h-5 items-center rounded-full bg-board px-2 text-[11px] font-[650] text-board-on"
+                              >
+                                {board.name}
+                              </span>
+                            ) : null;
+                          })}
+                        </span>
+                      </td>
+                      <td>
+                        {assignee && (
+                          <span className="flex items-center gap-1.5 text-[12px]">
+                            <Avatar person={assignee} />
+                            <span className="truncate">{personName(assignee, t('people.me'))}</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className="pr-3">{task.dueAt && <DueChip dueAt={task.dueAt} done={task.completedAt !== null} />}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
       </div>
 
       {openTask && <TaskPanel taskId={openTask} onClose={() => setOpenTask(null)} />}
