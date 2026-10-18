@@ -10,6 +10,7 @@ import { PreferenceSettings } from '@/components/PreferenceSettings';
 import { SummaryModelSettings } from '@/components/SummaryModelSettings';
 import { BetaSettings } from '@/components/BetaSettings';
 import { LanguageSettings } from '@/features/settings/LanguageSettings';
+import { QuickAddSettings } from '@/features/settings/QuickAddSettings';
 import { useConfig } from '@/contexts/ConfigContext';
 import { configService } from '@/services/configService';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -109,6 +110,7 @@ export default function SettingsPage() {
             <TabsContent value="general">
               <div className="mt-6 space-y-8">
                 <LanguageSettings />
+                <QuickAddSettings />
                 <PreferenceSettings />
               </div>
             </TabsContent>

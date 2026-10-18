@@ -1,0 +1,68 @@
+/**
+ * Desktop-only commands (windows, global shortcuts) that are not part of the Clueless
+ * data model. In a plain browser (the dev mock) they do nothing.
+ */
+import { invoke } from '@tauri-apps/api/core';
+
+export function inDesktop(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+/** Emitted by the quick add window after it added a task. */
+export const QUICK_ADDED_EVENT = 'clueless://quick-added';
+/** Emitted to the quick add window each time it is shown. */
+export const QUICK_ADD_SHOWN_EVENT = 'clueless://quick-add-shown';
+
+export interface QuickAdded {
+  taskId: string;
+  boardName: string | null;
+  colorKey: string | null;
+}
+
+export const DEFAULT_QUICK_ADD_SHORTCUT = 'Alt+Super+Space';
+
+export const quickAdd = {
+  getShortcut: async (): Promise<string> =>
+    inDesktop() ? invoke<string>('quick_add_shortcut_get') : DEFAULT_QUICK_ADD_SHORTCUT,
+  /** Registers the new shortcut; rejects (keeping the old one) if it can't be used. */
+  setShortcut: async (shortcut: string): Promise<string> =>
+    inDesktop() ? invoke<string>('quick_add_shortcut_set', { shortcut }) : shortcut,
+  show: async (): Promise<void> => {
+    if (inDesktop()) await invoke('quick_add_show');
+  },
+  /** Hide the window this page runs in (the quick add window). */
+  hideSelf: async (): Promise<void> => {
+    if (!inDesktop()) return;
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().hide();
+  },
+};
+
+/** "Alt+Super+Space" → "⌥⌘Space" for display. */
+export function shortcutLabel(shortcut: string): string {
+  const symbols: Record<string, string> = {
+    alt: '⌥',
+    option: '⌥',
+    super: '⌘',
+    cmd: '⌘',
+    command: '⌘',
+    cmdorctrl: '⌘',
+    commandorcontrol: '⌘',
+    shift: '⇧',
+    control: '⌃',
+    ctrl: '⌃',
+  };
+  return shortcut
+    .split('+')
+    .map((part) => symbols[part.toLowerCase()] ?? part)
+    .join('');
+}
+
+/** A keydown as a Tauri accelerator ("Alt+Super+K"), or null without a modifier. */
+export function shortcutFromEvent(event: KeyboardEvent): string | null {
+  const mods = [event.ctrlKey && 'Control', event.altKey && 'Alt', event.shiftKey && 'Shift', event.metaKey && 'Super'].filter(Boolean);
+  const code = event.code;
+  const key = code === 'Space' ? 'Space' : /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit\d$/.test(code) ? code.slice(5) : /^F\d{1,2}$/.test(code) ? code : null;
+  if (!key || mods.length === 0) return null;
+  return [...mods, key].join('+');
+}

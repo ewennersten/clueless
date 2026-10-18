@@ -283,6 +283,12 @@
     "placeholder": "Uppgifter som föreslås från dina möten hamnar här."
   },
   "settings": {
+    "quickAdd": "Snabbtillägg",
+    "quickAddHint": "Lägg till en uppgift från vilken app som helst med ett kortkommando.",
+    "changeShortcut": "Byt kortkommando",
+    "pressKeys": "Tryck tangenter…",
+    "shortcutTaken": "{{shortcut}} kan inte användas, kanske har en annan app det. Prova ett annat.",
+    "desktopOnly": "Finns i skrivbordsappen.",
     "language": "Språk",
     "languageHint": "Språket i appens gränssnitt."
   },
@@ -443,5 +449,48 @@
       "completed": "Klar",
       "boards": "Tavlor"
     }
+  },
+  "palette": {
+    "title": "Kommandopalett",
+    "search": "Sök",
+    "placeholder": "Sök uppgifter, tavlor, personer och kommandon",
+    "results": "Resultat",
+    "tasks": "Uppgifter",
+    "boards": "Tavlor",
+    "people": "Personer",
+    "commands": "Kommandon",
+    "inBoard": "I {{board}}",
+    "clearScope": "Rensa avgränsning",
+    "move": "Flytta",
+    "open": "Öppna",
+    "newTask": "Ny uppgift",
+    "newTaskNamed": "Ny uppgift \"{{title}}\" i {{board}}",
+    "noBoard": "ingen tavla",
+    "quickAddWindow": "Öppna snabbtilläggsfönstret",
+    "newBoard": "Ny tavla",
+    "kanban": "Byt till Kanban",
+    "list": "Byt till listvy",
+    "boardSettings": "Tavelinställningar",
+    "goAllTasks": "Gå till Alla uppgifter",
+    "goBoards": "Gå till Tavlor",
+    "goPeople": "Gå till Personer",
+    "goLibrary": "Gå till egenskapsbiblioteket",
+    "goSettings": "Gå till Inställningar"
+  },
+  "quickAdd": {
+    "title": "Snabbtillägg",
+    "input": "Ny uppgift",
+    "placeholder": "Uppgift, sedan #tavla !prioritet @person och ett datum",
+    "noBoard": "Ingen tavla",
+    "boardColumn": "{{board}}, {{column}}",
+    "removeBoard": "Lägg den inte på någon tavla",
+    "recognized": "Tolkat: {{tokens}}. Texten står kvar som du skrev den tills du lägger till.",
+    "hint": "Prova \"imorgon\", \"fre\", \"21 okt\", #tavla, !hög eller @namn.",
+    "keyBoard": "Tavla",
+    "keyPriority": "Prioritet",
+    "keyPerson": "Person",
+    "add": "Lägg till",
+    "added": "Uppgiften lades till",
+    "addedTo": "Tillagd på {{board}}"
   }
 }

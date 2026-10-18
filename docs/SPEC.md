@@ -144,6 +144,12 @@ roadmap.
   editing and creating.
 - A global shortcut for quick-add task (phase 1) and for start/stop recording
   (phase 2).
+- Quick add (default ⌥⌘Space, changeable in Settings; stored in `ui.json`) opens a
+  small window over any app. It recognizes `#board`, `!option` (a select property,
+  Priority first), `@person` (name or alias, `@me`) and a date (today, tomorrow,
+  weekdays, `21/10`, `21 okt`, ISO), shows them as chips and removes them from the
+  title when the task is added. Without `#board` the task goes to the last board
+  used; the chip can drop it. Esc keeps the draft.
 - A menu bar icon (the tray), extended in phase 2 with recording status and the inbox
   count.
 

@@ -2,13 +2,18 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { listen } from '@tauri-apps/api/event';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { Folder, Inbox, ListTodo, Mic, Plus, Settings2, Tags, Users } from 'lucide-react';
 
-import { useCluelessQuery } from '@/features/data';
+import { colorKey } from '@/features/colors';
+import { notifyDataChanged, useCluelessQuery } from '@/features/data';
 import { isTypingTarget, requestNewTask, useWindowKeydown } from '@/features/keyboard';
+import { CommandPalette } from '@/features/palette/CommandPalette';
 import { clueless } from '@/lib/api/clueless';
+import { QUICK_ADDED_EVENT, type QuickAdded } from '@/lib/desktop';
 
 interface NavItem {
   href: string;
@@ -85,9 +90,15 @@ function initials(name: string) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname() ?? '/';
+  // The quick add window renders its page alone.
+  if (pathname === '/quick-add') return <>{children}</>;
+  return <Shell pathname={pathname}>{children}</Shell>;
+}
+
+function Shell({ children, pathname }: { children: ReactNode; pathname: string }) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const pathname = usePathname() ?? '/';
   const today = useToday(i18n.language);
   const { data: me } = useCluelessQuery(() => clueless.people.me(), []);
   const meLabel = t('people.me');
@@ -96,6 +107,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (NEW_TASK_PATHS.includes(pathname)) requestNewTask();
     else router.push('/?new=1');
   };
+
+  // A task added from the quick add window: refresh and confirm here.
+  useEffect(() => {
+    const unlisten = listen<QuickAdded>(QUICK_ADDED_EVENT, ({ payload }) => {
+      notifyDataChanged();
+      toast(payload.boardName ? t('quickAdd.addedTo', { board: payload.boardName }) : t('quickAdd.added'), {
+        style: payload.colorKey ? { ['--toast-block' as string]: `var(--board-${colorKey(payload.colorKey)})` } : undefined,
+      });
+    });
+    return () => {
+      void unlisten.then((stop) => stop());
+    };
+  }, [t]);
 
   useWindowKeydown((event) => {
     if (event.key.toLowerCase() !== 'n' || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -140,6 +164,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
         </div>
         <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">{children}</main>
+        <Suspense fallback={null}>
+          <CommandPalette />
+        </Suspense>
       </div>
     </div>
   );

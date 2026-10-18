@@ -38,7 +38,7 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [x] Task drawer: all built-in fields, board memberships, nested checklist with cascade animation, comments, activity, source placeholder
 - [x] Board settings and the global property library editor
 - [x] People registry screens (list, detail, Me)
-- [ ] ⌘K palette and quick-add window on a configurable global shortcut
+- [x] ⌘K palette and quick-add window on a configurable global shortcut
 - [ ] Keyboard navigation, "?" shortcut sheet, visible focus ring
 - [ ] Motion spec with Framer Motion, respecting prefers-reduced-motion
 - [ ] Playwright screenshots of every screen at 1440×900 and 1280×800, compared with the design

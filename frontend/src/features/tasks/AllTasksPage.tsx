@@ -26,6 +26,10 @@ export function AllTasksPage() {
   useNewTaskRequest(() => quickAdd.current?.focus());
   // Arriving from "New task" elsewhere (/?new=1): focus quick add, then drop the flag.
   useEffect(() => {
+    const task = params.get('task');
+    if (task) setOpenTask(task);
+  }, [params]);
+  useEffect(() => {
     if (params.get('new') !== '1') return;
     quickAdd.current?.focus();
     router.replace('/');

@@ -283,6 +283,12 @@
     "placeholder": "Tasks suggested from your meetings will appear here."
   },
   "settings": {
+    "quickAdd": "Quick add",
+    "quickAddHint": "Add a task from any app with a keyboard shortcut.",
+    "changeShortcut": "Change shortcut",
+    "pressKeys": "Press keys…",
+    "shortcutTaken": "{{shortcut}} can't be used, maybe another app has it. Try another.",
+    "desktopOnly": "Available in the desktop app.",
     "language": "Language",
     "languageHint": "The language of the app's interface."
   },
@@ -443,5 +449,48 @@
       "completed": "Completed",
       "boards": "Boards"
     }
+  },
+  "palette": {
+    "title": "Command palette",
+    "search": "Search",
+    "placeholder": "Search tasks, boards, people and commands",
+    "results": "Results",
+    "tasks": "Tasks",
+    "boards": "Boards",
+    "people": "People",
+    "commands": "Commands",
+    "inBoard": "In {{board}}",
+    "clearScope": "Clear scope",
+    "move": "Move",
+    "open": "Open",
+    "newTask": "New task",
+    "newTaskNamed": "New task \"{{title}}\" in {{board}}",
+    "noBoard": "no board",
+    "quickAddWindow": "Open the quick add window",
+    "newBoard": "New board",
+    "kanban": "Switch to Kanban",
+    "list": "Switch to list view",
+    "boardSettings": "Board settings",
+    "goAllTasks": "Go to All tasks",
+    "goBoards": "Go to Boards",
+    "goPeople": "Go to People",
+    "goLibrary": "Go to the property library",
+    "goSettings": "Go to Settings"
+  },
+  "quickAdd": {
+    "title": "Quick add",
+    "input": "New task",
+    "placeholder": "Task, then #board !priority @person and a date",
+    "noBoard": "No board",
+    "boardColumn": "{{board}}, {{column}}",
+    "removeBoard": "Don't put it on a board",
+    "recognized": "Recognized: {{tokens}}. The text stays as you typed it until you add.",
+    "hint": "Try \"tomorrow\", \"fri\", \"21 oct\", #board, !high or @name.",
+    "keyBoard": "Board",
+    "keyPriority": "Priority",
+    "keyPerson": "Person",
+    "add": "Add task",
+    "added": "Task added",
+    "addedTo": "Added to {{board}}"
   }
 }

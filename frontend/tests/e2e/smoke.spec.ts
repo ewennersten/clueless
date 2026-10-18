@@ -235,6 +235,30 @@ test('board settings and the property library', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Board settings' })).toBeVisible();
 });
 
+test('Cmd+K finds a task and opens it; quick add reads tokens', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  await page.keyboard.press('Meta+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  await expect(palette.getByText(/^In /)).toBeVisible();
+  await page.getByRole('combobox', { name: 'Search' }).fill('signup');
+  await expect(palette.getByRole('option', { name: /Fix signup email/ })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('complementary', { name: 'Task details' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // New task from the palette opens quick add; tokens become chips and leave the title.
+  await page.keyboard.press('Meta+k');
+  await page.getByRole('combobox', { name: 'Search' }).fill('Book venue !high #home tomorrow');
+  await page.getByRole('option', { name: /^New task/ }).click();
+  const input = page.getByRole('textbox', { name: 'New task' });
+  await expect(input).toHaveValue('Book venue !high #home tomorrow');
+  await expect(page.getByText(/^Recognized:/)).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/^Added to Home/)).toBeVisible();
+  await page.getByRole('tab', { name: /^Home/ }).click();
+  await expect(page.getByRole('button', { name: 'Book venue', exact: true })).toBeVisible();
+});
+
 test('folder tabs switch boards, by click and with the keyboard', async ({ page }) => {
   await page.getByRole('link', { name: 'Boards', exact: true }).click();
   const tabs = page.getByRole('tablist', { name: 'Boards' }).getByRole('tab');

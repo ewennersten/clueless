@@ -45,6 +45,7 @@ pub mod notifications;
 pub mod ollama;
 pub mod onboarding;
 pub mod parakeet_engine;
+pub mod quick_add;
 pub mod state;
 pub mod summary;
 pub mod tray;
@@ -460,6 +461,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(whisper_engine::parallel_commands::ParallelProcessorState::new())
         .manage(Arc::new(RwLock::new(
             None::<notifications::manager::NotificationManager<tauri::Wry>>,
@@ -497,6 +499,9 @@ pub fn run() {
             };
 
             log::info!("Application setup complete");
+
+            // Quick add from any app on a global shortcut.
+            quick_add::setup(_app.handle());
 
             // Initialize system tray
             if let Err(e) = tray::create_tray(_app.handle()) {
@@ -610,6 +615,9 @@ pub fn run() {
             clueless_commands::board_set_archived,
             clueless_commands::board_view,
             clueless_commands::board_list_settings_set,
+            quick_add::quick_add_shortcut_get,
+            quick_add::quick_add_shortcut_set,
+            quick_add::quick_add_show,
             clueless_commands::column_create,
             clueless_commands::column_update,
             clueless_commands::column_reorder,

@@ -97,6 +97,16 @@ export function BoardPage() {
     if (view) rememberBoard(view.board.id);
   }, [view]);
 
+  // Links from the palette: ?task= opens a task, ?settings=1 the settings, ?new=1 a new board.
+  const taskParam = params.get('task');
+  const settingsParam = params.get('settings');
+  const newParam = params.get('new');
+  useEffect(() => {
+    if (taskParam) setOpenTask(taskParam);
+    if (settingsParam) setSettingsOpen(true);
+    if (newParam) setNewBoardOpen(true);
+  }, [taskParam, settingsParam, newParam]);
+
   // New task (N or the title bar button): open the composer in the first open column.
   const [addRequest, setAddRequest] = useState(0);
   useNewTaskRequest(() => {

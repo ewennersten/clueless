@@ -546,6 +546,19 @@
   --toast-block: var(--danger);
 }
 
+/* Menus and the palette: a short reveal from the top plus 6 px of travel, no fade. */
+@keyframes palette-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+    translate: 0 -6px;
+  }
+
+  to {
+    clip-path: inset(0);
+    translate: 0 0;
+  }
+}
+
 /* The task drawer slides in from the right edge. */
 @keyframes drawer-in {
   from {
