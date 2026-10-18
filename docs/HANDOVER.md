@@ -1,95 +1,90 @@
-# Handover — end of phase 1A (2026-10-16)
+# Handover — end of phase 1B (2026-10-18)
 
 Start here, then read CLAUDE.md, docs/SPEC.md and docs/ROADMAP.md. This note covers
 what those don't: state, deviations, open items and gotchas. Replace it at the end of
 each phase.
 
 ## State
-- Phase 1A is done, pushed (`main`) and manually tested. Next: phase 1B (board UI from the Claude
-  Design handoff — "prompt 2").
+- Phase 1B is done on `main` (not pushed yet): every 1B item in ROADMAP is ticked.
+  Next: the manual tests below, then phase 2 (meetings).
 - Repo: `~/Developer/clueless` (moved out of iCloud-synced Documents; never put it
   back — iCloud created "name 2.ext" conflict copies, even inside `.git`).
-- Green: `cargo test --workspace` (313), `cargo clippy` (clueless-core is
-  `-D warnings`; the app crate has 117 legacy warnings, baseline was 159),
+- The design handoff is the Claude Design canvas
+  https://claude.ai/artifact/EHfHXovwbeuk3M52n8bDzy (read it with the Artifact tool;
+  `Handoff.dc.html` has the tokens, tab path and motion spec).
+- Green: `cargo test -p clueless-core` (71), `cargo test -p clueless --lib` (247),
+  clippy (core `-D warnings`; the app crate has the same warnings as at the end of 1A),
   `pnpm build`, `pnpm lint`, `pnpm check:style`, `pnpm check:i18n`,
-  `pnpm test:e2e` (5 Playwright tests against the browser mock).
+  `pnpm test:e2e` (13 tests), `pnpm test:screens` (22 screenshots).
 
-## What exists
-- `crates/clueless-core`: domain + persistence (single sqlx migrator incl. the
-  squashed Meetily baseline), `Store` = one transaction per command, activity log
-  on every mutation, FTS5, fractional ordering, ts-rs bindings.
-- 47 Tauri commands (`src-tauri/src/clueless_commands.rs`), typed client
-  (`frontend/src/lib/api/clueless.ts`), browser mock (`frontend/src/mocks/`) —
-  a Rust test fails if these three drift apart.
-- Unstyled but functional UI (`frontend/src/features/`): shell/nav, All tasks,
-  Boards, Kanban (dnd-kit, keyboard: Space to lift), list view, board settings,
-  task panel, People, property library, Inbox placeholder, language setting.
-- Token layer (`globals.css`, `tailwind.config.js`; dark is the default, light via
-  `data-theme="light"`), style ratchet (`scripts/style-baseline.json`).
-- Legacy Meetily screens (Meetings, Settings, onboarding) are untouched except
-  for removals; they render with the light tokens and are rebuilt in phase 2.
-- ffmpeg: macOS builds a minimal LGPL ffmpeg from the signed official source at
-  build time (`src-tauri/build/ffmpeg.rs`); Windows/Linux use pinned BtbN builds.
-  No runtime download.
+## What exists (1B)
+- Tokens from the handoff (contrast A) in `globals.css`, mapped in Tailwind; fonts
+  vendored in `frontend/src/app/fonts/` with OFL texts in `public/licenses/`.
+- The board palette is ten keys (`plum` … `lime`), validated in clueless-core
+  (`invalid_color`); a migration mapped the old keys. Scope a color with
+  `data-color="<key>"` and use `bg-board`, `text-board-on`, `bg-board-mark`.
+- Shell: 64 px rail, title bar (date, New task N, Me), macOS overlay title bar.
+- Boards: folder tabs (`FolderTab.tsx`, `BoardTabs.tsx`), band, first run, new board
+  dialog, board settings inside the folder, property library (`PropertyLibrary.tsx`,
+  also on `/properties`).
+- Kanban (`KanbanView.tsx`, `KanbanDnd.tsx`): DragOverlay + dashed drop slot, drop on
+  another board's tab, column menu, composer, keyboard moves.
+- List view (`ListView.tsx`, `ListCells.tsx`, `ListToolbar.tsx`, `listFields.ts`) with
+  `ListSettings` saved per board in `board_view_settings` (new command
+  `board_list_settings_set`).
+- Task drawer (`TaskPanel.tsx`), checklist cascade (`Checklist.tsx`), people screens.
+- ⌘K palette (`features/palette`), quick add (`features/quickadd`) as an in-app dialog
+  and as its own Tauri window on a global shortcut (`src-tauri/src/quick_add.rs`,
+  `tauri-plugin-global-shortcut`, stored in `ui.json`, changeable in Settings).
+- Shortcut sheet (`?`), motion (CSS keyframes in `globals.css` + Framer Motion for the
+  band; `MotionConfig reducedMotion="user"`), undo toast on completion.
 
 ## Decisions taken with the user (also in SPEC/memory)
-Symmetric global completion; onboarding never blocks the task manager; legacy UI
-ratchet; clean migration baseline; dark default; ffmpeg from official sources.
+Contrast variant A, horizontal folder tabs, the design's ten colors for boards and
+options; drag feedback (overlay on top, visible drop slot) from the 1A manual test.
 
-## Manual tests (all passed 2026-10-17)
-Run in a normal terminal from `~/Developer/clueless/frontend`. Report results back
-into this file (or ROADMAP) and fix anything that fails.
+## Where the build deviates from the design (ask before changing)
+- **Property type changes and default values** are not built: SPEC has neither. The
+  type is chosen when a property is created and shown read-only afterwards.
+- **"Checking the last child checks the parent"** (design motion table) is not done:
+  SPEC and clueless-core say it does not. The cascade only runs downward.
+- Column reorder is drag in board settings and Move left/right in the column menu, not
+  drag of column headers on the board.
+- Toasts keep sonner's own enter animation (it fades); the title strike-through on
+  completion does not draw left to right.
+- All tasks has no artboard; it follows the list view's look.
+- Quick add without `#board` uses the last board opened (`clueless.ui.lastBoard`).
 
-1. **Real app basics** — `pnpm tauri:dev` (first build takes a few minutes).
-   - Create a board, add tasks, drag cards between columns; dragging into Done
-     must complete the task, dragging out must re-open it.
-   - Quit from the menu bar (Quit, not just closing the window), start again:
-     everything must still be there. Data:
-     `~/Library/Application Support/io.github.ewennersten.clueless/clueless.sqlite`.
-   - Settings → General → switch to Svenska: UI and the menu-bar menu change.
-   - **Result 2026-10-17: passed.** Feedback: while dragging, the card disappears
-     behind the column until dropped (no `DragOverlay`; the column list clips it)
-     and there is no drop indicator. Works but clumsy; fix in 1B (added to the
-     Kanban item in ROADMAP).
-2. **Recording and transcription** — in the real app, go to **Meetings**.
-   - Onboarding: grant microphone + system audio, download Parakeet (~670 MB from
-     huggingface.co; the download fails if a checksum doesn't match).
-   - Record ~30 s, stop: a transcript must appear, and no audio file may be saved
-     (auto_save is off by default).
-   - **Result 2026-10-17: passed.** Microphone and system audio record and transcribe; no audio
-     file was found on disk afterwards. Swedish transcription quality with Parakeet
-     (`parakeet-tdt-0.6b-v3-int8`) is poor — expected; KB-Whisper and per-meeting
-     language are in phase 2.
-3. **Release build / CSP** — `pnpm tauri build`, then open the `.app` under
-   `~/Developer/clueless/target/release/bundle/macos/`.
-   - All tasks must render. A blank white window means the strict CSP blocks
-     Next's inline scripts: check the webview console, then adjust `script-src`
-     handling in `src-tauri/tauri.conf.json` (prefer hashes over 'unsafe-inline').
-   - **Result 2026-10-17: passed.** `pnpm tauri build` succeeds and the release app
-     starts and renders; the CSP blocks nothing.
-4. **Optional quick check without Rust** — `pnpm dev`, open http://localhost:3118
-   (browser mock with demo data; `?mock=reset` restores it).
+## Manual tests the user still needs to run
+Run in a normal terminal from `~/Developer/clueless/frontend`.
+1. `pnpm tauri:dev`: the window opens at 1440×900 with the traffic lights inside the
+   rail; dragging the rail top or the title bar moves the window.
+2. Kanban drag in the real window: the card stays on top, the dashed slot shows where it
+   lands, dropping on another tab adds the task there (toast, tab bumps).
+3. Quick add: press ⌥⌘Space from another app; type `Test #<board> tomorrow`, Enter.
+   The window hides, the main window shows "Added to …" and the card is there. Change
+   the shortcut in Settings → General and try the new one. (Never run in Tauri yet:
+   only the browser path is tested.)
+4. Release build (`pnpm tauri build`): fonts render (no fallback), menus animate, no
+   blank window.
 
 ## Open items / follow-ups
-- Ollama non-loopback warning: Rust logs it and `ollama_is_local_endpoint` exists,
-  but the settings UI doesn't show it yet.
-- Whisper/GGUF downloads are revision-pinned but only size-checked (Parakeet has
-  SHA-256).
-- BtbN dated releases get pruned; refresh the pin in `build/ffmpeg.rs` when
-  Windows is picked up (phase 3 audit).
-- Windows/macOS GitHub workflows are kept but untested; `ci.yml` is the one that
-  matters (Linux: core tests + frontend checks).
+- Ollama non-loopback warning not shown in the settings UI (from 1A).
+- Whisper/GGUF downloads are revision-pinned but only size-checked (from 1A).
+- Swedish transcription with Parakeet is weak; KB-Whisper is phase 2.
+- Legacy Meetily screens (Meetings, Settings) still render light; rebuilt in phase 2.
 
 ## Gotchas
-- pnpm 11: settings/overrides live in `frontend/pnpm-workspace.yaml`, not
-  package.json; `packageManager` pins pnpm 11.
-- Next 14 ignores flat ESLint configs; use `.eslintrc.json`. Lint scope is the
-  Clueless code only (`next.config.js` → `eslint.dirs`).
-- ts-rs finds `.cargo/config.toml` from the current directory: run
-  `pnpm bindings` (or cargo from inside the repo), otherwise bindings land in
-  `crates/clueless-core/bindings/` — delete that.
-- Run `cargo fmt -p clueless-core`, not `cargo fmt --all`: the legacy app crate and
-  llama-helper were never formatted, and `--all` rewrites ~120 Meetily files.
+- Run `cargo fmt -p clueless-core`, not `--all` (the legacy crate is unformatted).
+- `pnpm build` writes `.next` and breaks a running `pnpm dev`; delete `.next` and
+  restart dev afterwards.
+- e2e timing: dnd-kit swallows clicks for 50 ms after a drop and handles keys on the
+  next frame, so tests pause briefly after drops and between drag keys.
+- i18n edits: targeted inserts keep the JSON layout; re-dumping the whole file reflows
+  short objects.
+- pnpm 11: settings/overrides live in `frontend/pnpm-workspace.yaml`.
+- Next 14 ignores flat ESLint configs; use `.eslintrc.json`.
+- ts-rs: run `pnpm bindings` (from the repo), never cargo from elsewhere.
 - Rust comes from Homebrew's keg-only rustup, linked with `brew link --force rustup`.
 - Claude Code: `.claude/settings.local.json` uses `bypassPermissions`; only
-  `git push`/`sudo` ask. Use single commands with absolute paths, never `cd … &&`.
+  `git push`/`sudo` ask. Use single commands with absolute paths.

@@ -38,10 +38,11 @@ pub async fn board_view(conn: &mut SqliteConnection, board_id: &str) -> Result<B
 
 /// The board's saved list settings, or the default (grouped by column).
 pub async fn list_settings(conn: &mut SqliteConnection, board_id: &str) -> Result<ListSettings> {
-    let saved: Option<String> = sqlx::query_scalar("SELECT list_json FROM board_view_settings WHERE board_id = ?")
-        .bind(board_id)
-        .fetch_optional(&mut *conn)
-        .await?;
+    let saved: Option<String> =
+        sqlx::query_scalar("SELECT list_json FROM board_view_settings WHERE board_id = ?")
+            .bind(board_id)
+            .fetch_optional(&mut *conn)
+            .await?;
     // Settings that no longer parse fall back to the default rather than break the board.
     Ok(saved
         .and_then(|json| serde_json::from_str(&json).ok())
@@ -65,7 +66,12 @@ pub async fn set_list_settings(
             .strip_prefix("property:")
             .and_then(|id| library.iter().find(|p| p.id == id))
             .map(|p| Some(p.kind))
-            .ok_or_else(|| CoreError::invalid("invalid_list_field", format!("Unknown list field \"{field}\"")))
+            .ok_or_else(|| {
+                CoreError::invalid(
+                    "invalid_list_field",
+                    format!("Unknown list field \"{field}\""),
+                )
+            })
     };
     for field in settings
         .sort
@@ -79,10 +85,16 @@ pub async fn set_list_settings(
     if let Some(group) = &settings.group_by {
         let groupable = match check(group)? {
             None => GROUP_FIELDS.contains(&group.as_str()),
-            Some(kind) => matches!(kind, PropertyType::Select | PropertyType::Person | PropertyType::Checkbox),
+            Some(kind) => matches!(
+                kind,
+                PropertyType::Select | PropertyType::Person | PropertyType::Checkbox
+            ),
         };
         if !groupable {
-            return Err(CoreError::invalid("invalid_list_group", format!("Can't group by \"{group}\"")));
+            return Err(CoreError::invalid(
+                "invalid_list_group",
+                format!("Can't group by \"{group}\""),
+            ));
         }
     }
 
@@ -96,6 +108,14 @@ pub async fn set_list_settings(
     .bind(now_iso())
     .execute(&mut *conn)
     .await?;
-    activity::record(conn, None, "board", board_id, "list_settings_updated", json!(settings)).await?;
+    activity::record(
+        conn,
+        None,
+        "board",
+        board_id,
+        "list_settings_updated",
+        json!(settings),
+    )
+    .await?;
     Ok(settings.clone())
 }
