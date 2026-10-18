@@ -131,7 +131,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <kbd className="h-[18px] rounded-[5px] bg-ink px-[5px] font-sans text-[11px] font-bold leading-[18px] text-brand">N</kbd>
           </button>
           <Link
-            href="/people"
+            href="/people?id=me"
             aria-label={t('nav.openMe')}
             title={meLabel}
             className="flex h-7 w-7 items-center justify-center rounded-full bg-board-lemon text-[11px] font-bold text-board-lemon-on"

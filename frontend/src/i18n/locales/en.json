@@ -197,6 +197,17 @@
     "addChild": "Add a sub-item"
   },
   "people": {
+    "find": "Find a person",
+    "newPerson": "New person",
+    "aliasesLabel": "Aliases",
+    "aliasesHint": "Other names this person goes by in meetings, used to match tasks to them.",
+    "addAlias": "Add an alias",
+    "removeAlias": "Remove alias {{alias}}",
+    "assigned": "Assigned tasks",
+    "noAssigned": "No open tasks assigned.",
+    "delete": "Delete person",
+    "deleteHint": "Tasks assigned to this person become unassigned.",
+    "deleteConfirm": "Delete {{name}}? Their tasks become unassigned.",
     "title": "People",
     "me": "Me",
     "meHint": "This is you. Tasks assigned to you show up in My day (coming later).",

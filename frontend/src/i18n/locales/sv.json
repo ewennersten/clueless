@@ -197,6 +197,17 @@
     "addChild": "Lägg till en underpunkt"
   },
   "people": {
+    "find": "Sök person",
+    "newPerson": "Ny person",
+    "aliasesLabel": "Alias",
+    "aliasesHint": "Andra namn personen kallas i möten, används för att koppla uppgifter till dem.",
+    "addAlias": "Lägg till alias",
+    "removeAlias": "Ta bort alias {{alias}}",
+    "assigned": "Tilldelade uppgifter",
+    "noAssigned": "Inga öppna uppgifter tilldelade.",
+    "delete": "Ta bort person",
+    "deleteHint": "Uppgifter som är tilldelade personen blir otilldelade.",
+    "deleteConfirm": "Ta bort {{name}}? Personens uppgifter blir otilldelade.",
     "title": "Personer",
     "me": "Jag",
     "meHint": "Det här är du. Uppgifter som du är ansvarig för visas i Min dag (kommer senare).",

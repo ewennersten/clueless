@@ -262,10 +262,15 @@ test('switching the language to Swedish', async ({ page }) => {
 });
 
 test('people and the Me person', async ({ page }) => {
-  await page.getByRole('link', { name: 'People' }).click();
-  await expect(page.getByRole('button', { name: /^Me/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Open your profile' }).click();
+  await expect(page.getByRole('heading', { name: 'Me', level: 2 })).toBeVisible();
   await page.getByRole('button', { name: 'Add person' }).click();
-  await page.getByLabel('Name').fill('Testa Testsson');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('button', { name: /Testa Testsson/ })).toBeVisible();
+  const name = page.getByLabel('Name', { exact: true });
+  await expect(name).toHaveValue('New person');
+  await name.fill('Testa Testsson');
+  await name.press('Enter');
+  await expect(page.getByRole('option', { name: /Testa Testsson/ })).toBeVisible();
+  await page.getByLabel('Add an alias').fill('TT');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Remove alias TT' })).toBeVisible();
 });

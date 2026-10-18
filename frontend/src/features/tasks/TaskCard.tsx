@@ -44,7 +44,7 @@ export function Avatar({ person, size = 20 }: { person: Person; size?: number })
       aria-label={name}
       data-color={personColor(person)}
       className="flex shrink-0 items-center justify-center rounded-full bg-board font-bold text-board-on"
-      style={{ width: size, height: size, fontSize: size < 22 ? 8.5 : 9 }}
+      style={{ width: size, height: size, fontSize: size < 22 ? 8.5 : size < 30 ? 9 : Math.round(size * 0.34) }}
     >
       {person.isMe ? 'ME' : initials(person.displayName)}
     </span>
