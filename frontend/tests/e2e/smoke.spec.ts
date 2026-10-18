@@ -95,6 +95,20 @@ test('dropping a card on another board tab adds it there and leaves it in place'
   await expect(firstColumn.getByRole('button', { name: title, exact: true })).toBeVisible();
 });
 
+test('columns reorder by dragging their header', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  const lanes = page.getByRole('tabpanel').locator('section[data-col]');
+  await expect(lanes.first()).toBeVisible();
+  const names = async () => lanes.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+  const before = await names();
+  const first = before[0] as string;
+  await drag(page, column(page, first).locator('header'), lanes.nth(2));
+  await expect.poll(names).toEqual([before[1], before[2], first, ...before.slice(3)]);
+  // The order is saved, not only shown.
+  await page.reload();
+  await expect.poll(names).toEqual([before[1], before[2], first, ...before.slice(3)]);
+});
+
 test('keyboard moves, the column menu and the card check', async ({ page }) => {
   await page.getByRole('link', { name: 'Boards', exact: true }).click();
   const backlog = column(page, 'Backlog');
@@ -229,6 +243,11 @@ test('board settings and the property library', async ({ page }) => {
   await library.getByPlaceholder('New option').fill('Discovery');
   await library.getByRole('button', { name: 'Add option' }).click();
   await expect(library.getByRole('textbox', { name: 'Option', exact: true })).toHaveValue('Discovery');
+
+  // A default value for new tasks.
+  await library.getByRole('button', { name: 'Default for new tasks' }).click();
+  await page.getByRole('option', { name: 'Discovery' }).click();
+  await expect(library.getByRole('button', { name: 'Default for new tasks' })).toContainText('Discovery');
 
   // Done (or Esc) returns to the board.
   await page.getByRole('button', { name: /^Done/ }).click();

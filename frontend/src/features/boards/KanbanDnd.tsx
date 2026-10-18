@@ -3,6 +3,7 @@
 /**
  * Drag and drop for a board: cards move within and across columns, or onto another
  * board's folder tab (which adds the task to that board and leaves it where it was).
+ * Columns are dragged by their header to reorder them.
  *
  * While a card is dragged it is drawn in a DragOverlay above everything, and its own
  * slot becomes a dashed drop indicator that moves with it through the columns, so
@@ -10,6 +11,7 @@
  * workspace, because tabs are drop targets too.
  */
 import {
+  closestCenter,
   closestCorners,
   DndContext,
   DragOverlay,
@@ -34,6 +36,7 @@ import { toast } from 'sonner';
 
 import type { Board } from '@/bindings/Board';
 import type { BoardView } from '@/bindings/BoardView';
+import type { Column } from '@/bindings/Column';
 import type { Placement } from '@/bindings/Placement';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { colorKey } from '@/features/colors';
@@ -42,6 +45,11 @@ import { clueless } from '@/lib/api/clueless';
 
 export const COLUMN_PREFIX = 'column:';
 export const BOARD_PREFIX = 'board:';
+/** Sortable id of a whole column (its lane), as opposed to the column's card list. */
+export const LANE_PREFIX = 'lane:';
+
+const isLane = (id: UniqueIdentifier) => String(id).startsWith(LANE_PREFIX);
+const isTab = (id: UniqueIdentifier) => String(id).startsWith(BOARD_PREFIX);
 
 /** Column id → task ids, in order. */
 export type Layout = Record<string, string[]>;
@@ -60,27 +68,35 @@ function containerOf(layout: Layout, id: string): string | undefined {
   return Object.keys(layout).find((columnId) => layout[columnId].includes(id));
 }
 
-/** Folder tabs win when the pointer is on one; otherwise the nearest card or column. */
+/**
+ * A dragged column only meets other columns. For a card, folder tabs win when the
+ * pointer is on one; otherwise the nearest card or column.
+ */
 const collision: CollisionDetection = (args) => {
-  const onTab = pointerWithin(args).filter((c) => String(c.id).startsWith(BOARD_PREFIX));
+  if (isLane(args.active.id)) {
+    return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => isLane(c.id)) });
+  }
+  const onTab = pointerWithin(args).filter((c) => isTab(c.id));
   if (onTab.length) return onTab;
   return closestCorners({
     ...args,
-    droppableContainers: args.droppableContainers.filter((c) => !String(c.id).startsWith(BOARD_PREFIX)),
+    droppableContainers: args.droppableContainers.filter((c) => !isTab(c.id) && !isLane(c.id)),
   });
 };
 
 /**
- * Arrow keys move between cards and columns only; folder tabs are pointer targets
- * (a keyboard user adds a task to another board from the drawer instead).
+ * Arrow keys move a card between cards and columns, and a column between columns;
+ * folder tabs are pointer targets (a keyboard user adds a task to another board from
+ * the drawer instead).
  */
 const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
   const containers = args.context.droppableContainers;
-  const withoutTabs = {
-    getEnabled: () => containers.getEnabled().filter((c) => !String(c.id).startsWith(BOARD_PREFIX)),
+  const lane = isLane(args.active);
+  const filtered = {
+    getEnabled: () => containers.getEnabled().filter((c) => (lane ? isLane(c.id) : !isTab(c.id) && !isLane(c.id))),
     get: (id: UniqueIdentifier) => containers.get(id),
   } as typeof containers;
-  return sortableKeyboardCoordinates(event, { ...args, context: { ...args.context, droppableContainers: withoutTabs } });
+  return sortableKeyboardCoordinates(event, { ...args, context: { ...args.context, droppableContainers: filtered } });
 };
 
 function prefersReducedMotion() {
@@ -89,7 +105,12 @@ function prefersReducedMotion() {
 
 interface KanbanDndState {
   layout: Layout;
+  /** Column ids in display order (follows a column drag). */
+  columnOrder: string[];
+  /** The card being dragged. */
   activeId: string | null;
+  /** The column being dragged. */
+  activeColumnId: string | null;
   /** Height of the card being dragged, for the drop slot. */
   activeHeight: number;
   /** The board tab the card is over, if any. */
@@ -119,18 +140,23 @@ export function KanbanDnd({
   view,
   boards,
   renderOverlay,
+  renderColumnOverlay,
   children,
 }: {
   view: BoardView;
   boards: Board[];
   renderOverlay: (card: TaskSummary) => ReactNode;
+  renderColumnOverlay: (column: Column) => ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const mutate = useMutate();
   const base = useMemo(() => layoutOf(view), [view]);
   const [layout, setLayout] = useState<Layout>(base);
+  const baseOrder = useMemo(() => view.columns.map((c) => c.id), [view.columns]);
+  const [columnOrder, setColumnOrder] = useState<string[]>(baseOrder);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeColumnId, setActiveColumnId] = useState<string | null>(null);
   const [activeHeight, setActiveHeight] = useState(58);
   const [overBoardId, setOverBoardId] = useState<string | null>(null);
   const [bumpedBoardId, setBumpedBoardId] = useState<string | null>(null);
@@ -140,6 +166,9 @@ export function KanbanDnd({
   useEffect(() => {
     if (!activeId) setLayout(base);
   }, [base, activeId]);
+  useEffect(() => {
+    if (!activeColumnId) setColumnOrder(baseOrder);
+  }, [baseOrder, activeColumnId]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -152,13 +181,18 @@ export function KanbanDnd({
 
   const cards = useMemo(() => new Map(view.cards.map((c) => [c.task.id, c])), [view.cards]);
   const columnName = (id: string | undefined) => view.columns.find((c) => c.id === id)?.name ?? '';
-  const titleOf = (id: UniqueIdentifier) => cards.get(String(id))?.task.title ?? '';
+  const titleOf = (id: UniqueIdentifier) =>
+    isLane(id) ? columnName(String(id).slice(LANE_PREFIX.length)) : (cards.get(String(id))?.task.title ?? '');
   const boardName = (id: string) => boards.find((b) => b.id === id)?.name ?? '';
 
   const targetName = (overId: UniqueIdentifier | undefined) => {
     if (overId === undefined) return '';
     const id = String(overId);
     if (id.startsWith(BOARD_PREFIX)) return boardName(id.slice(BOARD_PREFIX.length));
+    if (isLane(id)) {
+      const columnId = id.slice(LANE_PREFIX.length);
+      return t('board.dnd.position', { position: columnOrder.indexOf(columnId) + 1, total: columnOrder.length });
+    }
     return columnName(containerOf(layout, id));
   };
 
@@ -172,12 +206,17 @@ export function KanbanDnd({
 
   const reset = () => {
     setActiveId(null);
+    setActiveColumnId(null);
     setOverBoardId(null);
     origin.current = undefined;
   };
 
   const onDragStart = ({ active }: DragStartEvent) => {
     const id = String(active.id);
+    if (isLane(id)) {
+      setActiveColumnId(id.slice(LANE_PREFIX.length));
+      return;
+    }
     setActiveId(id);
     setActiveHeight(active.rect.current.initial?.height ?? 58);
     origin.current = containerOf(layout, id);
@@ -185,6 +224,13 @@ export function KanbanDnd({
 
   const onDragOver = ({ active, over }: DragOverEvent) => {
     const overId = over ? String(over.id) : null;
+    if (isLane(active.id)) {
+      if (!overId || !isLane(overId)) return;
+      const from = String(active.id).slice(LANE_PREFIX.length);
+      const to = overId.slice(LANE_PREFIX.length);
+      setColumnOrder((current) => (from === to ? current : arrayMove(current, current.indexOf(from), current.indexOf(to))));
+      return;
+    }
     if (overId?.startsWith(BOARD_PREFIX)) {
       setOverBoardId(overId.slice(BOARD_PREFIX.length));
       // Over a tab, the card stays where it started.
@@ -209,10 +255,27 @@ export function KanbanDnd({
     });
   };
 
+  const onColumnDragEnd = async (id: string, overId: string | null) => {
+    reset();
+    if (!overId) {
+      setColumnOrder(baseOrder);
+      return;
+    }
+    const index = columnOrder.indexOf(id);
+    if (baseOrder.indexOf(id) === index) return;
+    const placement: Placement =
+      index > 0 ? { kind: 'after', id: columnOrder[index - 1] } : { kind: 'before', id: columnOrder[1] };
+    if (!(await mutate(() => clueless.columns.reorder(id, placement)))) setColumnOrder(baseOrder);
+  };
+
   const onDragEnd = async ({ active, over }: DragEndEvent) => {
     const id = String(active.id);
     const overId = over ? String(over.id) : null;
     const startColumn = origin.current;
+    if (isLane(id)) {
+      await onColumnDragEnd(id.slice(LANE_PREFIX.length), overId);
+      return;
+    }
 
     if (overId?.startsWith(BOARD_PREFIX)) {
       reset();
@@ -269,9 +332,10 @@ export function KanbanDnd({
   };
 
   const active = activeId ? cards.get(activeId) : undefined;
+  const activeColumn = activeColumnId ? view.columns.find((c) => c.id === activeColumnId) : undefined;
 
   return (
-    <Ctx.Provider value={{ layout, activeId, activeHeight, overBoardId, bumpedBoardId }}>
+    <Ctx.Provider value={{ layout, columnOrder, activeId, activeColumnId, activeHeight, overBoardId, bumpedBoardId }}>
       <DndContext
         sensors={sensors}
         collisionDetection={collision}
@@ -281,6 +345,7 @@ export function KanbanDnd({
         onDragCancel={() => {
           reset();
           setLayout(base);
+          setColumnOrder(baseOrder);
         }}
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('board.dnd.instructions') } }}
       >
@@ -296,6 +361,10 @@ export function KanbanDnd({
               className={`origin-top-left cursor-grabbing transition-transform duration-[160ms] ease-snap ${overBoardId ? 'scale-50' : ''}`}
             >
               {renderOverlay(active)}
+            </div>
+          ) : activeColumn ? (
+            <div data-color={colorKey(view.board.colorKey)} className="h-full cursor-grabbing">
+              {renderColumnOverlay(activeColumn)}
             </div>
           ) : null}
         </DragOverlay>

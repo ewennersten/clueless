@@ -1,9 +1,9 @@
 'use client';
 
 import { useDroppable } from '@dnd-kit/core';
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { horizontalListSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Inbox, Plus } from 'lucide-react';
 
@@ -12,6 +12,7 @@ import type { BoardView } from '@/bindings/BoardView';
 import type { Column } from '@/bindings/Column';
 import type { Person } from '@/bindings/Person';
 import type { TaskSummary } from '@/bindings/TaskSummary';
+import { colorKey } from '@/features/colors';
 import { useMutate } from '@/features/data';
 import { CardTitle, TaskCard } from '@/features/tasks/TaskCard';
 import { useSetCompleted } from '@/features/tasks/useSetCompleted';
@@ -19,7 +20,7 @@ import { Kbd } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
 import { ColumnMenu } from './ColumnMenu';
-import { COLUMN_PREFIX, useKanbanDnd } from './KanbanDnd';
+import { COLUMN_PREFIX, LANE_PREFIX, useKanbanDnd } from './KanbanDnd';
 
 // Key names as printed on macOS keyboards (not translated).
 const KEY_ENTER = '↵';
@@ -52,6 +53,54 @@ export function OverlayCard({ card, view, boards, people }: { card: TaskSummary 
       onToggleComplete={() => {}}
       titleSlot={<span className="min-w-0 font-medium leading-[18px]">{card.task.title}</span>}
     />
+  );
+}
+
+/** Column name, count and Done chip. The header is also the column's drag handle. */
+const ColumnHeader = forwardRef<HTMLElement, { column: Column; count: number; menu?: ReactNode } & HTMLAttributes<HTMLElement>>(
+  function ColumnHeader({ column, count, menu, className = '', ...rest }, ref) {
+    const { t } = useTranslation();
+    const overLimit = column.wipLimit !== null && count > column.wipLimit;
+    const swatch = column.colorKey ? 'bg-board' : column.marksComplete ? 'bg-success' : 'bg-line-strong';
+    return (
+      <header ref={ref} {...rest} className={`flex h-[38px] shrink-0 items-center gap-[7px] pl-3 pr-1.5 ${className}`}>
+        <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${swatch}`} />
+        <h2 className="truncate text-[13px] font-[650] leading-4">{column.name}</h2>
+        <span
+          className={`type-count ${overLimit ? 'text-danger' : 'text-fg-muted'}`}
+          title={column.wipLimit !== null ? t('board.wip', { count, limit: column.wipLimit }) : undefined}
+        >
+          {column.wipLimit !== null ? `${count}/${column.wipLimit}` : count}
+        </span>
+        {column.marksComplete && (
+          <span
+            title={t('board.doneTitle')}
+            className="inline-flex h-[18px] items-center gap-[3px] rounded-full bg-success pl-1 pr-1.5 text-[11px] font-[650] text-success-fg"
+          >
+            <Check aria-hidden className="h-3 w-3" strokeWidth={2.25} />
+            {t('board.doneChip')}
+          </span>
+        )}
+        <span className="flex-1" />
+        {menu}
+      </header>
+    );
+  },
+);
+
+/** A column in the overlay while it is dragged: its header on a lifted, empty lane. */
+export function OverlayColumn({ column, view }: { column: Column; view: BoardView }) {
+  const { layout } = useKanbanDnd();
+  return (
+    // The lift shadow takes the board's color; the swatch keeps the column's own.
+    <div
+      data-color={colorKey(view.board.colorKey)}
+      className="flex h-full w-full flex-col rounded-t-[14px] bg-surface-3 shadow-lift [transform:rotate(-1deg)_translateY(-4px)]"
+    >
+      <div data-color={column.colorKey ?? undefined}>
+        <ColumnHeader column={column} count={(layout[column.id] ?? []).length} />
+      </div>
+    </div>
   );
 }
 
@@ -93,6 +142,7 @@ function SortableCard({ card, view, boards, people, openTaskId, onOpen }: { card
         <CardTitle
           ref={setActivatorNodeRef}
           data-card-title={card.task.id}
+          taskId={card.task.id}
           done={done}
           text={card.task.title}
           {...attributes}
@@ -182,37 +232,49 @@ function ColumnLane({
   const ids = layout[column.id] ?? [];
   const cards = ids.map((id) => view.cards.find((c) => c.task.id === id)).filter((c): c is TaskSummary => !!c);
   const { setNodeRef } = useDroppable({ id: `${COLUMN_PREFIX}${column.id}` });
-  const overLimit = column.wipLimit !== null && cards.length > column.wipLimit;
-  const swatch = column.colorKey ? 'bg-board' : column.marksComplete ? 'bg-success' : 'bg-line-strong';
+  const lane = useSortable({
+    id: `${LANE_PREFIX}${column.id}`,
+    transition: { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+  });
+  const laneStyle = { transform: CSS.Translate.toString(lane.transform), transition: lane.transition };
+
+  // The column's own place becomes the drop slot while it is dragged.
+  if (lane.isDragging) {
+    return (
+      <section
+        ref={lane.setNodeRef}
+        style={laneStyle}
+        aria-hidden
+        className="min-w-[200px] max-w-[300px] flex-[1_0_200px] rounded-t-[14px] border-2 border-dashed border-line-strong bg-canvas"
+      />
+    );
+  }
 
   return (
     <section
+      ref={lane.setNodeRef}
+      style={laneStyle}
       aria-label={column.name}
       data-col={column.id}
       data-color={column.colorKey ?? undefined}
       className="relative flex min-w-[200px] max-w-[300px] flex-[1_0_200px] flex-col rounded-t-[14px] bg-surface-1"
     >
-      <header className="flex h-[38px] shrink-0 items-center gap-[7px] pl-3 pr-1.5">
-        <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${swatch}`} />
-        <h2 className="truncate text-[13px] font-[650] leading-4">{column.name}</h2>
-        <span
-          className={`type-count ${overLimit ? 'text-danger' : 'text-fg-muted'}`}
-          title={column.wipLimit !== null ? t('board.wip', { count: cards.length, limit: column.wipLimit }) : undefined}
-        >
-          {column.wipLimit !== null ? `${cards.length}/${column.wipLimit}` : cards.length}
-        </span>
-        {column.marksComplete && (
-          <span
-            title={t('board.doneTitle')}
-            className="inline-flex h-[18px] items-center gap-[3px] rounded-full bg-success pl-1 pr-1.5 text-[11px] font-[650] text-success-fg"
-          >
-            <Check aria-hidden className="h-3 w-3" strokeWidth={2.25} />
-            {t('board.doneChip')}
+      <ColumnHeader
+        ref={lane.setActivatorNodeRef}
+        column={column}
+        count={cards.length}
+        {...lane.attributes}
+        {...lane.listeners}
+        aria-roledescription={t('board.columnHandle')}
+        aria-label={column.name}
+        className="cursor-grab select-none rounded-t-[14px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+        menu={
+          // Keys and presses in the menu (and its portal) must not lift the column.
+          <span className="contents" onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+            <ColumnMenu column={column} view={view} cardCount={cards.length} open={menuOpen} onOpenChange={onMenu} onAddRight={onAddRight} />
           </span>
-        )}
-        <span className="flex-1" />
-        <ColumnMenu column={column} view={view} cardCount={cards.length} open={menuOpen} onOpenChange={onMenu} onAddRight={onAddRight} />
-      </header>
+        }
+      />
 
       <SortableContext id={column.id} items={ids} strategy={verticalListSortingStrategy}>
         <div ref={setNodeRef} className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1.5 pb-2.5 pt-1.5">
@@ -254,7 +316,8 @@ export function KanbanView({ addRequest, ...shared }: { addRequest: number } & S
   const { view } = shared;
   const [adding, setAdding] = useState<string | null>(null);
   const focusedColumn = useRef<string | null>(null);
-  const { activeId } = useKanbanDnd();
+  const { activeId, columnOrder } = useKanbanDnd();
+  const columns = columnOrder.map((id) => view.columns.find((c) => c.id === id)).filter((c): c is Column => !!c);
   const toggle = useToggleComplete();
   const [menu, setMenu] = useState<string | null>(null);
   const lastRequest = useRef(addRequest);
@@ -318,18 +381,20 @@ export function KanbanView({ addRequest, ...shared }: { addRequest: number } & S
         }
       }}
     >
-      {view.columns.map((column) => (
-        <ColumnLane
-          key={column.id}
-          column={column}
-          adding={adding === column.id}
-          onAdding={(on) => setAdding(on ? column.id : null)}
-          menuOpen={menu === column.id}
-          onMenu={(open) => setMenu(open ? column.id : null)}
-          onAddRight={() => void addColumn(column.id)}
-          {...shared}
-        />
-      ))}
+      <SortableContext id="lanes" items={columns.map((c) => `${LANE_PREFIX}${c.id}`)} strategy={horizontalListSortingStrategy}>
+        {columns.map((column) => (
+          <ColumnLane
+            key={column.id}
+            column={column}
+            adding={adding === column.id}
+            onAdding={(on) => setAdding(on ? column.id : null)}
+            menuOpen={menu === column.id}
+            onMenu={(open) => setMenu(open ? column.id : null)}
+            onAddRight={() => void addColumn(column.id)}
+            {...shared}
+          />
+        ))}
+      </SortableContext>
       <button
         type="button"
         title={t('board.addColumn')}

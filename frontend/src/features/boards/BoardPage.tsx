@@ -18,7 +18,7 @@ import { BOARD_PANEL_ID, BoardTabs, tabId } from './BoardTabs';
 import { BoardSettings } from './BoardSettings';
 import { FirstRun } from './FirstRun';
 import { KanbanDnd } from './KanbanDnd';
-import { KanbanView, OverlayCard } from './KanbanView';
+import { KanbanView, OverlayCard, OverlayColumn } from './KanbanView';
 import { ListView } from './ListView';
 import { NewBoardDialog } from './NewBoardDialog';
 
@@ -223,6 +223,7 @@ export function BoardPage() {
         view={view}
         boards={allBoards}
         renderOverlay={(card) => <OverlayCard card={card} view={view} boards={allBoards} people={people} />}
+        renderColumnOverlay={(column) => <OverlayColumn column={column} view={view} />}
       >
         <BoardTabs
           dropTargets={mode === 'kanban'}
