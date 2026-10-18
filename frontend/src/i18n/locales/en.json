@@ -451,6 +451,7 @@
     }
   },
   "palette": {
+    "shortcuts": "Keyboard shortcuts",
     "title": "Command palette",
     "search": "Search",
     "placeholder": "Search tasks, boards, people and commands",
@@ -492,5 +493,30 @@
     "add": "Add task",
     "added": "Task added",
     "addedTo": "Added to {{board}}"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "everywhere": "Everywhere",
+    "boards": "Boards",
+    "cards": "Cards",
+    "tasks": "Tasks and lists",
+    "palette": "Search and commands",
+    "newTask": "New task",
+    "quickAdd": "Quick add from any app",
+    "sheet": "This list",
+    "switchBoard": "Switch board",
+    "prevNextBoard": "Previous or next board",
+    "kanban": "Kanban",
+    "list": "List view",
+    "boardSettings": "Board settings",
+    "moveFocus": "Move between cards",
+    "open": "Open the task",
+    "complete": "Complete the task",
+    "lift": "Lift and drop (arrows move it)",
+    "cancelDrag": "Cancel a move",
+    "addToBoard": "Add the open task to a board",
+    "rename": "Rename a task in the list",
+    "pickOption": "Pick an option in a picker",
+    "close": "Close the drawer or a menu"
   }
 }

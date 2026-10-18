@@ -10,7 +10,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Check, Columns3, Folder, FolderPlus, List, ListTodo, Plus, Search, Settings2, Tags, Users, X, Zap } from 'lucide-react';
+import { Check, Columns3, Folder, FolderPlus, Keyboard, List, ListTodo, Plus, Search, Settings2, Tags, Users, X, Zap } from 'lucide-react';
 
 import type { Board } from '@/bindings/Board';
 import type { BoardView } from '@/bindings/BoardView';
@@ -18,6 +18,7 @@ import type { TaskSummary } from '@/bindings/TaskSummary';
 import { colorKey } from '@/features/colors';
 import { useCluelessQuery } from '@/features/data';
 import { useWindowKeydown } from '@/features/keyboard';
+import { OPEN_SHORTCUTS_EVENT } from '@/features/shortcuts/ShortcutSheet';
 import { lastBoardId, QuickAdd } from '@/features/quickadd/QuickAdd';
 import { Avatar } from '@/features/tasks/TaskCard';
 import { Kbd, personName } from '@/features/ui';
@@ -195,6 +196,16 @@ export function CommandPalette() {
       { id: 'cmd:people', section: 'commands', label: t('palette.goPeople'), icon: icon(Users), run: () => go('/people') },
       { id: 'cmd:library', section: 'commands', label: t('palette.goLibrary'), icon: icon(Tags), run: () => go('/properties') },
       { id: 'cmd:app-settings', section: 'commands', label: t('palette.goSettings'), icon: icon(Settings2), run: () => go('/settings') },
+      {
+        id: 'cmd:shortcuts',
+        section: 'commands',
+        label: t('palette.shortcuts'),
+        icon: icon(Keyboard),
+        run: () => {
+          setOpen(false);
+          window.dispatchEvent(new CustomEvent(OPEN_SHORTCUTS_EVENT));
+        },
+      },
     ];
     list.push(...commands.filter((c, i) => i === 0 || !q || c.label.toLowerCase().includes(q)));
     return list;

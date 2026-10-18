@@ -451,6 +451,7 @@
     }
   },
   "palette": {
+    "shortcuts": "Kortkommandon",
     "title": "Kommandopalett",
     "search": "Sök",
     "placeholder": "Sök uppgifter, tavlor, personer och kommandon",
@@ -492,5 +493,30 @@
     "add": "Lägg till",
     "added": "Uppgiften lades till",
     "addedTo": "Tillagd på {{board}}"
+  },
+  "shortcuts": {
+    "title": "Kortkommandon",
+    "everywhere": "Överallt",
+    "boards": "Tavlor",
+    "cards": "Kort",
+    "tasks": "Uppgifter och listor",
+    "palette": "Sök och kommandon",
+    "newTask": "Ny uppgift",
+    "quickAdd": "Snabbtillägg från vilken app som helst",
+    "sheet": "Den här listan",
+    "switchBoard": "Byt tavla",
+    "prevNextBoard": "Föregående eller nästa tavla",
+    "kanban": "Kanban",
+    "list": "Listvy",
+    "boardSettings": "Tavelinställningar",
+    "moveFocus": "Flytta mellan kort",
+    "open": "Öppna uppgiften",
+    "complete": "Markera uppgiften som klar",
+    "lift": "Lyft och släpp (pilarna flyttar)",
+    "cancelDrag": "Avbryt en flytt",
+    "addToBoard": "Lägg den öppna uppgiften på en tavla",
+    "rename": "Byt namn på en uppgift i listan",
+    "pickOption": "Välj ett alternativ i en väljare",
+    "close": "Stäng panelen eller en meny"
   }
 }

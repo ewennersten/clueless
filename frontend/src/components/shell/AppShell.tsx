@@ -12,6 +12,7 @@ import { colorKey } from '@/features/colors';
 import { notifyDataChanged, useCluelessQuery } from '@/features/data';
 import { isTypingTarget, requestNewTask, useWindowKeydown } from '@/features/keyboard';
 import { CommandPalette } from '@/features/palette/CommandPalette';
+import { ShortcutSheet } from '@/features/shortcuts/ShortcutSheet';
 import { clueless } from '@/lib/api/clueless';
 import { QUICK_ADDED_EVENT, type QuickAdded } from '@/lib/desktop';
 
@@ -167,6 +168,7 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
         <Suspense fallback={null}>
           <CommandPalette />
         </Suspense>
+        <ShortcutSheet />
       </div>
     </div>
   );

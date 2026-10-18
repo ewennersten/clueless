@@ -259,6 +259,23 @@ test('Cmd+K finds a task and opens it; quick add reads tokens', async ({ page })
   await expect(page.getByRole('button', { name: 'Book venue', exact: true })).toBeVisible();
 });
 
+test('arrow keys move between cards, Cmd+Enter completes, ? lists shortcuts', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  const first = column(page, 'Backlog').locator('[data-card-title]').first();
+  await first.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(column(page, 'Backlog').locator('[data-card-title]').nth(1)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(column(page, 'To do').locator('[data-card-title]').nth(1)).toBeFocused();
+  const title = (await column(page, 'To do').locator('[data-card-title]').nth(1).textContent()) ?? '';
+  await page.keyboard.press('Meta+Enter');
+  await expect(column(page, 'Done').getByRole('button', { name: title, exact: true })).toBeVisible();
+
+  await page.locator('body').click({ position: { x: 5, y: 600 } });
+  await page.keyboard.press('Shift+?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+});
+
 test('folder tabs switch boards, by click and with the keyboard', async ({ page }) => {
   await page.getByRole('link', { name: 'Boards', exact: true }).click();
   const tabs = page.getByRole('tablist', { name: 'Boards' }).getByRole('tab');

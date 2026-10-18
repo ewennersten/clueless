@@ -91,6 +91,7 @@ function SortableCard({ card, view, boards, people, openTaskId, onOpen }: { card
       titleSlot={
         <CardTitle
           ref={setActivatorNodeRef}
+          data-card-title={card.task.id}
           done={done}
           text={card.task.title}
           {...attributes}
@@ -186,6 +187,7 @@ function ColumnLane({
   return (
     <section
       aria-label={column.name}
+      data-col={column.id}
       data-color={column.colorKey ?? undefined}
       className="relative flex min-w-[200px] max-w-[300px] flex-[1_0_200px] flex-col rounded-t-[14px] bg-surface-1"
     >
@@ -250,13 +252,18 @@ export function KanbanView({ addRequest, ...shared }: { addRequest: number } & S
   const mutate = useMutate();
   const { view } = shared;
   const [adding, setAdding] = useState<string | null>(null);
+  const focusedColumn = useRef<string | null>(null);
+  const { activeId } = useKanbanDnd();
+  const toggle = useToggleComplete();
   const [menu, setMenu] = useState<string | null>(null);
   const lastRequest = useRef(addRequest);
 
   useEffect(() => {
     if (addRequest === lastRequest.current) return;
     lastRequest.current = addRequest;
-    const column = view.columns.find((c) => !c.marksComplete) ?? view.columns[0];
+    // N adds to the column that has focus, else the first open column.
+    const column =
+      view.columns.find((c) => c.id === focusedColumn.current) ?? view.columns.find((c) => !c.marksComplete) ?? view.columns[0];
     if (column) setAdding(column.id);
   }, [addRequest, view.columns]);
 
@@ -273,7 +280,43 @@ export function KanbanView({ addRequest, ...shared }: { addRequest: number } & S
   };
 
   return (
-    <div className="flex h-full gap-2 overflow-x-auto">
+    <div
+      className="flex h-full gap-2 overflow-x-auto"
+      onFocus={(event) => {
+        focusedColumn.current = (event.target as HTMLElement).closest<HTMLElement>('[data-col]')?.dataset.col ?? null;
+      }}
+      onKeyDown={(event) => {
+        // Arrows move focus between cards (not while a card is lifted); Cmd+Enter completes.
+        const target = event.target as HTMLElement;
+        const cardId = target.dataset.cardTitle;
+        if (!cardId || activeId || event.altKey || event.ctrlKey) return;
+        if (event.key === 'Enter' && event.metaKey) {
+          event.preventDefault();
+          const card = view.cards.find((c) => c.task.id === cardId);
+          if (card) void toggle(card);
+          return;
+        }
+        if (event.metaKey || !event.key.startsWith('Arrow')) return;
+        const columns = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-col]')];
+        const col = columns.findIndex((c) => c.contains(target));
+        const titles = (c: HTMLElement | undefined) => (c ? [...c.querySelectorAll<HTMLElement>('[data-card-title]')] : []);
+        const index = titles(columns[col]).indexOf(target);
+        let next: HTMLElement | undefined;
+        if (event.key === 'ArrowDown') next = titles(columns[col])[index + 1];
+        else if (event.key === 'ArrowUp') next = titles(columns[col])[index - 1];
+        else {
+          const step = event.key === 'ArrowRight' ? 1 : -1;
+          for (let c = col + step; c >= 0 && c < columns.length && !next; c += step) {
+            const list = titles(columns[c]);
+            next = list[Math.min(index, list.length - 1)];
+          }
+        }
+        if (next) {
+          event.preventDefault();
+          next.focus();
+        }
+      }}
+    >
       {view.columns.map((column) => (
         <ColumnLane
           key={column.id}
