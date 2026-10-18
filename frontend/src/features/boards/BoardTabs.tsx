@@ -8,6 +8,7 @@ import type { Board } from '@/bindings/Board';
 import { colorKey } from '@/features/colors';
 
 import { TAB_HEIGHT, TabShape } from './FolderTab';
+import { useTabDrop } from './KanbanDnd';
 
 export const BOARD_PANEL_ID = 'board-panel';
 
@@ -25,6 +26,7 @@ export function BoardTabs({
   onSelect,
   onNewBoard,
   trailing,
+  dropTargets = false,
 }: {
   boards: Board[];
   activeId: string | null;
@@ -32,6 +34,8 @@ export function BoardTabs({
   onSelect: (boardId: string) => void;
   onNewBoard: () => void;
   trailing?: React.ReactNode;
+  /** Tabs accept dropped cards (inside <KanbanDnd>). */
+  dropTargets?: boolean;
 }) {
   const { t } = useTranslation();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -56,41 +60,20 @@ export function BoardTabs({
       <div role="tablist" aria-label={t('boards.tabs')} className="flex min-w-0 items-end">
         {boards.map((board, index) => {
           const active = board.id === activeId;
-          const height = active ? TAB_HEIGHT.active : TAB_HEIGHT.inactive;
-          const open = openCounts[board.id] ?? 0;
-          return (
-            <button
-              key={board.id}
-              ref={(el) => {
-                refs.current[index] = el;
-              }}
-              id={tabId(board.id)}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              aria-controls={active ? BOARD_PANEL_ID : undefined}
-              tabIndex={active || (activeId === null && index === 0) ? 0 : -1}
-              title={`${board.name}, ${t('boards.openTasks', { count: open })}`}
-              data-color={colorKey(board.colorKey)}
-              onClick={() => onSelect(board.id)}
-              onKeyDown={(event) => onKeyDown(event, index)}
-              className={`relative flex min-w-0 shrink items-end ${index === 0 ? '' : '-ml-[18px]'} ${
-                active
-                  ? ''
-                  : 'transition-transform duration-[160ms] ease-snap hover:-translate-y-1 focus-visible:-translate-y-1'
-              }`}
-              style={{ zIndex: active ? boards.length + 1 : boards.length - index, height }}
-            >
-              <TabShape
-                height={height}
-                fill="fill-board"
-                body={`bg-board text-board-on ${active ? 'text-[14px] font-bold' : 'text-[13px] font-semibold'}`}
-              >
-                <span className="truncate font-display leading-4 [font-variation-settings:'wdth'_85,'opsz'_14]">{board.name}</span>
-                <span className="text-[12px] font-bold tabular-nums">{open}</span>
-              </TabShape>
-            </button>
-          );
+          const props = {
+            board,
+            index,
+            active,
+            count: boards.length,
+            open: openCounts[board.id] ?? 0,
+            focusable: active || (activeId === null && index === 0),
+            onSelect: () => onSelect(board.id),
+            onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => onKeyDown(event, index),
+            buttonRef: (el: HTMLButtonElement | null) => {
+              refs.current[index] = el;
+            },
+          };
+          return dropTargets ? <DroppableTab key={board.id} {...props} /> : <Tab key={board.id} {...props} />;
         })}
       </div>
       <button
@@ -110,4 +93,69 @@ export function BoardTabs({
       {trailing}
     </div>
   );
+}
+
+interface TabProps {
+  board: Board;
+  index: number;
+  active: boolean;
+  count: number;
+  open: number;
+  focusable: boolean;
+  onSelect: () => void;
+  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
+  buttonRef: (el: HTMLButtonElement | null) => void;
+  /** A card is dragged over this tab: lift it, light its top edge, say what happens. */
+  dropOver?: boolean;
+  dropRef?: (el: HTMLElement | null) => void;
+}
+
+function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown, buttonRef, dropOver, dropRef }: TabProps) {
+  const { t } = useTranslation();
+  const height = active ? TAB_HEIGHT.active : TAB_HEIGHT.inactive;
+  return (
+    <span ref={dropRef} className={`relative flex min-w-0 shrink items-end ${index === 0 ? '' : '-ml-[18px]'}`} style={{ zIndex: active ? count + 1 : count - index }}>
+      <button
+        ref={buttonRef}
+        id={tabId(board.id)}
+        type="button"
+        role="tab"
+        aria-selected={active}
+        aria-controls={active ? BOARD_PANEL_ID : undefined}
+        tabIndex={focusable ? 0 : -1}
+        title={`${board.name}, ${t('boards.openTasks', { count: open })}`}
+        data-color={colorKey(board.colorKey)}
+        onClick={onSelect}
+        onKeyDown={onKeyDown}
+        className={`relative flex min-w-0 items-end ${
+          active ? '' : 'transition-transform duration-[160ms] ease-snap hover:-translate-y-1 focus-visible:-translate-y-1'
+        } ${dropOver ? '-translate-y-1' : ''}`}
+        style={{ height }}
+      >
+        <TabShape
+          height={height}
+          fill="fill-board"
+          body={`bg-board text-board-on ${active ? 'text-[14px] font-bold' : 'text-[13px] font-semibold'} ${
+            dropOver ? 'shadow-[inset_0_2px_0_0_var(--text)]' : ''
+          }`}
+        >
+          <span className="truncate font-display leading-4 [font-variation-settings:'wdth'_85,'opsz'_14]">{board.name}</span>
+          <span className="text-[12px] font-bold tabular-nums">{open}</span>
+        </TabShape>
+      </button>
+      {dropOver && (
+        <span
+          role="status"
+          className="pointer-events-none absolute left-1/2 top-full z-[70] mt-1 -translate-x-1/2 whitespace-nowrap rounded-full bg-fg px-2.5 py-1 text-[12px] font-semibold text-ink"
+        >
+          {t('board.dropToAdd', { board: board.name })}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function DroppableTab(props: TabProps) {
+  const { setNodeRef, isOver } = useTabDrop(props.board.id, props.active);
+  return <Tab {...props} dropRef={setNodeRef} dropOver={isOver} />;
 }

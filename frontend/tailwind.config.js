@@ -120,8 +120,10 @@ module.exports = {
   		},
   		// Hard offset blocks only: lift while dragging, block under menus and popovers.
   		boxShadow: {
-  			lift: 'var(--lift)',
-  			block: 'var(--block)'
+  			// Written out (not var(--lift)) so --board-mark resolves on the element,
+  			// following its data-color, instead of once on :root.
+  			lift: '5px 5px 0 0 var(--board-mark)',
+  			block: '4px 4px 0 0 var(--canvas)'
   		},
   		transitionTimingFunction: {
   			snap: 'var(--ease-snap)',

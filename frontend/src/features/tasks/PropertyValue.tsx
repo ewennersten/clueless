@@ -10,6 +10,12 @@ import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import { swatchClass } from '@/features/colors';
 import { personName, Select, TextInput } from '@/features/ui';
 
+/** A solid option chip, as on cards and in list cells. */
+export const CHIP = 'inline-flex h-[18px] items-center whitespace-nowrap rounded-full px-[7px] text-[11px] font-[650]';
+
+/** Plain values on cards and in cells: small, semibold, muted. */
+const META = 'text-[11px] font-semibold text-fg-muted';
+
 type Config = { min?: number; max?: number; step?: number; unit?: string | null };
 
 function config(property: PropertyDef): Config {
@@ -39,7 +45,7 @@ export function PropertyValueView({
   switch (property.type) {
     case 'select': {
       const option = property.options.find((o) => o.id === value);
-      return option ? <span className={`rounded px-1.5 py-0.5 text-xs ${swatchClass(option.colorKey)}`}>{option.label}</span> : null;
+      return option ? <span className={`${CHIP} ${swatchClass(option.colorKey)}`}>{option.label}</span> : null;
     }
     case 'multi_select':
       return (
@@ -47,7 +53,7 @@ export function PropertyValueView({
           {(Array.isArray(value) ? value : []).map((id) => {
             const option = property.options.find((o) => o.id === id);
             return option ? (
-              <span key={option.id} className={`rounded px-1.5 py-0.5 text-xs ${swatchClass(option.colorKey)}`}>
+              <span key={option.id} className={`${CHIP} ${swatchClass(option.colorKey)}`}>
                 {option.label}
               </span>
             ) : null;
@@ -59,16 +65,16 @@ export function PropertyValueView({
     case 'slider':
     case 'number':
       return (
-        <span className="text-xs tabular-nums">
+        <span className={`${META} tabular-nums`}>
           {new Intl.NumberFormat(i18n.language).format(Number(value))}
           {unit ? ` ${unit}` : ''}
         </span>
       );
     case 'date':
-      return <span className="text-xs">{formatDate(String(value), i18n.language)}</span>;
+      return <span className={META}>{formatDate(String(value), i18n.language)}</span>;
     case 'person': {
       const person = people.find((p) => p.id === value);
-      return person ? <span className="text-xs">{personName(person, t('people.me'))}</span> : null;
+      return person ? <span className={META}>{personName(person, t('people.me'))}</span> : null;
     }
     case 'url': {
       let host = String(value);
@@ -77,10 +83,10 @@ export function PropertyValueView({
       } catch {
         /* keep raw */
       }
-      return <span className="text-xs text-link">{host}</span>;
+      return <span className="text-[11px] font-semibold text-link">{host}</span>;
     }
     default:
-      return <span className="truncate text-xs">{String(value)}</span>;
+      return <span className={`${META} truncate`}>{String(value)}</span>;
   }
 }
 

@@ -45,6 +45,7 @@ function RailLink({ item, pathname }: { item: NavItem; pathname: string }) {
   const { t } = useTranslation();
   const active = isActive(pathname, item);
   const Icon = item.icon;
+  const label = t(item.labelKey);
   return (
     <Link
       href={item.href}
@@ -55,9 +56,13 @@ function RailLink({ item, pathname }: { item: NavItem; pathname: string }) {
       }`}
     >
       <Icon aria-hidden className="h-5 w-5" strokeWidth={1.75} />
-      {/* Narrow width axis and up to two lines so longer Swedish labels fit. */}
-      <span className="line-clamp-2 max-w-full px-0.5 text-center text-[10px] font-semibold leading-[11px] [font-variation-settings:'wdth'_78]">
-        {t(item.labelKey)}
+      {/* Long labels (mostly Swedish) get a narrower width axis and up to two lines. */}
+      <span
+        className={`line-clamp-2 max-w-full px-0.5 text-center text-[10px] font-semibold leading-[11px] ${
+          label.length > 9 ? "[font-variation-settings:'wdth'_78]" : ''
+        }`}
+      >
+        {label}
       </span>
     </Link>
   );

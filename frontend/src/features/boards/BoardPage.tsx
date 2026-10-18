@@ -16,7 +16,8 @@ import { clueless } from '@/lib/api/clueless';
 import { BOARD_PANEL_ID, BoardTabs, tabId } from './BoardTabs';
 import { BoardSettings } from './BoardSettings';
 import { FirstRun } from './FirstRun';
-import { addTaskInputId, KanbanView } from './KanbanView';
+import { KanbanDnd } from './KanbanDnd';
+import { KanbanView, OverlayCard } from './KanbanView';
 import { ListView } from './ListView';
 import { NewBoardDialog } from './NewBoardDialog';
 
@@ -55,7 +56,6 @@ export function BoardPage() {
   const [newBoardOpen, setNewBoardOpen] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const viewChord = useRef(0);
-  const pendingAdd = useRef(false);
 
   const { data: allBoards } = useCluelessQuery(() => clueless.boards.list(true), []);
   const { data: openTasks = [] } = useCluelessQuery(() => clueless.tasks.list({ includeCompleted: false }), []);
@@ -94,23 +94,13 @@ export function BoardPage() {
     if (view) rememberBoard(view.board.id);
   }, [view]);
 
-  // New task (N or the title bar button): focus the first open column's add field.
-  const focusAdd = () => {
-    const column = view?.columns.find((c) => !c.marksComplete) ?? view?.columns[0];
-    if (column) document.getElementById(addTaskInputId(column.id))?.focus();
-  };
+  // New task (N or the title bar button): open the composer in the first open column.
+  const [addRequest, setAddRequest] = useState(0);
   useNewTaskRequest(() => {
     if (!view) return;
-    if (mode === 'kanban') return focusAdd();
-    pendingAdd.current = true;
-    go(view.board.id, 'kanban');
+    setAddRequest((n) => n + 1);
+    if (mode === 'list') go(view.board.id, 'kanban');
   });
-  useEffect(() => {
-    if (mode !== 'kanban' || !pendingAdd.current || !view) return;
-    pendingAdd.current = false;
-    requestAnimationFrame(focusAdd);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, view]);
 
   useWindowKeydown((event) => {
     if (isTypingTarget(event.target) || !tabs.length) return;
@@ -211,63 +201,77 @@ export function BoardPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <BoardTabs
-        boards={tabs}
-        activeId={board.id}
-        openCounts={openCounts}
-        onSelect={(id) => go(id, mode)}
-        onNewBoard={() => setNewBoardOpen(true)}
-        trailing={archivedButton}
-      />
-      <section
-        id={BOARD_PANEL_ID}
-        role="tabpanel"
-        aria-labelledby={tabId(board.id)}
-        data-color={colorKey(board.colorKey)}
-        className="relative z-[2] mx-2 flex min-h-0 flex-1 flex-col rounded-t-2xl bg-board"
+      <KanbanDnd
+        view={view}
+        boards={allBoards}
+        renderOverlay={(card) => <OverlayCard card={card} view={view} boards={allBoards} people={people} />}
       >
-        <header className="flex h-[54px] shrink-0 items-center gap-3 pl-[18px] pr-3.5 text-board-on">
-          <h1 className="truncate font-display text-[22px] font-[750] leading-[26px] [font-variation-settings:'wdth'_85,'opsz'_24]">{board.name}</h1>
-          <span className="whitespace-nowrap text-[12px] font-semibold">
-            {board.archivedAt ? `${t('boards.archived')}, ` : ''}
-            {t('board.openCount', { count: open })}, {t('board.columnCount', { count: view.columns.length })}
-          </span>
-          <div className="flex-1" />
-          <div role="group" aria-label={t('board.viewMode')} className="flex gap-1">
-            <button type="button" aria-pressed={mode === 'kanban'} className={segment(mode === 'kanban')} onClick={() => go(board.id, 'kanban')}>
-              <Columns3 aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
-              {t('board.kanban')}
+        <BoardTabs
+          dropTargets={mode === 'kanban'}
+          boards={tabs}
+          activeId={board.id}
+          openCounts={openCounts}
+          onSelect={(id) => go(id, mode)}
+          onNewBoard={() => setNewBoardOpen(true)}
+          trailing={archivedButton}
+        />
+        <section
+          id={BOARD_PANEL_ID}
+          role="tabpanel"
+          aria-labelledby={tabId(board.id)}
+          data-color={colorKey(board.colorKey)}
+          className="relative z-[2] mx-2 flex min-h-0 flex-1 flex-col rounded-t-2xl bg-board"
+        >
+          <header className="flex h-[54px] shrink-0 items-center gap-3 pl-[18px] pr-3.5 text-board-on">
+            <h1 className="truncate font-display text-[22px] font-[750] leading-[26px] [font-variation-settings:'wdth'_85,'opsz'_24]">{board.name}</h1>
+            <span className="whitespace-nowrap text-[12px] font-semibold">
+              {board.archivedAt ? `${t('boards.archived')}, ` : ''}
+              {t('board.openCount', { count: open })}, {t('board.columnCount', { count: view.columns.length })}
+            </span>
+            <div className="flex-1" />
+            <div role="group" aria-label={t('board.viewMode')} className="flex gap-1">
+              <button type="button" aria-pressed={mode === 'kanban'} className={segment(mode === 'kanban')} onClick={() => go(board.id, 'kanban')}>
+                <Columns3 aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {t('board.kanban')}
+              </button>
+              <button type="button" aria-pressed={mode === 'list'} className={segment(mode === 'list')} onClick={() => go(board.id, 'list')}>
+                <List aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {t('board.list')}
+              </button>
+              <button type="button" disabled title={t('board.calendarLater')} className={`${segment(false)} cursor-not-allowed border-dashed`}>
+                <Calendar aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {t('board.calendar')}
+              </button>
+            </div>
+            <span aria-hidden className="h-5 w-px bg-board-on" />
+            <button
+              type="button"
+              aria-label={t('board.settings')}
+              title={t('board.settings')}
+              className={`${pill(false)} w-7 justify-center`}
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings2 aria-hidden className="h-4 w-4" strokeWidth={1.75} />
             </button>
-            <button type="button" aria-pressed={mode === 'list'} className={segment(mode === 'list')} onClick={() => go(board.id, 'list')}>
-              <List aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
-              {t('board.list')}
-            </button>
-            <button type="button" disabled title={t('board.calendarLater')} className={`${segment(false)} cursor-not-allowed border-dashed`}>
-              <Calendar aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
-              {t('board.calendar')}
-            </button>
+          </header>
+          <div className="mx-1.5 flex min-h-0 flex-1 flex-col rounded-t-[14px] bg-canvas px-2 pt-2">
+            <div className="min-h-0 flex-1">
+              {mode === 'kanban' ? (
+                <KanbanView
+                view={view}
+                boards={allBoards}
+                people={people}
+                openTaskId={openTask}
+                onOpen={setOpenTask}
+                addRequest={addRequest}
+              />
+              ) : (
+                <ListView view={view} people={people} onOpen={setOpenTask} />
+              )}
+            </div>
           </div>
-          <span aria-hidden className="h-5 w-px bg-board-on" />
-          <button
-            type="button"
-            aria-label={t('board.settings')}
-            title={t('board.settings')}
-            className={`${pill(false)} w-7 justify-center`}
-            onClick={() => setSettingsOpen(true)}
-          >
-            <Settings2 aria-hidden className="h-4 w-4" strokeWidth={1.75} />
-          </button>
-        </header>
-        <div className="mx-1.5 flex min-h-0 flex-1 flex-col rounded-t-[14px] bg-canvas px-2 pt-2">
-          <div className="min-h-0 flex-1">
-            {mode === 'kanban' ? (
-              <KanbanView view={view} boards={allBoards} people={people} onOpen={setOpenTask} />
-            ) : (
-              <ListView view={view} people={people} onOpen={setOpenTask} />
-            )}
-          </div>
-        </div>
-      </section>
+        </section>
+      </KanbanDnd>
       {openTask && <TaskPanel taskId={openTask} onClose={() => setOpenTask(null)} />}
       {settingsOpen && <BoardSettings view={view} onClose={() => setSettingsOpen(false)} />}
       {newBoardDialog}

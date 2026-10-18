@@ -9,7 +9,11 @@ async function drag(page: Page, source: Locator, target: Locator) {
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2 + 10, { steps: 5 });
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 });
+  // dnd-kit resolves the drop target on the next frame; hover briefly like a person would.
+  await page.waitForTimeout(150);
   await page.mouse.up();
+  // dnd-kit swallows clicks for 50 ms after a drop (so the drop is not also a click).
+  await page.waitForTimeout(100);
 }
 
 const column = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
@@ -47,8 +51,10 @@ test('create a board, add a task, drag it across columns and complete it', async
   await expect(page.getByRole('tab', { name: /E2E board/, selected: true })).toBeVisible();
 
   await expect(column(page, 'To do')).toBeVisible();
+  await column(page, 'To do').getByRole('button', { name: 'Add task' }).click();
   await page.getByLabel('Add a task to To do').fill('Drag me');
   await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   const card = column(page, 'To do').getByRole('button', { name: /Drag me/ });
   await expect(card).toBeVisible();
 
@@ -60,12 +66,7 @@ test('create a board, add a task, drag it across columns and complete it', async
   await drag(page, column(page, 'Doing').getByRole('button', { name: /Drag me/ }), column(page, 'Done'));
   const done = column(page, 'Done').getByRole('button', { name: /Drag me/ });
   await expect(done).toBeVisible();
-  // A click right after a drop can be swallowed by dnd-kit's drop handling; retry it.
-  // TODO(1B Kanban rebuild): find the cause and drop the retry.
-  await expect(async () => {
-    await done.click();
-    await expect(page.getByRole('checkbox', { name: 'Completed' })).toBeVisible({ timeout: 500 });
-  }).toPass();
+  await done.click();
   await expect(page.getByRole('checkbox', { name: 'Completed' })).toBeChecked();
 
   // Re-opening from the checkbox moves it out of Done, to the top of the first
@@ -74,6 +75,51 @@ test('create a board, add a task, drag it across columns and complete it', async
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(column(page, 'Done').getByRole('button', { name: /Drag me/ })).toHaveCount(0);
   await expect(column(page, 'To do').getByRole('button', { name: /Drag me/ })).toBeVisible();
+});
+
+test('dropping a card on another board tab adds it there and leaves it in place', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  const tabs = page.getByRole('tablist', { name: 'Boards' }).getByRole('tab');
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  const target = tabs.nth(1);
+  const before = Number((await target.locator('span.tabular-nums').textContent()) ?? '0');
+  const firstColumn = page.getByRole('tabpanel').getByRole('region').first();
+  const card = firstColumn.locator('article').first().getByRole('button');
+  const title = ((await card.textContent()) ?? '').trim();
+  await drag(page, card, target);
+  await expect(page.getByText(/^Also on /)).toBeVisible();
+  await expect(target.locator('span.tabular-nums')).toHaveText(String(before + 1));
+  await expect(firstColumn.getByRole('button', { name: title, exact: true })).toBeVisible();
+});
+
+test('keyboard moves, the column menu and the card check', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  const backlog = column(page, 'Backlog');
+  const card = backlog.locator('article').first().getByRole('button');
+  const title = ((await card.textContent()) ?? '').trim();
+
+  // Space lifts, arrow right moves to the next column, Space drops.
+  // dnd-kit handles each key on the next frame, so pause between keys.
+  await card.focus();
+  for (const key of ['Space', 'ArrowRight', 'Space']) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(150);
+  }
+  await expect(column(page, 'To do').getByRole('button', { name: title, exact: true })).toBeVisible();
+
+  // The round check completes the task, which moves it to Done (SPEC, completion).
+  await column(page, 'To do').getByRole('checkbox', { name: `Mark ${title} complete` }).click();
+  await expect(column(page, 'Done').getByRole('checkbox', { name: `Mark ${title} as not complete` })).toBeChecked();
+
+  // Rename a column and add one to its right from the column menu.
+  await page.getByRole('button', { name: 'Column options for Review' }).click();
+  const name = page.getByLabel('Column name');
+  await name.fill('Needs review');
+  await name.press('Enter');
+  await expect(column(page, 'Needs review')).toBeVisible();
+  await page.getByRole('button', { name: 'Column options for Needs review' }).click();
+  await page.getByRole('button', { name: 'Add column to the right' }).click();
+  await expect(column(page, 'New column')).toBeVisible();
 });
 
 test('the list view and the task panel', async ({ page }) => {

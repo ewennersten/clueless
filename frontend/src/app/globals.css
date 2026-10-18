@@ -254,8 +254,7 @@
     --radius-panel: 20px;
     --radius-card: 10px;
     --radius-input: 6px;
-    --lift: 5px 5px 0 0 var(--board-mark); /* drag only */
-    --block: 4px 4px 0 0 #000000; /* menus, popovers */
+    /* Offset blocks: shadow-lift (drag only, board mark) and shadow-block (menus). */
 
     --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
     --font-ui: 'Instrument Sans Variable', system-ui, sans-serif;
@@ -523,6 +522,56 @@
     font-weight: 600;
     font-variation-settings: 'wdth' 90;
   }
+}
+
+/*
+ * Toasts (sonner): a light pill with a hard offset block, by default black; a toast
+ * about a board passes --toast-block in that board's color. Errors use danger.
+ */
+[data-sonner-toaster] [data-sonner-toast] {
+  --normal-bg: var(--text);
+  --normal-text: var(--ink);
+  --normal-border: var(--text);
+  border-radius: 9999px;
+  box-shadow: 4px 4px 0 0 var(--toast-block, var(--canvas));
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 10px 16px;
+  width: auto;
+  min-height: 40px;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type='error'] {
+  --toast-block: var(--danger);
+}
+
+/* A check that pops when it fills (completion, checklist). */
+@keyframes check-pop {
+  from {
+    transform: scale(0.72);
+  }
+
+  to {
+    transform: scale(1);
+  }
+}
+
+/* Card pick-up: tilt, lift and grow the offset block in the board's mark color. */
+@keyframes card-lift {
+  from {
+    transform: none;
+    box-shadow: 0 0 0 0 var(--board-mark);
+  }
+
+  to {
+    transform: rotate(-2deg) translate(-2px, -4px);
+    box-shadow: 5px 5px 0 0 var(--board-mark);
+  }
+}
+
+.animate-card-lift {
+  animation: card-lift 120ms ease-out forwards;
 }
 
 /* Motion only answers an action; with reduced motion the end state applies at once. */
