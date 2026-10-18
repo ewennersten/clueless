@@ -41,7 +41,8 @@ back.
 
 ### Boards and columns
 - The hierarchy is free: the user creates boards, and each board has its own
-  user-created, named, reorderable columns.
+  user-created, named, reorderable columns. Columns are reordered by dragging their
+  header on the board, in board settings, or with Move left/right in the column menu.
 - A column may be flagged **"marks complete"** and may have an optional WIP limit and
   color.
 - Archiving a board never deletes its tasks. Tasks that end up on no board remain
@@ -88,7 +89,8 @@ back.
 ### Checklist
 - Toggling a parent item sets **all of its descendants** to the same state.
 - Unchecking a child unchecks all of its ancestors.
-- Checking the last unchecked child does **not** auto-check the parent.
+- Checking the last unchecked child does **not** auto-check the parent (decided with
+  the maintainer, 2026-10-18, although the design's motion table says it does).
 - Items can be reordered and re-parented.
 
 ### Custom properties
@@ -115,6 +117,14 @@ back.
   position.
 - Deleting an option removes it from every task value in the same transaction.
 - Archiving a property hides it everywhere but keeps its values.
+- A property's **type is fixed** when it is created; to change it, create a new
+  property (decided 2026-10-18).
+- A property may have a **default value** (same shape as a task value). A task
+  **created** on a board that shows the property starts with it; existing tasks, and
+  tasks later added to such a board, are not changed. With several boards at
+  creation, the first board that gives a value wins. Deleting the option or person a
+  default refers to clears it, and a config change that no longer allows it (a
+  narrower slider) drops it.
 
 ### People
 - A registry of people: display name, organization, email, aliases and notes.
@@ -203,7 +213,7 @@ shadcn/ui + Radix.
 - `board_columns(id, board_id, name, color_key, position, marks_complete, wip_limit, created_at, updated_at)`
 - `tasks(id, title, description_md, assignee_person_id, due_at, due_has_time, completed_at, source_meeting_id, source_quote, source_start_ms, source_end_ms, archived_at, created_at, updated_at)`
 - `board_tasks(board_id, task_id, column_id, position, added_at)`, PK `(board_id, task_id)`
-- `property_defs(id, name, type, config_json, position, archived_at, created_at, updated_at)`
+- `property_defs(id, name, type, config_json, default_json, position, archived_at, created_at, updated_at)`
 - `property_options(id, property_id, label, color_key, position)`
 - `board_properties(board_id, property_id, position, show_on_card, show_in_list)`
 - `task_property_values(task_id, property_id, value_json, updated_at)`, PK `(task_id, property_id)`
