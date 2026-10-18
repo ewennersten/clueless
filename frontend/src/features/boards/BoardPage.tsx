@@ -22,6 +22,7 @@ import { ListView } from './ListView';
 import { NewBoardDialog } from './NewBoardDialog';
 
 const LAST_BOARD_KEY = 'clueless.ui.lastBoard';
+const KEY_ESC = 'Esc';
 
 function rememberBoard(id: string) {
   try {
@@ -79,8 +80,10 @@ export function BoardPage() {
     return counts;
   }, [openTasks]);
 
-  const go = (id: string, nextMode: 'kanban' | 'list' = 'kanban') =>
+  const go = (id: string, nextMode: 'kanban' | 'list' = 'kanban') => {
+    setSettingsOpen(false);
     router.replace(`/board?id=${id}${nextMode === 'list' ? '&view=list' : ''}`);
+  };
 
   // Without an id, open the last board (or the first one).
   useEffect(() => {
@@ -103,6 +106,10 @@ export function BoardPage() {
   });
 
   useWindowKeydown((event) => {
+    if (event.key === 'Escape' && settingsOpen && !openTask && !document.querySelector('[data-radix-popper-content-wrapper], [role="dialog"]')) {
+      setSettingsOpen(false);
+      return;
+    }
     if (isTypingTarget(event.target) || !tabs.length) return;
     const index = tabs.findIndex((b) => b.id === boardId);
     if (event.metaKey && !event.altKey && !event.ctrlKey) {
@@ -228,35 +235,47 @@ export function BoardPage() {
               {board.archivedAt ? `${t('boards.archived')}, ` : ''}
               {t('board.openCount', { count: open })}, {t('board.columnCount', { count: view.columns.length })}
             </span>
+            {settingsOpen && <span className="text-[12px] font-semibold">{t('boardSettings.title')}</span>}
             <div className="flex-1" />
-            <div role="group" aria-label={t('board.viewMode')} className="flex gap-1">
-              <button type="button" aria-pressed={mode === 'kanban'} className={segment(mode === 'kanban')} onClick={() => go(board.id, 'kanban')}>
-                <Columns3 aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {t('board.kanban')}
+            {settingsOpen ? (
+              <button type="button" className={`${segment(true)} gap-1.5`} onClick={() => setSettingsOpen(false)}>
+                {t('boardSettings.done')}
+                <span className="text-[11px] font-semibold opacity-80">{KEY_ESC}</span>
               </button>
-              <button type="button" aria-pressed={mode === 'list'} className={segment(mode === 'list')} onClick={() => go(board.id, 'list')}>
-                <List aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {t('board.list')}
+            ) : (
+              <>
+              <div role="group" aria-label={t('board.viewMode')} className="flex gap-1">
+                <button type="button" aria-pressed={mode === 'kanban'} className={segment(mode === 'kanban')} onClick={() => go(board.id, 'kanban')}>
+                  <Columns3 aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {t('board.kanban')}
+                </button>
+                <button type="button" aria-pressed={mode === 'list'} className={segment(mode === 'list')} onClick={() => go(board.id, 'list')}>
+                  <List aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {t('board.list')}
+                </button>
+                <button type="button" disabled title={t('board.calendarLater')} className={`${segment(false)} cursor-not-allowed border-dashed`}>
+                  <Calendar aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {t('board.calendar')}
+                </button>
+              </div>
+              <span aria-hidden className="h-5 w-px bg-board-on" />
+              <button
+                type="button"
+                aria-label={t('board.settings')}
+                title={t('board.settings')}
+                className={`${pill(false)} w-7 justify-center`}
+                onClick={() => setSettingsOpen(true)}
+              >
+                <Settings2 aria-hidden className="h-4 w-4" strokeWidth={1.75} />
               </button>
-              <button type="button" disabled title={t('board.calendarLater')} className={`${segment(false)} cursor-not-allowed border-dashed`}>
-                <Calendar aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {t('board.calendar')}
-              </button>
-            </div>
-            <span aria-hidden className="h-5 w-px bg-board-on" />
-            <button
-              type="button"
-              aria-label={t('board.settings')}
-              title={t('board.settings')}
-              className={`${pill(false)} w-7 justify-center`}
-              onClick={() => setSettingsOpen(true)}
-            >
-              <Settings2 aria-hidden className="h-4 w-4" strokeWidth={1.75} />
-            </button>
+              </>
+            )}
           </header>
           <div className="mx-1.5 flex min-h-0 flex-1 flex-col rounded-t-[14px] bg-canvas px-2 pt-2">
             <div className="min-h-0 flex-1">
-              {mode === 'kanban' ? (
+              {settingsOpen ? (
+                <BoardSettings view={view} />
+              ) : mode === 'kanban' ? (
                 <KanbanView
                 view={view}
                 boards={allBoards}
@@ -273,7 +292,6 @@ export function BoardPage() {
         </section>
       </KanbanDnd>
       {openTask && <TaskPanel taskId={openTask} boardId={board.id} onClose={() => setOpenTask(null)} />}
-      {settingsOpen && <BoardSettings view={view} onClose={() => setSettingsOpen(false)} />}
       {newBoardDialog}
       {archivedDialog}
     </div>

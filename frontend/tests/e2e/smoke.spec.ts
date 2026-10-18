@@ -204,6 +204,37 @@ test('task drawer: checklist cascade, add to board with B, comments', async ({ p
   await expect(drawer.getByText('Drawer comment')).toBeVisible();
 });
 
+test('board settings and the property library', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  await page.getByRole('button', { name: 'Board settings' }).click();
+  const settings = page.getByRole('region', { name: 'Board settings' });
+
+  // Show "Blocked" on cards: it appears on the board's cards once there is a value.
+  const onCards = settings.getByRole('checkbox', { name: 'Show Blocked on cards' });
+  await onCards.click();
+  await expect(onCards).toBeChecked();
+
+  // Rename the board; the tab and band follow.
+  const name = settings.getByLabel('Board name');
+  await name.fill('Launch');
+  await name.press('Enter');
+  await expect(page.getByRole('tab', { name: /^Launch/ })).toBeVisible();
+
+  // A new select property with an option, from the library.
+  const library = page.getByRole('region', { name: 'Property library' });
+  await library.getByRole('button', { name: 'New property' }).click();
+  await library.getByLabel('Name').fill('Phase');
+  await library.getByRole('radio', { name: /^Select/ }).click();
+  await library.getByRole('button', { name: 'Create property' }).click();
+  await library.getByPlaceholder('New option').fill('Discovery');
+  await library.getByRole('button', { name: 'Add option' }).click();
+  await expect(library.getByRole('textbox', { name: 'Option', exact: true })).toHaveValue('Discovery');
+
+  // Done (or Esc) returns to the board.
+  await page.getByRole('button', { name: /^Done/ }).click();
+  await expect(page.getByRole('button', { name: 'Board settings' })).toBeVisible();
+});
+
 test('folder tabs switch boards, by click and with the keyboard', async ({ page }) => {
   await page.getByRole('link', { name: 'Boards', exact: true }).click();
   const tabs = page.getByRole('tablist', { name: 'Boards' }).getByRole('tab');
