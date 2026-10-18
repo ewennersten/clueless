@@ -108,13 +108,17 @@ interface TabProps {
   /** A card is dragged over this tab: lift it, light its top edge, say what happens. */
   dropOver?: boolean;
   dropRef?: (el: HTMLElement | null) => void;
+  /** Just received a card: bump. */
+  bumped?: boolean;
 }
 
-function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown, buttonRef, dropOver, dropRef }: TabProps) {
+function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown, buttonRef, dropOver, dropRef, bumped }: TabProps) {
   const { t } = useTranslation();
   const height = active ? TAB_HEIGHT.active : TAB_HEIGHT.inactive;
   return (
-    <span ref={dropRef} className={`relative flex min-w-0 shrink items-end ${index === 0 ? '' : '-ml-[18px]'}`} style={{ zIndex: active ? count + 1 : count - index }}>
+    <span
+      ref={dropRef}
+      className={`relative flex min-w-0 shrink items-end ${index === 0 ? '' : '-ml-[18px]'} ${bumped ? 'animate-[tab-bump_320ms_var(--ease-snap)]' : ''}`} style={{ zIndex: active ? count + 1 : count - index }}>
       <button
         ref={buttonRef}
         id={tabId(board.id)}
@@ -156,6 +160,6 @@ function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown
 }
 
 function DroppableTab(props: TabProps) {
-  const { setNodeRef, isOver } = useTabDrop(props.board.id, props.active);
-  return <Tab {...props} dropRef={setNodeRef} dropOver={isOver} />;
+  const { setNodeRef, isOver, bumped } = useTabDrop(props.board.id, props.active);
+  return <Tab {...props} dropRef={setNodeRef} dropOver={isOver} bumped={bumped} />;
 }

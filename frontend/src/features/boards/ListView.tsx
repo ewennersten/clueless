@@ -11,6 +11,7 @@ import type { Person } from '@/bindings/Person';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { useMutate } from '@/features/data';
 import { CompleteCheck } from '@/features/tasks/TaskCard';
+import { useSetCompleted } from '@/features/tasks/useSetCompleted';
 import { Button, Empty, personName } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
@@ -118,6 +119,7 @@ export function ListView({
   const mutate = useMutate();
   const [settings, setSettings] = useState<ListSettings>(view.listSettings);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const setCompleted = useSetCompleted();
 
   // Follow saved settings (another board, or a save that came back).
   useEffect(() => setSettings(view.listSettings), [view.board.id, view.listSettings]);
@@ -248,7 +250,7 @@ export function ListView({
                         <CompleteCheck
                           done={card.task.completedAt !== null}
                           title={card.task.title}
-                          onToggle={() => void mutate(() => clueless.tasks.setCompleted(card.task.id, card.task.completedAt === null))}
+                          onToggle={() => void setCompleted(card.task.id, card.task.title, card.task.completedAt === null)}
                         />
                       </span>
                       {visible.map((field) => (

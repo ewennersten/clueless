@@ -27,6 +27,7 @@ import { clueless } from '@/lib/api/clueless';
 
 import { Checklist } from './Checklist';
 import { Avatar, CompleteCheck } from './TaskCard';
+import { useSetCompleted } from './useSetCompleted';
 
 const KEY_B = 'B';
 
@@ -285,6 +286,13 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
   const [addBoardOpen, setAddBoardOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const titleRef = useRef<HTMLTextAreaElement>(null);
+  const setCompleted = useSetCompleted();
+  // Closing slides the drawer out first (160 ms, ease-in), unless motion is reduced.
+  const [closing, setClosing] = useState(false);
+  const close = () => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) onClose();
+    else setClosing(true);
+  };
 
   useEffect(() => {
     if (!detail) return;
@@ -295,7 +303,7 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
   // Esc closes (unless a menu or picker is open, which takes Esc first); B adds to a board.
   useWindowKeydown((event) => {
     if (document.querySelector('[data-radix-popper-content-wrapper]')) return;
-    if (event.key === 'Escape') onClose();
+    if (event.key === 'Escape') close();
     else if (event.key.toLowerCase() === 'b' && !event.metaKey && !event.ctrlKey && !event.altKey && !isTypingTarget(event.target)) {
       event.preventDefault();
       setAddBoardOpen(true);
@@ -334,7 +342,10 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
   return (
     <aside
       aria-label={t('task.panel')}
-      className="absolute bottom-0 right-0 top-0 z-40 flex w-[468px] max-w-full animate-[drawer-in_220ms_var(--ease-snap)] flex-col rounded-tl-panel border-l border-t border-line-strong bg-surface-1 shadow-[-6px_0_0_0_var(--canvas)]"
+      onAnimationEnd={(e) => closing && e.target === e.currentTarget && onClose()}
+      className={`absolute bottom-0 right-0 top-0 z-40 flex w-[468px] max-w-full ${
+        closing ? 'animate-[drawer-out_160ms_ease-in_forwards]' : 'animate-[drawer-in_220ms_var(--ease-snap)]'
+      } flex-col rounded-tl-panel border-l border-t border-line-strong bg-surface-1 shadow-[-6px_0_0_0_var(--canvas)]`}
     >
       <div
         data-color={colorKey(current?.colorKey)}
@@ -384,7 +395,7 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
             type="button"
             aria-label={t('common.close')}
             title={t('common.close')}
-            onClick={onClose}
+            onClick={close}
             className="flex h-[26px] w-[26px] items-center justify-center rounded-lg text-fg-muted hover:bg-surface-2 hover:text-fg"
           >
             <X aria-hidden className="h-4 w-4" strokeWidth={1.75} />
@@ -394,7 +405,7 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
 
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pb-6 pt-4">
         <div className="flex items-start gap-2.5">
-          <CompleteCheck done={done} title={task.title} size={20} onToggle={() => void mutate(() => clueless.tasks.setCompleted(task.id, !done))} />
+          <CompleteCheck done={done} title={task.title} size={20} onToggle={() => void setCompleted(task.id, task.title, !done)} />
           <textarea
             ref={titleRef}
             rows={1}

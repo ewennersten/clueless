@@ -30,13 +30,13 @@ export function TabShape({
 }) {
   return (
     <>
-      <svg viewBox="0 0 26 34" preserveAspectRatio="none" aria-hidden className={`block w-[26px] shrink-0 ${fill}`} style={{ height }}>
+      <svg viewBox="0 0 26 34" preserveAspectRatio="none" aria-hidden className={`block w-[26px] shrink-0 transition-[height] duration-[120ms] ease-snap ${fill}`} style={{ height }}>
         <path d={LEFT} />
       </svg>
-      <span className={`flex min-w-0 items-center gap-[7px] px-[3px] ${body}`} style={{ height }}>
+      <span className={`flex min-w-0 items-center gap-[7px] px-[3px] transition-[height] duration-[120ms] ease-snap ${body}`} style={{ height }}>
         {children}
       </span>
-      <svg viewBox="0 0 26 34" preserveAspectRatio="none" aria-hidden className={`block w-[26px] shrink-0 ${fill}`} style={{ height }}>
+      <svg viewBox="0 0 26 34" preserveAspectRatio="none" aria-hidden className={`block w-[26px] shrink-0 transition-[height] duration-[120ms] ease-snap ${fill}`} style={{ height }}>
         <path d={RIGHT} />
       </svg>
     </>

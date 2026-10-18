@@ -570,6 +570,51 @@
   }
 }
 
+@keyframes drawer-out {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Switching boards: the workspace is revealed top to bottom as the folder opens. */
+@keyframes folder-reveal {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+/* A folder tab that just received a card bumps up and settles. */
+@keyframes tab-bump {
+  0% {
+    transform: translateY(0);
+  }
+
+  40% {
+    transform: translateY(-6px);
+  }
+
+  70% {
+    transform: translateY(1px);
+  }
+
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* Menus, pickers and popovers open with the palette's reveal (no fade, no scrim). */
+[data-radix-popper-content-wrapper] > [data-state='open'] {
+  animation: palette-in 140ms ease-out;
+}
+
 /* A check that pops when it fills (completion, checklist). */
 @keyframes check-pop {
   from {

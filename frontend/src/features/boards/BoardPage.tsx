@@ -1,5 +1,6 @@
 'use client';
 
+import { motion } from 'framer-motion';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -239,7 +240,14 @@ export function BoardPage() {
           data-color={colorKey(board.colorKey)}
           className="relative z-[2] mx-2 flex min-h-0 flex-1 flex-col rounded-t-2xl bg-board"
         >
-          <header className="flex h-[54px] shrink-0 items-center gap-3 pl-[18px] pr-3.5 text-board-on">
+          {/* Switching boards opens the folder: the band settles to its height on a spring. */}
+          <motion.header
+            key={board.id}
+            initial={{ height: 46 }}
+            animate={{ height: 54 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+            className="flex shrink-0 items-center gap-3 pl-[18px] pr-3.5 text-board-on"
+          >
             <h1 className="truncate font-display text-[22px] font-[750] leading-[26px] [font-variation-settings:'wdth'_85,'opsz'_24]">{board.name}</h1>
             <span className="whitespace-nowrap text-[12px] font-semibold">
               {board.archivedAt ? `${t('boards.archived')}, ` : ''}
@@ -280,8 +288,11 @@ export function BoardPage() {
               </button>
               </>
             )}
-          </header>
-          <div className="mx-1.5 flex min-h-0 flex-1 flex-col rounded-t-[14px] bg-canvas px-2 pt-2">
+          </motion.header>
+          <div
+            key={board.id}
+            className="mx-1.5 flex min-h-0 flex-1 animate-[folder-reveal_220ms_var(--ease-snap)_60ms_both] flex-col rounded-t-[14px] bg-canvas px-2 pt-2"
+          >
             <div className="min-h-0 flex-1">
               {settingsOpen ? (
                 <BoardSettings view={view} />

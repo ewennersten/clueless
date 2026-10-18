@@ -152,6 +152,8 @@
     "inList": "Lista"
   },
   "task": {
+    "completedToast": "Klar: {{title}}",
+    "undo": "Ångra",
     "onBoards": "På tavlor",
     "columnOn": "Kolumn på {{board}}",
     "removeFromNamed": "Ta bort från {{board}}",

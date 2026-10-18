@@ -94,6 +94,8 @@ interface KanbanDndState {
   activeHeight: number;
   /** The board tab the card is over, if any. */
   overBoardId: string | null;
+  /** The board tab that just received a card (it bumps). */
+  bumpedBoardId: string | null;
 }
 
 const Ctx = createContext<KanbanDndState | null>(null);
@@ -110,7 +112,7 @@ export function useTabDrop(boardId: string, disabled: boolean) {
   // Always registered (only the pointer-within check picks it), so its rect is measured
   // when a drag starts.
   const { setNodeRef, isOver } = useDroppable({ id: `${BOARD_PREFIX}${boardId}`, disabled });
-  return { setNodeRef, isOver: isOver && !!state?.activeId };
+  return { setNodeRef, isOver: isOver && !!state?.activeId, bumped: state?.bumpedBoardId === boardId };
 }
 
 export function KanbanDnd({
@@ -131,6 +133,7 @@ export function KanbanDnd({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [activeHeight, setActiveHeight] = useState(58);
   const [overBoardId, setOverBoardId] = useState<string | null>(null);
+  const [bumpedBoardId, setBumpedBoardId] = useState<string | null>(null);
   const origin = useRef<string | undefined>(undefined);
 
   // Follow the server state whenever no drag is in progress.
@@ -222,6 +225,8 @@ export function KanbanDnd({
       }
       const membership = await mutate(() => clueless.tasks.addToBoard(id, { boardId, placement: { kind: 'end' } }));
       if (membership) {
+        setBumpedBoardId(boardId);
+        window.setTimeout(() => setBumpedBoardId(null), 400);
         const target = await clueless.boards.view(boardId).catch(() => null);
         const column = target?.columns.find((c) => c.id === membership.columnId)?.name ?? '';
         // The toast's offset block takes the touched board's color.
@@ -266,7 +271,7 @@ export function KanbanDnd({
   const active = activeId ? cards.get(activeId) : undefined;
 
   return (
-    <Ctx.Provider value={{ layout, activeId, activeHeight, overBoardId }}>
+    <Ctx.Provider value={{ layout, activeId, activeHeight, overBoardId, bumpedBoardId }}>
       <DndContext
         sensors={sensors}
         collisionDetection={collision}

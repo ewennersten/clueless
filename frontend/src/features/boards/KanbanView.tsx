@@ -14,6 +14,7 @@ import type { Person } from '@/bindings/Person';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { useMutate } from '@/features/data';
 import { CardTitle, TaskCard } from '@/features/tasks/TaskCard';
+import { useSetCompleted } from '@/features/tasks/useSetCompleted';
 import { Kbd } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
@@ -34,8 +35,8 @@ interface Shared {
 }
 
 function useToggleComplete() {
-  const mutate = useMutate();
-  return (card: TaskSummary) => mutate(() => clueless.tasks.setCompleted(card.task.id, card.task.completedAt === null));
+  const setCompleted = useSetCompleted();
+  return (card: TaskSummary) => setCompleted(card.task.id, card.task.title, card.task.completedAt === null);
 }
 
 /** A card in the overlay while dragging: same look, lifted. */

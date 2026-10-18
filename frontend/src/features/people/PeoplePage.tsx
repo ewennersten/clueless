@@ -17,6 +17,7 @@ import { colorKey } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { Avatar, CompleteCheck } from '@/features/tasks/TaskCard';
 import { TaskPanel } from '@/features/tasks/TaskPanel';
+import { useSetCompleted } from '@/features/tasks/useSetCompleted';
 import { Button, PageHeader, personName, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
@@ -112,9 +113,9 @@ function Aliases({ aliases, onSave }: { aliases: string[]; onSave: (next: string
 
 function AssignedTasks({ person, onOpen }: { person: Person; onOpen: (id: string) => void }) {
   const { t } = useTranslation();
-  const mutate = useMutate();
   const { data: tasks = [] } = useCluelessQuery(() => clueless.tasks.list({ assigneePersonId: person.id, includeCompleted: false }), [person.id]);
   const { data: boards = [] } = useCluelessQuery(() => clueless.boards.list(true), []);
+  const setCompleted = useSetCompleted();
   return (
     <section aria-labelledby="assigned-heading" className="flex flex-col gap-1.5">
       <h3 id="assigned-heading" className="flex items-center gap-2 text-[13px] font-[650] text-fg-muted">
@@ -124,7 +125,7 @@ function AssignedTasks({ person, onOpen }: { person: Person; onOpen: (id: string
       {tasks.length === 0 && <p className="text-[12px] text-fg-subtle">{t('people.noAssigned')}</p>}
       {tasks.map((card) => (
         <div key={card.task.id} className="flex h-9 items-center gap-2 rounded-lg px-1.5 hover:bg-surface-2">
-          <CompleteCheck done={false} title={card.task.title} onToggle={() => void mutate(() => clueless.tasks.setCompleted(card.task.id, true))} />
+          <CompleteCheck done={false} title={card.task.title} onToggle={() => void setCompleted(card.task.id, card.task.title, true)} />
           <button type="button" onClick={() => onOpen(card.task.id)} className="min-w-0 flex-1 truncate text-left font-medium">
             {card.task.title}
           </button>

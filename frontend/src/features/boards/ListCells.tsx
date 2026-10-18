@@ -20,6 +20,7 @@ import { colorKey, swatchClass } from '@/features/colors';
 import { useMutate } from '@/features/data';
 import { Avatar, DueChip } from '@/features/tasks/TaskCard';
 import { CHIP } from '@/features/tasks/PropertyValue';
+import { useSetCompleted } from '@/features/tasks/useSetCompleted';
 import { personName } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
@@ -280,6 +281,7 @@ export function Cell({
 }) {
   const { t, i18n } = useTranslation();
   const mutate = useMutate();
+  const setCompleted = useSetCompleted();
   // rawValue only reads the view for the column field.
   const value = field.kind === 'column' && !view ? null : rawValue(card, field, { view: view as BoardView, boards, people });
   const task = card.task;
@@ -403,7 +405,7 @@ export function Cell({
         <SquareCheck
           checked={value === true}
           label={label}
-          onToggle={() => mutate(() => clueless.tasks.setCompleted(task.id, value !== true))}
+          onToggle={() => void setCompleted(task.id, task.title, value !== true)}
         />
       );
     case 'due':

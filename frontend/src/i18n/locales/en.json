@@ -152,6 +152,8 @@
     "inList": "List"
   },
   "task": {
+    "completedToast": "Completed: {{title}}",
+    "undo": "Undo",
     "onBoards": "On boards",
     "columnOn": "Column on {{board}}",
     "removeFromNamed": "Remove from {{board}}",
