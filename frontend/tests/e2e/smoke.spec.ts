@@ -274,6 +274,15 @@ test('board settings and the property library', async ({ page }) => {
   // Done (or Esc) returns to the board.
   await page.getByRole('button', { name: /^Done/ }).click();
   await expect(page.getByRole('button', { name: 'Board settings' })).toBeVisible();
+
+  // The drawer lists the board's properties; one the board doesn't show is added by hand.
+  await column(page, 'Backlog').locator('article').first().getByRole('button').click();
+  const drawer = page.getByRole('complementary', { name: 'Task details' });
+  await expect(drawer.getByText('Blocked', { exact: true })).toBeVisible();
+  await expect(drawer.getByText('Phase', { exact: true })).toHaveCount(0);
+  await drawer.getByRole('button', { name: 'Add property' }).click();
+  await page.getByRole('option', { name: /^Phase/ }).click();
+  await expect(drawer.getByText('Phase', { exact: true })).toBeVisible();
 });
 
 test('Cmd+K finds a task and opens it; quick add reads tokens', async ({ page }) => {

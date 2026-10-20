@@ -160,6 +160,7 @@
     "columnOn": "Column on {{board}}",
     "removeFromNamed": "Remove from {{board}}",
     "addToBoardButton": "Add to board",
+    "addProperty": "Add property",
     "moreActions": "More actions",
     "archivedNote": "This task is archived. Restore it from More actions.",
     "descriptionPlaceholder": "Add a description",

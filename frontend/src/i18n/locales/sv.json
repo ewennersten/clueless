@@ -160,6 +160,7 @@
     "columnOn": "Kolumn på {{board}}",
     "removeFromNamed": "Ta bort från {{board}}",
     "addToBoardButton": "Lägg till på tavla",
+    "addProperty": "Lägg till egenskap",
     "moreActions": "Fler åtgärder",
     "archivedNote": "Uppgiften är arkiverad. Återställ den under Fler åtgärder.",
     "descriptionPlaceholder": "Lägg till en beskrivning",

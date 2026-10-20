@@ -15,6 +15,7 @@ import type { Board } from '@/bindings/Board';
 import type { BoardView } from '@/bindings/BoardView';
 import type { Comment } from '@/bindings/Comment';
 import type { Membership } from '@/bindings/Membership';
+import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { Cell, Picker } from '@/features/boards/ListCells';
 import { propertyField, type Field } from '@/features/boards/listFields';
@@ -128,19 +129,20 @@ function OnBoards({
   taskId,
   memberships,
   boards,
+  views,
   addOpen,
   onAddOpen,
 }: {
   taskId: string;
   memberships: Membership[];
   boards: Board[];
+  /** The views of the task's boards, in membership order. */
+  views: BoardView[] | undefined;
   addOpen: boolean;
   onAddOpen: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const mutate = useMutate();
-  const boardIds = memberships.map((m) => m.boardId).join(',');
-  const { data: views } = useCluelessQuery<BoardView[]>(() => Promise.all(memberships.map((m) => clueless.boards.view(m.boardId))), [boardIds]);
   const available = boards.filter((b) => !b.archivedAt && !memberships.some((m) => m.boardId === b.id));
   const swatch = (key: string | null, done: boolean) => (key ? 'bg-board' : done ? 'bg-success' : 'bg-line-strong');
 
@@ -285,6 +287,14 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
   const [description, setDescription] = useState('');
   const [addBoardOpen, setAddBoardOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  // Properties picked with "Add property" for this task while the drawer is open.
+  const [extra, setExtra] = useState<string[]>([]);
+  useEffect(() => setExtra([]), [taskId]);
+  const memberships = detail?.memberships ?? [];
+  const { data: views } = useCluelessQuery<BoardView[]>(
+    () => Promise.all(memberships.map((m) => clueless.boards.view(m.boardId))),
+    [memberships.map((m) => m.boardId).join(',')],
+  );
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const setCompleted = useSetCompleted();
   // Closing slides the drawer out first (160 ms, ease-in), unless motion is reduced.
@@ -333,10 +343,22 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
     checklistTotal: detail.checklist.length,
     checklistDone: detail.checklist.filter((i) => i.done).length,
   };
+  // The properties the task's boards show (this board's first), then any the task has a
+  // value for, then those added here; the rest of the library is one click away.
+  const ordered = [...(views ?? [])].sort((a, b) => Number(b.board.id === current?.id) - Number(a.board.id === current?.id));
+  const shownIds = [
+    ...new Set([
+      ...ordered.flatMap((v) => v.properties.map((p) => p.property.id)),
+      ...detail.values.filter((v) => v.value !== null).map((v) => v.propertyId),
+      ...extra,
+    ]),
+  ];
+  const shown = shownIds.map((id) => properties.find((p) => p.id === id)).filter((p): p is PropertyDef => !!p);
+  const others = properties.filter((p) => !shownIds.includes(p.id));
   const fields: { field: Field; label: string }[] = [
     { field: { key: 'assignee', kind: 'assignee' }, label: t('task.assignee') },
     { field: { key: 'due', kind: 'due' }, label: t('task.due') },
-    ...properties.map((p) => ({ field: { key: propertyField(p.id), kind: p.type, property: p } as Field, label: p.name })),
+    ...shown.map((p) => ({ field: { key: propertyField(p.id), kind: p.type, property: p } as Field, label: p.name })),
   ];
 
   return (
@@ -440,6 +462,34 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
               </span>
             </div>
           ))}
+          {others.length > 0 && (
+            <span className="col-start-2">
+              <Picker
+                label={t('task.addProperty')}
+                selected={[]}
+                items={others.map((p) => ({
+                  id: p.id,
+                  label: p.name,
+                  render: (
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate">{p.name}</span>
+                      <span className="truncate text-[12px] text-fg-subtle">{t(`propertyTypes.${p.type}`)}</span>
+                    </span>
+                  ),
+                }))}
+                onPick={([id]) => id && setExtra((current) => [...current, id])}
+                trigger={
+                  <button
+                    type="button"
+                    className="flex h-[26px] items-center gap-1.5 rounded-lg px-1.5 text-[12px] font-semibold text-fg-subtle hover:bg-surface-2 hover:text-fg"
+                  >
+                    <Plus aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {t('task.addProperty')}
+                  </button>
+                }
+              />
+            </span>
+          )}
         </div>
 
         <section className="flex flex-col gap-1.5">
@@ -457,7 +507,7 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
         </section>
 
         <Checklist taskId={task.id} items={detail.checklist} />
-        <OnBoards taskId={task.id} memberships={detail.memberships} boards={boards} addOpen={addBoardOpen} onAddOpen={setAddBoardOpen} />
+        <OnBoards taskId={task.id} memberships={detail.memberships} boards={boards} views={views} addOpen={addBoardOpen} onAddOpen={setAddBoardOpen} />
         <Source quote={task.sourceQuote} />
         <Comments taskId={task.id} comments={detail.comments} meName={t('people.me')} />
         <ActivityList taskId={task.id} />
