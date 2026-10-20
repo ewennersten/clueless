@@ -142,6 +142,14 @@ back.
   completed, or a select, person or checkbox property; default: column) and hidden
   fields. Fields are `title`, `column`, `due`, `assignee`, `completed`, `boards` or
   `property:<id>`; unknown fields are rejected. Every cell edits its value inline.
+- **Card fields** (decided 2026-10-20): each board chooses which fields its cards
+  show: the built-in assignee, due date, description and checklist progress
+  (`board_card_settings`; default all but the description) and its properties
+  (`show_on_card`). A task can show or hide any field, a property not on the board
+  included, from the eye on each field in the drawer; that choice holds on every
+  board the task is on (`task_card_fields`) until it is reset to follow the boards.
+  A shown field without a value keeps a dashed empty place; the description shows
+  in full. Completed cards keep only the due date and assignee they have.
 - **Global:** All tasks (every task, including ones on no board) and My day (phase 3).
 
 ### Phase 3 extras
@@ -223,6 +231,9 @@ shadcn/ui + Radix.
 - `property_options(id, property_id, label, color_key, position)`
 - `board_properties(board_id, property_id, position, show_on_card, show_in_list)`
 - `task_property_values(task_id, property_id, value_json, updated_at)`, PK `(task_id, property_id)`
+- `board_view_settings(board_id, list_json, updated_at)`
+- `board_card_settings(board_id, card_json, updated_at)`
+- `task_card_fields(task_id, field, show, updated_at)`, PK `(task_id, field)`
 - `checklist_items(id, task_id, parent_id, text, done, position, created_at, updated_at)`
 - `comments(id, task_id, body_md, created_at, updated_at)`
 - `activity_log(id, task_id, entity_type, entity_id, action, payload_json, created_at)`

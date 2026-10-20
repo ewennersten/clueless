@@ -12,10 +12,10 @@ each phase.
 - The design handoff is the Claude Design canvas
   https://claude.ai/artifact/EHfHXovwbeuk3M52n8bDzy (read it with the Artifact tool;
   `Handoff.dc.html` has the tokens, tab path and motion spec).
-- Green: `cargo test -p clueless-core` (74), `cargo test -p clueless --lib` (247),
+- Green: `cargo test -p clueless-core` (78), `cargo test -p clueless --lib` (247),
   clippy (core `-D warnings`; the app crate has the same warnings as at the end of 1A),
   `pnpm build`, `pnpm lint`, `pnpm check:style`, `pnpm check:i18n`,
-  `pnpm test:e2e` (14 tests), `pnpm test:screens` (22 screenshots).
+  `pnpm test:e2e` (17 tests), `pnpm test:screens` (22 screenshots).
 
 ## What exists (1B)
 - Tokens from the handoff (contrast A) in `globals.css`, mapped in Tailwind; fonts
@@ -33,6 +33,10 @@ each phase.
 - Property default values (`property_defs.default_json`, set via
   `property_update { defaultValue }`, applied in `properties::apply_defaults` when a
   task is created); edited in the library with the list view's cells.
+- Card fields: built-in fields per board (`board_card_settings`, command
+  `board_card_field_set`) and per-task overrides on every board (`task_card_fields`,
+  `task_card_field_set`); resolved in `features/tasks/cardFields.ts`, edited in board
+  settings and with the eyes in the drawer.
 - List view (`ListView.tsx`, `ListCells.tsx`, `ListToolbar.tsx`, `listFields.ts`) with
   `ListSettings` saved per board in `board_view_settings` (new command
   `board_list_settings_set`).
