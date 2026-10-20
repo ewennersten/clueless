@@ -242,8 +242,9 @@ export function BoardPage() {
           className="relative z-[2] mx-2 flex min-h-0 flex-1 flex-col rounded-t-2xl bg-board"
         >
           {/* Switching boards opens the folder: the band settles to its height on a spring. */}
+          {/* Distinct keys: siblings sharing one key leave stale copies behind on a switch. */}
           <motion.header
-            key={board.id}
+            key={`band:${board.id}`}
             initial={{ height: 46 }}
             animate={{ height: 54 }}
             transition={{ type: 'spring', stiffness: 520, damping: 34 }}
@@ -291,7 +292,7 @@ export function BoardPage() {
             )}
           </motion.header>
           <div
-            key={board.id}
+            key={`body:${board.id}`}
             className="mx-1.5 flex min-h-0 flex-1 animate-[folder-reveal_220ms_var(--ease-snap)_60ms_both] flex-col rounded-t-[14px] bg-canvas px-2 pt-2"
           >
             <div className="min-h-0 flex-1">

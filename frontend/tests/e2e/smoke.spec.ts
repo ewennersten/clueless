@@ -307,6 +307,13 @@ test('folder tabs switch boards, by click and with the keyboard', async ({ page 
   await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Meta+]');
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+  // Back and forth leaves one band and one workspace, never stale copies.
+  for (const n of [1, 0, 1, 0]) await tabs.nth(n).click();
+  const panel = page.getByRole('tabpanel');
+  await expect(panel.getByRole('heading', { level: 1 })).toHaveCount(1);
+  const band = (await panel.locator('header').first().getByText(/ columns?$/).textContent()) ?? '';
+  const columns = Number(/(\d+) columns?$/.exec(band)?.[1]);
+  await expect(panel.locator('section[data-col]')).toHaveCount(columns);
   // The view chord V then L switches to the list.
   await page.keyboard.press('v');
   await page.keyboard.press('l');
