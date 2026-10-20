@@ -84,7 +84,9 @@ Run in a normal terminal from `~/Developer/clueless/frontend`.
 ## Gotchas
 - Run `cargo fmt -p clueless-core`, not `--all` (the legacy crate is unformatted).
 - `pnpm build` writes `.next` and breaks a running `pnpm dev`; delete `.next` and
-  restart dev afterwards.
+  restart dev afterwards. Never delete `.next` while `pnpm tauri:dev` runs: that dev
+  server (port 3118) then serves 404s for its chunks. `pnpm test:e2e` reuses a server
+  already on 3118, so run e2e with tauri:dev stopped (or after restarting it).
 - e2e timing: dnd-kit swallows clicks for 50 ms after a drop and handles keys on the
   next frame, so tests pause briefly after drops and between drag keys.
 - i18n edits: targeted inserts keep the JSON layout; re-dumping the whole file reflows
