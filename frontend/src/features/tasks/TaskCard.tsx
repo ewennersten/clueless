@@ -2,8 +2,8 @@
 
 /**
  * The task card from the design: a round completion check, the title, the description
- * when shown, and a meta row with the card's properties, due date, checklist progress
- * and assignee. Which fields show is the board's choice unless the task overrides it
+ * and checklist when shown (items check from the card), and a meta row with the
+ * card's properties, due date and assignee. Which fields show is the board's choice unless the task overrides it
  * (cardFields.ts); a shown field without a value keeps a dashed place. Tasks on more
  * than one board carry small index tabs in each board's mark color.
  */
@@ -19,6 +19,7 @@ import { COLOR_KEYS, colorKey } from '@/features/colors';
 import { PropertyValueView } from '@/features/tasks/PropertyValue';
 import { justCompleted } from '@/features/tasks/useSetCompleted';
 import { cardProperties, cardShows, type CardDefaults } from '@/features/tasks/cardFields';
+import { CardChecklist } from '@/features/tasks/Checklist';
 import { personName } from '@/features/ui';
 
 /** Max index tabs on a card before "+n". */
@@ -201,7 +202,8 @@ export const TaskCard = forwardRef<HTMLElement, TaskCardProps>(function TaskCard
           {description || t('card.noDescription')}
         </p>
       )}
-      {(properties.length > 0 || showDue || showChecklist || showAssignee) && (
+      {showChecklist && card.checklist.length > 0 && <CardChecklist items={card.checklist} />}
+      {(properties.length > 0 || showDue || (showChecklist && card.checklist.length === 0) || showAssignee) && (
         <div className="flex min-h-[18px] flex-wrap items-center gap-[5px]">
           {properties.map((property) =>
             card.values[property.id] != null ? (
@@ -220,21 +222,11 @@ export const TaskCard = forwardRef<HTMLElement, TaskCardProps>(function TaskCard
                 <Calendar aria-hidden className="h-3 w-3" strokeWidth={1.75} />
               </EmptyPlace>
             ))}
-          {showChecklist &&
-            (card.checklistTotal > 0 ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-fg-muted" title={t('checklist.title')}>
-                <span className="flex h-1 w-[22px] rounded-sm bg-surface-4">
-                  <span className="h-1 rounded-sm bg-fg-muted" style={{ width: `${(22 * card.checklistDone) / card.checklistTotal}px` }} />
-                </span>
-                <span className="tabular-nums">
-                  {card.checklistDone}/{card.checklistTotal}
-                </span>
-              </span>
-            ) : (
-              <EmptyPlace label={t('card.noChecklist')}>
-                <ListChecks aria-hidden className="h-3 w-3" strokeWidth={1.75} />
-              </EmptyPlace>
-            ))}
+          {showChecklist && card.checklist.length === 0 && (
+            <EmptyPlace label={t('card.noChecklist')}>
+              <ListChecks aria-hidden className="h-3 w-3" strokeWidth={1.75} />
+            </EmptyPlace>
+          )}
           <span className="flex-1" />
           {showAssignee &&
             (assignee ? (

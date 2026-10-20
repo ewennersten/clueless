@@ -531,6 +531,7 @@ export class Engine {
         values,
         checklistTotal: items.length,
         checklistDone: items.filter((c) => c.done).length,
+        checklist: this.checklistOf(task.id),
         cardFields: { ...(this.db.taskCardFields[task.id] ?? {}) },
       };
     });

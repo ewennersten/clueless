@@ -12,10 +12,10 @@ each phase.
 - The design handoff is the Claude Design canvas
   https://claude.ai/artifact/EHfHXovwbeuk3M52n8bDzy (read it with the Artifact tool;
   `Handoff.dc.html` has the tokens, tab path and motion spec).
-- Green: `cargo test -p clueless-core` (78), `cargo test -p clueless --lib` (247),
+- Green: `cargo test -p clueless-core` (79), `cargo test -p clueless --lib` (247),
   clippy (core `-D warnings`; the app crate has the same warnings as at the end of 1A),
   `pnpm build`, `pnpm lint`, `pnpm check:style`, `pnpm check:i18n`,
-  `pnpm test:e2e` (17 tests), `pnpm test:screens` (22 screenshots).
+  `pnpm test:e2e` (18 tests), `pnpm test:screens` (22 screenshots).
 
 ## What exists (1B)
 - Tokens from the handoff (contrast A) in `globals.css`, mapped in Tailwind; fonts

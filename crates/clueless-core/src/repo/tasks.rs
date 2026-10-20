@@ -5,7 +5,8 @@ use sqlx::SqliteConnection;
 
 use crate::activity::{self, Changes};
 use crate::model::{
-    CreateTaskInput, Membership, Task, TaskDetail, TaskFilter, TaskSummary, UpdateTaskInput,
+    ChecklistItem, CreateTaskInput, Membership, Task, TaskDetail, TaskFilter, TaskSummary,
+    UpdateTaskInput,
 };
 use crate::repo::{board_tasks, cards, checklist, comments, people, properties, required};
 use crate::util::{new_id, now_iso};
@@ -251,6 +252,18 @@ pub async fn summaries(conn: &mut SqliteConnection, tasks: Vec<Task>) -> Result<
         counts.insert(task_id, (total, done));
     }
 
+    let mut items: HashMap<String, Vec<ChecklistItem>> = HashMap::new();
+    for item in sqlx::query_as::<_, ChecklistItem>(
+        "SELECT * FROM checklist_items WHERE task_id IN (SELECT value FROM json_each(?))
+         ORDER BY parent_id IS NOT NULL, parent_id, position",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *conn)
+    .await?
+    {
+        items.entry(item.task_id.clone()).or_default().push(item);
+    }
+
     let mut card_fields = cards::fields_for_tasks(conn, &ids).await?;
 
     Ok(tasks
@@ -262,6 +275,7 @@ pub async fn summaries(conn: &mut SqliteConnection, tasks: Vec<Task>) -> Result<
                 values: values.remove(&task.id).unwrap_or_default(),
                 checklist_total,
                 checklist_done,
+                checklist: items.remove(&task.id).unwrap_or_default(),
                 card_fields: card_fields.remove(&task.id).unwrap_or_default(),
                 task,
             }

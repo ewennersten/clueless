@@ -149,7 +149,8 @@ back.
   included, from the eye on each field in the drawer; that choice holds on every
   board the task is on (`task_card_fields`) until it is reset to follow the boards.
   A shown field without a value keeps a dashed empty place; the description shows
-  in full. Completed cards keep only the due date and assignee they have.
+  in full, and the checklist shows every item, nested, checked from the card with
+  the same cascade as in the drawer. Completed cards keep only the due date and assignee they have.
 - **Global:** All tasks (every task, including ones on no board) and My day (phase 3).
 
 ### Phase 3 extras

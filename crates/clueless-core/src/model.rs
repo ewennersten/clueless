@@ -251,6 +251,9 @@ pub struct TaskSummary {
     pub checklist_total: i64,
     #[ts(type = "number")]
     pub checklist_done: i64,
+    /// The checklist, parents before children, each level by position (for cards
+    /// that show it).
+    pub checklist: Vec<ChecklistItem>,
     /// Fields this task shows or hides on its cards on every board, overriding the
     /// boards: `assignee`, `due`, `description`, `checklist` or `property:<id>`.
     pub card_fields: BTreeMap<String, bool>,

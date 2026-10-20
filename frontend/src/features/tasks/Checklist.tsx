@@ -1,10 +1,11 @@
 'use client';
 
 /**
- * The nested checklist in the task drawer. Checking a parent checks its descendants
- * (SPEC); the boxes follow one after another, top to bottom when checking and bottom
- * to top when unchecking, 70 ms apart, unless reduced motion is on. New items are
- * added at the bottom; Tab indents the new item under the last one, Shift+Tab undoes.
+ * The nested checklist in the task drawer, and its compact form on cards. Checking a
+ * parent checks its descendants (SPEC); the boxes follow one after another, top to
+ * bottom when checking and bottom to top when unchecking, 70 ms apart, unless reduced
+ * motion is on. In the drawer new items are added at the bottom; Tab indents the new
+ * item under the last one, Shift+Tab undoes.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -25,6 +26,50 @@ function reducedMotion() {
 /** Descendants in display order (depth first). */
 function descendants(id: string, items: ChecklistItem[]): ChecklistItem[] {
   return items.filter((i) => i.parentId === id).flatMap((child) => [child, ...descendants(child.id, items)]);
+}
+
+/** Checking with the cascade, showing each box's state while it plays. */
+function useChecklistToggle(items: ChecklistItem[]) {
+  const mutate = useMutate();
+  // Checked state shown while a cascade plays (and until the server agrees).
+  const [overrides, setOverrides] = useState<Map<string, boolean>>(new Map());
+  const timers = useRef<number[]>([]);
+
+  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
+  // Drop overrides the server has caught up with.
+  useEffect(() => {
+    setOverrides((current) => {
+      const next = new Map([...current].filter(([id, done]) => items.find((i) => i.id === id)?.done !== done));
+      return next.size === current.size ? current : next;
+    });
+  }, [items]);
+
+  const isDone = (item: ChecklistItem) => overrides.get(item.id) ?? item.done;
+
+  const toggle = (item: ChecklistItem) => {
+    const done = !isDone(item);
+    const chain = descendants(item.id, items);
+    const order = done ? chain : [...chain].reverse();
+    setOverrides((current) => new Map(current).set(item.id, done));
+    if (!done) {
+      // Unchecking a child also unchecks its ancestors (SPEC); show that at once.
+      let p = item.parentId;
+      const up = new Map<string, boolean>();
+      while (p) {
+        up.set(p, false);
+        p = items.find((i) => i.id === p)?.parentId ?? null;
+      }
+      setOverrides((current) => new Map([...current, ...up]));
+    }
+    const stagger = reducedMotion() ? 0 : STAGGER_MS;
+    order.forEach((child, index) => {
+      const timer = window.setTimeout(() => setOverrides((current) => new Map(current).set(child.id, done)), stagger * (index + 1));
+      timers.current.push(timer);
+    });
+    void mutate(() => clueless.checklist.toggle(item.id, done));
+  };
+
+  return { isDone, toggle };
 }
 
 function Box({ done, size, label, onToggle }: { done: boolean; size: number; label: string; onToggle: () => void }) {
@@ -124,46 +169,10 @@ function Row({
 export function Checklist({ taskId, items, headerAction }: { taskId: string; items: ChecklistItem[]; headerAction?: ReactNode }) {
   const { t } = useTranslation();
   const mutate = useMutate();
-  // Checked state shown while a cascade plays (and until the server agrees).
-  const [overrides, setOverrides] = useState<Map<string, boolean>>(new Map());
-  const timers = useRef<number[]>([]);
+  const { isDone, toggle } = useChecklistToggle(items);
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const [parent, setParent] = useState<string | null>(null);
-
-  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
-  // Drop overrides the server has caught up with.
-  useEffect(() => {
-    setOverrides((current) => {
-      const next = new Map([...current].filter(([id, done]) => items.find((i) => i.id === id)?.done !== done));
-      return next.size === current.size ? current : next;
-    });
-  }, [items]);
-
-  const isDone = (item: ChecklistItem) => overrides.get(item.id) ?? item.done;
-
-  const toggle = (item: ChecklistItem) => {
-    const done = !isDone(item);
-    const chain = descendants(item.id, items);
-    const order = done ? chain : [...chain].reverse();
-    setOverrides((current) => new Map(current).set(item.id, done));
-    if (!done) {
-      // Unchecking a child also unchecks its ancestors (SPEC); show that at once.
-      let p = item.parentId;
-      const up = new Map<string, boolean>();
-      while (p) {
-        up.set(p, false);
-        p = items.find((i) => i.id === p)?.parentId ?? null;
-      }
-      setOverrides((current) => new Map([...current, ...up]));
-    }
-    const stagger = reducedMotion() ? 0 : STAGGER_MS;
-    order.forEach((child, index) => {
-      const timer = window.setTimeout(() => setOverrides((current) => new Map(current).set(child.id, done)), stagger * (index + 1));
-      timers.current.push(timer);
-    });
-    void mutate(() => clueless.checklist.toggle(item.id, done));
-  };
 
   const roots = items.filter((i) => i.parentId === null);
   const total = items.filter((i) => !items.some((c) => c.parentId === i.id)).length;
@@ -253,5 +262,37 @@ export function Checklist({ taskId, items, headerAction }: { taskId: string; ite
         </button>
       )}
     </section>
+  );
+}
+
+/**
+ * The checklist on a card: every item, checked from the card with the same cascade.
+ * It sits above the card's stretched title button, so presses check, not open or drag.
+ */
+export function CardChecklist({ items }: { items: ChecklistItem[] }) {
+  const { isDone, toggle } = useChecklistToggle(items);
+  const render = (item: ChecklistItem, depth: number): ReactNode => (
+    <li key={item.id} className="flex flex-col gap-0.5">
+      <span className="flex items-start gap-1.5" style={{ paddingLeft: depth * 16 }}>
+        <span className="mt-px">
+          <Box done={isDone(item)} size={13} label={item.text} onToggle={() => toggle(item)} />
+        </span>
+        <span className={`min-w-0 break-words text-[12px] leading-[15px] ${isDone(item) ? 'text-fg-subtle line-through' : 'text-fg-muted'}`}>
+          {item.text}
+        </span>
+      </span>
+      {items.some((i) => i.parentId === item.id) && (
+        <ul className="flex flex-col gap-0.5">{items.filter((i) => i.parentId === item.id).map((kid) => render(kid, depth + 1))}</ul>
+      )}
+    </li>
+  );
+  return (
+    <ul
+      className="relative z-10 ml-[21px] flex flex-col gap-0.5"
+      onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      {items.filter((i) => i.parentId === null).map((item) => render(item, 0))}
+    </ul>
   );
 }

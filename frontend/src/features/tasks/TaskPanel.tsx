@@ -384,6 +384,7 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
     values: Object.fromEntries(detail.values.map((v) => [v.propertyId, v.value])),
     checklistTotal: detail.checklist.length,
     checklistDone: detail.checklist.filter((i) => i.done).length,
+    checklist: detail.checklist,
     cardFields: detail.cardFields,
   };
   // The eyes compare against this board's choice; a setting made here holds on every board.

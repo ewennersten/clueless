@@ -99,3 +99,37 @@ async fn task_overrides_apply_on_every_board_and_can_be_cleared() {
         assert_eq!(err.code(), "invalid_card_field", "{bad}");
     }
 }
+
+#[tokio::test]
+async fn cards_carry_their_checklist_parents_first() {
+    let s = store().await;
+    let (work, _) = board(&s, "Work").await;
+    let t = task(&s, "Ship", vec![on(&work, None)]).await;
+    let id = t.task.id.clone();
+    let parent = s
+        .checklist_add(id.clone(), None, "Prepare".into(), Placement::End)
+        .await
+        .unwrap();
+    s.checklist_add(
+        id.clone(),
+        Some(parent.id.clone()),
+        "Pack".into(),
+        Placement::End,
+    )
+    .await
+    .unwrap();
+    s.checklist_add(id.clone(), None, "Send".into(), Placement::End)
+        .await
+        .unwrap();
+    s.checklist_toggle(parent.id.clone(), true).await.unwrap();
+
+    let view = s.board_view(work.id).await.unwrap();
+    let card = view.cards.iter().find(|c| c.task.id == id).unwrap();
+    let items: Vec<(&str, bool)> = card
+        .checklist
+        .iter()
+        .map(|i| (i.text.as_str(), i.done))
+        .collect();
+    assert_eq!(items, [("Prepare", true), ("Send", false), ("Pack", true)]);
+    assert_eq!((card.checklist_done, card.checklist_total), (2, 3));
+}

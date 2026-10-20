@@ -360,6 +360,29 @@ test('cards show the board fields; a task can show or hide its own', async ({ pa
   await expect(card.getByLabel('Estimate: empty')).toBeVisible();
 });
 
+test('a card shows its checklist and checks items from the card', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  const card = page.locator('article').filter({ hasText: 'Accessibility audit of onboarding' });
+  const reader = card.getByRole('checkbox', { name: 'Screen reader', exact: true });
+  await expect(card.getByRole('checkbox', { name: 'Keyboard navigation' })).toBeVisible();
+  await expect(card.getByRole('checkbox', { name: 'NVDA' })).toBeVisible();
+
+  // Checking a parent on the card checks its children; the drawer stays closed.
+  await reader.click();
+  await expect(reader).toBeChecked();
+  await expect(card.getByRole('checkbox', { name: 'VoiceOver' })).toBeChecked();
+  await expect(card.getByRole('checkbox', { name: 'NVDA' })).toBeChecked();
+  await expect(page.getByRole('complementary', { name: 'Task details' })).toHaveCount(0);
+  await expect(column(page, 'To do').locator('article').filter({ hasText: 'Accessibility audit of onboarding' })).toHaveCount(1);
+
+  // The drawer agrees, and hiding the checklist on this card hides the items.
+  await card.getByRole('button', { name: 'Accessibility audit of onboarding', exact: true }).click();
+  const drawer = page.getByRole('complementary', { name: 'Task details' });
+  await expect(drawer.getByRole('checkbox', { name: 'NVDA' })).toBeChecked();
+  await drawer.getByRole('button', { name: 'Hide Checklist on the card' }).click();
+  await expect(card.getByRole('checkbox', { name: 'Keyboard navigation' })).toHaveCount(0);
+});
+
 test('Cmd+K finds a task and opens it; quick add reads tokens', async ({ page }) => {
   await page.getByRole('link', { name: 'Boards', exact: true }).click();
   await page.keyboard.press('Meta+k');
