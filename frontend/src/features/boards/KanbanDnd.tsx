@@ -16,6 +16,7 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
+  MeasuringStrategy,
   PointerSensor,
   pointerWithin,
   useDroppable,
@@ -48,6 +49,9 @@ export const BOARD_PREFIX = 'board:';
 /** Sortable id of a whole column (its lane), as opposed to the column's card list. */
 export const LANE_PREFIX = 'lane:';
 
+/** Easing for cards and columns making room, and for the drop (an ease-out quart). */
+export const SETTLE = 'cubic-bezier(0.25, 1, 0.5, 1)';
+
 const isLane = (id: UniqueIdentifier) => String(id).startsWith(LANE_PREFIX);
 const isTab = (id: UniqueIdentifier) => String(id).startsWith(BOARD_PREFIX);
 
@@ -70,7 +74,9 @@ function containerOf(layout: Layout, id: string): string | undefined {
 
 /**
  * A dragged column only meets other columns. For a card, folder tabs win when the
- * pointer is on one; otherwise the nearest card or column.
+ * pointer is on one; then the column under the pointer decides, and within it the
+ * nearest card (an empty column is a target by itself). Without a pointer (keyboard),
+ * the nearest card or column.
  */
 const collision: CollisionDetection = (args) => {
   if (isLane(args.active.id)) {
@@ -78,10 +84,14 @@ const collision: CollisionDetection = (args) => {
   }
   const onTab = pointerWithin(args).filter((c) => isTab(c.id));
   if (onTab.length) return onTab;
-  return closestCorners({
-    ...args,
-    droppableContainers: args.droppableContainers.filter((c) => !isTab(c.id) && !isLane(c.id)),
-  });
+  const targets = args.droppableContainers.filter((c) => !isTab(c.id) && !isLane(c.id));
+  const [inColumn] = pointerWithin({ ...args, droppableContainers: targets.filter((c) => String(c.id).startsWith(COLUMN_PREFIX)) });
+  if (inColumn) {
+    const columnId = String(inColumn.id).slice(COLUMN_PREFIX.length);
+    const cards = targets.filter((c) => c.data.current?.sortable?.containerId === columnId);
+    return cards.length ? closestCenter({ ...args, droppableContainers: cards }) : [inColumn];
+  }
+  return closestCorners({ ...args, droppableContainers: targets });
 };
 
 /**
@@ -246,9 +256,11 @@ export function KanbanDnd({
       if (!from || !to || from === to) return current;
       const target = current[to].filter((x) => x !== id);
       const overIndex = overId.startsWith(COLUMN_PREFIX) ? target.length : target.indexOf(overId);
+      const dragged = active.rect.current.translated;
+      // Below the card under it when the dragged card's middle is past that card's middle.
       const below =
-        over && active.rect.current.translated && !overId.startsWith(COLUMN_PREFIX)
-          ? active.rect.current.translated.top > over.rect.top + over.rect.height / 2
+        over && dragged && !overId.startsWith(COLUMN_PREFIX)
+          ? dragged.top + dragged.height / 2 > over.rect.top + over.rect.height / 2
           : false;
       const index = overIndex < 0 ? target.length : overIndex + (below ? 1 : 0);
       return { ...current, [from]: current[from].filter((x) => x !== id), [to]: [...target.slice(0, index), id, ...target.slice(index)] };
@@ -339,6 +351,8 @@ export function KanbanDnd({
       <DndContext
         sensors={sensors}
         collisionDetection={collision}
+        // Cards change columns mid-drag; measure every frame so targets follow the layout.
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}
@@ -352,7 +366,7 @@ export function KanbanDnd({
         {children}
         <DragOverlay
           zIndex={60}
-          dropAnimation={prefersReducedMotion() ? null : { duration: 160, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }}
+          dropAnimation={prefersReducedMotion() ? null : { duration: 200, easing: SETTLE }}
         >
           {active ? (
             <div

@@ -1,14 +1,17 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-/** Drag with real pointer moves so dnd-kit's PointerSensor activates. */
-async function drag(page: Page, source: Locator, target: Locator) {
+/**
+ * Drag with real pointer moves so dnd-kit's PointerSensor activates. Drops on the
+ * target's center, or at `at` (relative to its top left).
+ */
+async function drag(page: Page, source: Locator, target: Locator, at?: { x: number; y: number }) {
   const from = await source.boundingBox();
   const to = await target.boundingBox();
   if (!from || !to) throw new Error('drag: element not visible');
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2 + 10, { steps: 5 });
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 });
+  await page.mouse.move(to.x + (at?.x ?? to.width / 2), to.y + (at?.y ?? to.height / 2), { steps: 20 });
   // dnd-kit resolves the drop target on the next frame; hover briefly like a person would.
   await page.waitForTimeout(150);
   await page.mouse.up();
@@ -93,6 +96,25 @@ test('dropping a card on another board tab adds it there and leaves it in place'
   await expect(page.getByText(/^Also on /)).toBeVisible();
   await expect(target.locator('span.tabular-nums')).toHaveText(String(before + 1));
   await expect(firstColumn.getByRole('button', { name: title, exact: true })).toBeVisible();
+});
+
+test('a card drops into an empty column between full ones', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  const lanes = page.getByRole('tabpanel').locator('section[data-col]');
+  await expect(lanes.first()).toBeVisible();
+  const count = await lanes.count();
+  // A new column right of Backlog, so its neighbours both have cards.
+  await column(page, 'Backlog').getByRole('button', { name: 'Column options for Backlog' }).click();
+  await page.getByRole('button', { name: 'Add column to the right' }).click();
+  await expect(lanes).toHaveCount(count + 1);
+  await page.keyboard.press('Escape');
+  const empty = lanes.nth(1);
+  const name = (await empty.getAttribute('aria-label')) ?? '';
+  const card = column(page, 'Backlog').locator('article').first().getByRole('button');
+  const title = ((await card.textContent()) ?? '').trim();
+  // Near the top of the empty column, where the neighbours' cards are closest.
+  await drag(page, card, empty, { x: 100, y: 70 });
+  await expect(column(page, name).getByRole('button', { name: title, exact: true })).toBeVisible();
 });
 
 test('columns reorder by dragging their header', async ({ page }) => {

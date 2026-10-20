@@ -20,7 +20,7 @@ import { Kbd } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
 import { ColumnMenu } from './ColumnMenu';
-import { COLUMN_PREFIX, LANE_PREFIX, useKanbanDnd } from './KanbanDnd';
+import { COLUMN_PREFIX, LANE_PREFIX, SETTLE, useKanbanDnd } from './KanbanDnd';
 
 // Key names as printed on macOS keyboards (not translated).
 const KEY_ENTER = '↵';
@@ -110,7 +110,7 @@ function SortableCard({ card, view, boards, people, openTaskId, onOpen }: { card
   const { activeHeight } = useKanbanDnd();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: card.task.id,
-    transition: { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    transition: { duration: 220, easing: SETTLE },
   });
   const style = { transform: CSS.Translate.toString(transform), transition };
 
@@ -234,7 +234,7 @@ function ColumnLane({
   const { setNodeRef } = useDroppable({ id: `${COLUMN_PREFIX}${column.id}` });
   const lane = useSortable({
     id: `${LANE_PREFIX}${column.id}`,
-    transition: { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    transition: { duration: 220, easing: SETTLE },
   });
   const laneStyle = { transform: CSS.Translate.toString(lane.transform), transition: lane.transition };
 
