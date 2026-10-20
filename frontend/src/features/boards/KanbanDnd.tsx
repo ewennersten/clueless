@@ -171,14 +171,29 @@ export function KanbanDnd({
   const [overBoardId, setOverBoardId] = useState<string | null>(null);
   const [bumpedBoardId, setBumpedBoardId] = useState<string | null>(null);
   const origin = useRef<string | undefined>(undefined);
+  // After a drop the dropped layout stays until the saved board comes back, so the card
+  // (or column) doesn't jump back to where it started in between.
+  const [settling, setSettling] = useState(false);
+  const settleTimer = useRef<number | undefined>(undefined);
+  const settle = (on: boolean) => {
+    window.clearTimeout(settleTimer.current);
+    setSettling(on);
+    // A safety net in case no new board state arrives.
+    if (on) settleTimer.current = window.setTimeout(() => setSettling(false), 2000);
+  };
+  useEffect(() => () => window.clearTimeout(settleTimer.current), []);
+  useEffect(() => {
+    window.clearTimeout(settleTimer.current);
+    setSettling(false);
+  }, [view]);
 
-  // Follow the server state whenever no drag is in progress.
+  // Follow the server state whenever no drag is in progress (or settling).
   useEffect(() => {
-    if (!activeId) setLayout(base);
-  }, [base, activeId]);
+    if (!activeId && !settling) setLayout(base);
+  }, [base, activeId, settling]);
   useEffect(() => {
-    if (!activeColumnId) setColumnOrder(baseOrder);
-  }, [baseOrder, activeColumnId]);
+    if (!activeColumnId && !settling) setColumnOrder(baseOrder);
+  }, [baseOrder, activeColumnId, settling]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -277,7 +292,8 @@ export function KanbanDnd({
     if (baseOrder.indexOf(id) === index) return;
     const placement: Placement =
       index > 0 ? { kind: 'after', id: columnOrder[index - 1] } : { kind: 'before', id: columnOrder[1] };
-    if (!(await mutate(() => clueless.columns.reorder(id, placement)))) setColumnOrder(baseOrder);
+    settle(true);
+    if (!(await mutate(() => clueless.columns.reorder(id, placement)))) settle(false);
   };
 
   const onDragEnd = async ({ active, over }: DragEndEvent) => {
@@ -319,6 +335,7 @@ export function KanbanDnd({
     }
 
     // Final order within the target column.
+    settle(true);
     let next = layout;
     const column = containerOf(layout, id);
     const overColumn = containerOf(layout, overId);
@@ -328,19 +345,25 @@ export function KanbanDnd({
       setLayout(next);
     }
     reset();
-    if (!column) return;
+    if (!column) {
+      settle(false);
+      return;
+    }
 
     const siblings = next[column];
     const index = siblings.indexOf(id);
     const unchanged = column === startColumn && base[column]?.indexOf(id) === index;
-    if (unchanged) return;
+    if (unchanged) {
+      settle(false);
+      return;
+    }
     const placement: Placement =
       index > 0
         ? { kind: 'after', id: siblings[index - 1] }
         : siblings.length > 1
           ? { kind: 'before', id: siblings[1] }
           : { kind: 'end' };
-    await mutate(() => clueless.tasks.move(id, view.board.id, column, placement));
+    if (!(await mutate(() => clueless.tasks.move(id, view.board.id, column, placement)))) settle(false);
   };
 
   const active = activeId ? cards.get(activeId) : undefined;

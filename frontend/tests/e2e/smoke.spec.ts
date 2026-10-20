@@ -4,7 +4,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  * Drag with real pointer moves so dnd-kit's PointerSensor activates. Drops on the
  * target's center, or at `at` (relative to its top left).
  */
-async function drag(page: Page, source: Locator, target: Locator, at?: { x: number; y: number }) {
+async function drag(
+  page: Page,
+  source: Locator,
+  target: Locator,
+  at?: { x: number; y: number },
+  beforeDrop?: () => Promise<void>,
+) {
   const from = await source.boundingBox();
   const to = await target.boundingBox();
   if (!from || !to) throw new Error('drag: element not visible');
@@ -14,9 +20,11 @@ async function drag(page: Page, source: Locator, target: Locator, at?: { x: numb
   await page.mouse.move(to.x + (at?.x ?? to.width / 2), to.y + (at?.y ?? to.height / 2), { steps: 20 });
   // dnd-kit resolves the drop target on the next frame; hover briefly like a person would.
   await page.waitForTimeout(150);
+  await beforeDrop?.();
   await page.mouse.up();
-  // dnd-kit swallows clicks for 50 ms after a drop (so the drop is not also a click).
-  await page.waitForTimeout(100);
+  // dnd-kit swallows clicks for 50 ms after a drop (so the drop is not also a click),
+  // and the lifted card covers its new place until the drop animation (200 ms) ends.
+  await page.waitForTimeout(250);
 }
 
 const column = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
@@ -115,6 +123,32 @@ test('a card drops into an empty column between full ones', async ({ page }) => 
   // Near the top of the empty column, where the neighbours' cards are closest.
   await drag(page, card, empty, { x: 100, y: 70 });
   await expect(column(page, name).getByRole('button', { name: title, exact: true })).toBeVisible();
+});
+
+test('a dropped card stays where it was dropped while the move saves', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  const card = column(page, 'Backlog').locator('article').first().getByRole('button');
+  const title = ((await card.textContent()) ?? '').trim();
+  await drag(page, card, column(page, 'Review'), undefined, () =>
+    // From the drop on, note every frame where the card is back in Backlog.
+    page.evaluate((t) => {
+      const w = window as unknown as { __backInBacklog: number; __cluelessMockLatency: number };
+      w.__backInBacklog = 0;
+      // Saving takes a moment in the app; the card must not jump back meanwhile.
+      w.__cluelessMockLatency = 120;
+      const end = performance.now() + 800;
+      const check = () => {
+        const backlog = document.querySelector('section[aria-label="Backlog"]');
+        const back = [...(backlog?.querySelectorAll('[data-card-title]') ?? [])].some((el) => el.textContent?.trim() === t);
+        if (back) w.__backInBacklog++;
+        if (performance.now() < end) requestAnimationFrame(check);
+      };
+      setTimeout(() => requestAnimationFrame(check), 0);
+    }, title),
+  );
+  await expect(column(page, 'Review').getByRole('button', { name: title, exact: true })).toBeVisible();
+  await page.waitForTimeout(900);
+  expect(await page.evaluate(() => (window as unknown as { __backInBacklog: number }).__backInBacklog)).toBe(0);
 });
 
 test('columns reorder by dragging their header', async ({ page }) => {

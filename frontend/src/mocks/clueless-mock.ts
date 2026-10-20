@@ -160,6 +160,9 @@ export function isCluelessCommand(name: string): name is CommandName {
 /** Dispatch one command by name, rejecting with `{ code, message }` like Tauri. */
 export async function invokeCluelessMock(name: CommandName, args: unknown): Promise<unknown> {
   const handler = cluelessMockHandlers[name] as (args: unknown) => unknown;
+  // Tests set a latency to stand in for the IPC round trip a real app has.
+  const latency = (globalThis as { __cluelessMockLatency?: number }).__cluelessMockLatency;
+  if (latency) await new Promise((resolve) => setTimeout(resolve, latency));
   return handler(args ?? {});
 }
 
