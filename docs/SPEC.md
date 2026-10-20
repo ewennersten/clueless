@@ -99,6 +99,9 @@ back.
   `show_in_list`).
 - Property values belong to the **task**, so they survive when a board stops showing
   that property, and are the same on every board.
+- The task drawer shows the properties the task's boards have chosen (the current
+  board's first) and any property the task has a value for; the rest of the library
+  is added from "Add property" (decided 2026-10-20).
 - Types and their values:
 
 | Type | Config | Value |
