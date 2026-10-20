@@ -493,6 +493,7 @@
     "removeBoard": "Lägg den inte på någon tavla",
     "recognized": "Tolkat: {{tokens}}. Texten står kvar som du skrev den tills du lägger till.",
     "hint": "Prova \"imorgon\", \"fre\", \"21 okt\", #tavla, !hög eller @namn.",
+    "boardSuggestions": "Matchande tavlor",
     "keyBoard": "Tavla",
     "keyPriority": "Prioritet",
     "keyPerson": "Person",

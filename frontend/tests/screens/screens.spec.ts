@@ -15,7 +15,7 @@ const NOW = new Date('2026-10-16T10:00:00');
 async function open(page: Page, url: string) {
   await page.clock.setFixedTime(NOW);
   await page.goto(url);
-  await expect(page.getByRole('navigation', { name: 'Main navigation' }).or(page.getByRole('textbox', { name: 'New task' }))).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).or(page.getByRole('combobox', { name: 'New task' }))).toBeVisible();
   await page.waitForTimeout(500);
 }
 
@@ -71,7 +71,7 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
     name: '07-quick-add',
     go: async (page) => {
       await open(page, '/quick-add?mock=reset');
-      await page.getByRole('textbox', { name: 'New task' }).fill('Renew domain fri !high #home @maya');
+      await page.getByRole('combobox', { name: 'New task' }).fill('Renew domain fri !high #home @maya');
     },
   },
   {

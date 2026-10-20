@@ -493,6 +493,7 @@
     "removeBoard": "Don't put it on a board",
     "recognized": "Recognized: {{tokens}}. The text stays as you typed it until you add.",
     "hint": "Try \"tomorrow\", \"fri\", \"21 oct\", #board, !high or @name.",
+    "boardSuggestions": "Matching boards",
     "keyBoard": "Board",
     "keyPriority": "Priority",
     "keyPerson": "Person",

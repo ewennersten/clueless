@@ -1,6 +1,7 @@
 /**
  * Quick add parsing: the title as typed, with recognized tokens pulled out.
- *   #board     a board, by name prefix (accents ignored)
+ *   #board     a board by its whole name, spaces included ("#Test 2"), else by
+ *              name prefix (accents ignored)
  *   !option    an option of a select property (Priority first), by label prefix
  *   @person    a person, by first name, full name or alias ("@me", "@jag": Me)
  *   a date     today / idag, tomorrow / imorgon, weekdays (mon, tis, fredag, ...),
@@ -105,6 +106,34 @@ function dateAt(words: string[], i: number, today: Date): { date: string; used: 
   return null;
 }
 
+/** Folded, with runs of spaces collapsed (the input is split on whitespace). */
+const foldName = (s: string) => fold(s).trim().split(/\s+/).join(' ');
+
+/** Boards for a "#" word: whole names first (longest wins), then by prefix. */
+function boardAt(words: string[], i: number, boards: Board[]): { board: Board; used: number } | null {
+  const open = boards.filter((b) => !b.archivedAt);
+  for (let used = words.length - i; used >= 1; used--) {
+    const name = foldName(words.slice(i, i + used).join(' ').slice(1));
+    const board = open.find((b) => foldName(b.name) === name);
+    if (board) return { board, used };
+  }
+  const body = fold(words[i].slice(1));
+  const board = open.find((b) => fold(b.name).startsWith(body));
+  return board ? { board, used: 1 } : null;
+}
+
+/** Boards to suggest while a "#" word is typed: name prefix first, then a word in the name. */
+export function suggestBoards(query: string, boards: Board[], limit = 4): Board[] {
+  const q = fold(query);
+  const open = boards.filter((b) => !b.archivedAt);
+  const starts = open.filter((b) => fold(b.name).startsWith(q));
+  const inside = open.filter((b) => !starts.includes(b) && foldName(b.name).split(/[\s-]+/).some((part) => part.startsWith(q)));
+  return [...starts, ...inside].slice(0, limit);
+}
+
+/** The board name as it completes a "#" word. */
+export const isWholeName = (query: string, board: Board) => foldName(query) === foldName(board.name);
+
 export function parseQuickAdd(
   text: string,
   ctx: { boards: Board[]; people: Person[]; properties: PropertyDef[]; today?: Date },
@@ -123,9 +152,10 @@ export function parseQuickAdd(
     const word = words[i];
     const body = fold(word.slice(1));
     if (word.startsWith('#') && body && !out.board) {
-      const board = ctx.boards.find((b) => !b.archivedAt && fold(b.name).startsWith(body));
-      if (board) {
-        out.board = { id: board.id, token: word };
+      const found = boardAt(words, i, ctx.boards);
+      if (found) {
+        out.board = { id: found.board.id, token: words.slice(i, i + found.used).join(' ') };
+        i += found.used - 1;
         continue;
       }
     }

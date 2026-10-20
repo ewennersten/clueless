@@ -3,6 +3,7 @@
 import { emit, listen } from '@tauri-apps/api/event';
 import { useEffect, useState } from 'react';
 
+import { notifyDataChanged } from '@/features/data';
 import { QUICK_ADD_SHOWN_EVENT, QUICK_ADDED_EVENT, quickAdd, type QuickAdded } from '@/lib/desktop';
 
 import { lastBoardId, QuickAdd } from './QuickAdd';
@@ -19,6 +20,8 @@ export function QuickAddWindow() {
     setDefaultBoard(lastBoardId());
     const unlisten = listen(QUICK_ADD_SHOWN_EVENT, () => {
       setDefaultBoard(lastBoardId());
+      // The window stays alive while hidden; boards and people may have changed since.
+      notifyDataChanged();
       setShown((n) => n + 1);
     });
     return () => {

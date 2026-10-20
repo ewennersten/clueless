@@ -5,8 +5,9 @@
  * as chips (#board, !priority, @person, a date); the text stays as typed until you
  * add, then the recognized tokens leave the title. Without #board the task goes to
  * the default board (the current or last one), which the chip lets you drop.
+ * Typing "#" suggests boards: arrows pick, Tab or Enter completes the name.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Calendar, Folder, User, X } from 'lucide-react';
 
@@ -19,7 +20,7 @@ import { CHIP } from '@/features/tasks/PropertyValue';
 import { Kbd, personName } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
-import { parseQuickAdd } from './parse';
+import { isWholeName, parseQuickAdd, suggestBoards } from './parse';
 
 const KEYS = { enter: '↵', board: '#', priority: '!', person: '@' };
 
@@ -29,6 +30,13 @@ export function lastBoardId(): string | null {
   } catch {
     return null;
   }
+}
+
+/** The word around the caret, with its bounds. */
+function wordAt(text: string, caret: number) {
+  const start = text.slice(0, caret).search(/\S*$/);
+  const end = caret + text.slice(caret).search(/\s|$/);
+  return { start, end, word: text.slice(start, end) };
 }
 
 export function QuickAdd({
@@ -63,6 +71,35 @@ export function QuickAdd({
   });
   const [noBoard, setNoBoard] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const [caret, setCaret] = useState(text.length);
+  const [picked, setPicked] = useState(0);
+  // Esc closes the suggestions until the text changes.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const nextCaret = useRef<number | null>(null);
+
+  const hash = wordAt(text, caret);
+  const query = hash.word.startsWith('#') ? hash.word.slice(1) : null;
+  const suggestions = useMemo(() => (query === null ? [] : suggestBoards(query, boards)), [query, boards]);
+  const suggesting = suggestions.length > 0 && dismissed !== text;
+  useEffect(() => setPicked(0), [query]);
+
+  // Put the caret after a completed name once the text has been replaced.
+  useLayoutEffect(() => {
+    if (nextCaret.current === null) return;
+    input.current?.setSelectionRange(nextCaret.current, nextCaret.current);
+    setCaret(nextCaret.current);
+    nextCaret.current = null;
+  }, [text]);
+
+  const complete = (target: Board) => {
+    const after = text.slice(hash.end);
+    const inserted = `#${target.name} `;
+    const rest = after.startsWith(' ') ? after.slice(1) : after;
+    nextCaret.current = hash.start + inserted.length;
+    setText(text.slice(0, hash.start) + inserted + rest);
+    setNoBoard(false);
+  };
 
   useEffect(() => {
     input.current?.focus();
@@ -110,8 +147,9 @@ export function QuickAdd({
   };
 
   return (
-    <div data-color={colorKey(board?.colorKey)} className="flex w-full flex-col overflow-hidden rounded-panel border border-line-hover bg-surface-1">
-      <div data-tauri-drag-region className="flex h-[34px] shrink-0 items-end bg-canvas px-4">
+    <div data-color={colorKey(board?.colorKey)} className="flex w-full flex-col rounded-panel border border-line-hover bg-surface-1">
+      {/* Not clipped (the board suggestions may reach past the panel): the ends round themselves. */}
+      <div data-tauri-drag-region className="flex h-[34px] shrink-0 items-end rounded-t-panel bg-canvas px-4">
         {board ? (
           <span className="flex items-end">
             <TabShape height={26} fill="fill-board" body="bg-board text-board-on">
@@ -126,24 +164,76 @@ export function QuickAdd({
       </div>
       <div className={`h-1 shrink-0 ${board ? 'bg-board' : 'bg-line'}`} />
       <div className="flex flex-col gap-2.5 px-4 pb-2.5 pt-3.5">
-        <input
-          ref={input}
-          autoFocus
-          aria-label={t('quickAdd.input')}
-          placeholder={t('quickAdd.placeholder')}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              void add();
-            } else if (e.key === 'Escape') {
-              e.preventDefault();
-              onCancel();
-            }
-          }}
-          className="bg-transparent text-[17px] font-medium leading-6 text-fg outline-none placeholder:text-fg-subtle"
-        />
+        <div className="relative flex flex-col">
+          <input
+            ref={input}
+            autoFocus
+            role="combobox"
+            aria-label={t('quickAdd.input')}
+            aria-autocomplete="list"
+            aria-expanded={suggesting}
+            aria-controls={suggesting ? listId : undefined}
+            aria-activedescendant={suggesting ? `${listId}-${picked}` : undefined}
+            placeholder={t('quickAdd.placeholder')}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setCaret(e.target.selectionStart ?? e.target.value.length);
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+            onKeyDown={(e) => {
+              const choice = suggesting ? suggestions[picked] : undefined;
+              if (choice && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault();
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                setPicked((picked + step + suggestions.length) % suggestions.length);
+              } else if (choice && e.key === 'Tab') {
+                e.preventDefault();
+                complete(choice);
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                // Enter completes a partly typed name; on a whole name it adds the task.
+                if (choice && !isWholeName(query ?? '', choice)) complete(choice);
+                else void add();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                if (choice) setDismissed(text);
+                else onCancel();
+              }
+            }}
+            className="bg-transparent text-[17px] font-medium leading-6 text-fg outline-none placeholder:text-fg-subtle"
+          />
+          {suggesting && (
+            <ul
+              id={listId}
+              role="listbox"
+              aria-label={t('quickAdd.boardSuggestions')}
+              className="absolute left-0 top-full z-10 mt-1 flex w-64 flex-col rounded-xl border border-line-strong bg-surface-3 p-1 shadow-block"
+            >
+              {suggestions.map((b, i) => (
+                <li
+                  key={b.id}
+                  id={`${listId}-${i}`}
+                  role="option"
+                  aria-selected={i === picked}
+                  data-color={colorKey(b.colorKey)}
+                  onMouseEnter={() => setPicked(i)}
+                  onMouseDown={(e) => {
+                    // Keep focus in the input.
+                    e.preventDefault();
+                    complete(b);
+                  }}
+                  className={`flex h-[26px] shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 text-[13px] font-semibold ${
+                    i === picked ? 'bg-surface-4 text-fg' : 'text-fg-muted'
+                  }`}
+                >
+                  <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-board-mark" />
+                  <span className="truncate">{b.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <div className="flex min-h-6 flex-wrap gap-1.5">
           {board && (
             <span className="inline-flex h-6 items-center gap-[5px] rounded-full bg-board pl-2.5 pr-1 text-[12px] font-[650] text-board-on">
@@ -180,7 +270,7 @@ export function QuickAdd({
           {recognized.length > 0 ? t('quickAdd.recognized', { tokens: recognized.map((r) => `"${r}"`).join(', ') }) : t('quickAdd.hint')}
         </span>
       </div>
-      <div className="flex h-11 shrink-0 items-center gap-2.5 border-t border-line bg-surface-2 pl-4 pr-2 text-[12px] text-fg-muted">
+      <div className="flex h-11 shrink-0 items-center gap-2.5 rounded-b-panel border-t border-line bg-surface-2 pl-4 pr-2 text-[12px] text-fg-muted">
         <span className="flex items-center gap-1">
           <Kbd>{KEYS.board}</Kbd>
           {t('quickAdd.keyBoard')}

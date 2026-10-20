@@ -158,8 +158,11 @@ roadmap.
   small window over any app. It recognizes `#board`, `!option` (a select property,
   Priority first), `@person` (name or alias, `@me`) and a date (today, tomorrow,
   weekdays, `21/10`, `21 okt`, ISO), shows them as chips and removes them from the
-  title when the task is added. Without `#board` the task goes to the last board
-  used; the chip can drop it. Esc keeps the draft.
+  title when the task is added. `#board` matches a whole board name, spaces
+  included (`#Test 2`), before a name prefix; typing `#` suggests boards (arrows
+  pick, Tab or Enter completes the name). Without `#board` the task goes to the last
+  board used; the chip can drop it. Esc closes the suggestions, then the window, and
+  keeps the draft.
 - A menu bar icon (the tray), extended in phase 2 with recording status and the inbox
   count.
 

@@ -291,13 +291,27 @@ test('Cmd+K finds a task and opens it; quick add reads tokens', async ({ page })
   await page.keyboard.press('Meta+k');
   await page.getByRole('combobox', { name: 'Search' }).fill('Book venue !high #home tomorrow');
   await page.getByRole('option', { name: /^New task/ }).click();
-  const input = page.getByRole('textbox', { name: 'New task' });
+  const input = page.getByRole('combobox', { name: 'New task' });
   await expect(input).toHaveValue('Book venue !high #home tomorrow');
   await expect(page.getByText(/^Recognized:/)).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByText(/^Added to Home/)).toBeVisible();
   await page.getByRole('tab', { name: /^Home/ }).click();
   await expect(page.getByRole('button', { name: 'Book venue', exact: true })).toBeVisible();
+
+  // "#" suggests boards; Enter completes the name, then adds. A whole name may hold spaces.
+  await page.keyboard.press('Meta+k');
+  await page.getByRole('combobox', { name: 'Search' }).fill('Plan party');
+  await page.getByRole('option', { name: /^New task/ }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' #pro');
+  const suggestions = page.getByRole('listbox', { name: 'Matching boards' });
+  await expect(suggestions.getByRole('option', { name: 'Product launch' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveValue('Plan party #Product launch ');
+  await expect(suggestions).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/^Added to Product launch/)).toBeVisible();
 });
 
 test('arrow keys move between cards, Cmd+Enter completes, ? lists shortcuts', async ({ page }) => {
