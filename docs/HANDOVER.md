@@ -95,8 +95,12 @@ each phase.
 1. Quick add in the real window after the fixes: `#` suggestions, `Test #Test 2
    imorgon` lands on "Test 2", a board created meanwhile is suggested, Esc closes the
    suggestions first.
-2. Release build (`pnpm tauri build`): fonts render (no fallback), menus animate, no
-   blank window. Never run yet.
+2. Release build: it builds (2026-10-20, after aligning `@tauri-apps/api` with the
+   `tauri` crate — `tauri build` refuses mismatched minors, `tauri dev` doesn't).
+   `pnpm tauri build --bundles app -- --features metal` →
+   `target/release/bundle/macos/Clueless.app`. Still to look at by hand: fonts render
+   (no fallback), menus animate, no blank window. Quit `tauri:dev` first (same bundle
+   id and DB).
 
 ## Open items / follow-ups
 - Offered, not decided: `@person` and `!priority` suggestions in quick add like `#`;
