@@ -319,6 +319,47 @@ test('board settings and the property library', async ({ page }) => {
   await expect(drawer.getByText('Phase', { exact: true })).toBeVisible();
 });
 
+test('cards show the board fields; a task can show or hide its own', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  const card = page.locator('article').filter({ hasText: 'Finalize pricing page copy' });
+  const description = 'Rewrite the three plan descriptions so they are easy to compare. Check tone with marketing.';
+  await expect(card.getByText(description)).toHaveCount(0);
+
+  // The board shows descriptions; a card without one keeps an empty place.
+  await page.getByRole('button', { name: 'Board settings' }).click();
+  const settings = page.getByRole('region', { name: 'Board settings' });
+  await settings.getByRole('checkbox', { name: 'Show Description on cards' }).click();
+  await page.getByRole('button', { name: /^Done/ }).click();
+  await expect(card.getByText(description)).toBeVisible();
+  await column(page, 'Backlog').getByRole('button', { name: 'Add task' }).click();
+  await page.getByLabel('Add a task to Backlog').fill('Bare task');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  const bare = page.locator('article').filter({ hasText: 'Bare task' });
+  await expect(bare.getByText('No description')).toBeVisible();
+  await expect(bare.getByLabel('No date')).toBeVisible();
+  await expect(bare.getByLabel('No assignee')).toBeVisible();
+  await expect(bare.getByLabel('Priority: empty')).toBeVisible();
+
+  // This task hides its due date on every board, then follows the boards again.
+  const dueChip = card.locator('svg.lucide-calendar');
+  await expect(dueChip).toHaveCount(1);
+  await card.getByRole('button', { name: 'Finalize pricing page copy', exact: true }).click();
+  const drawer = page.getByRole('complementary', { name: 'Task details' });
+  await drawer.getByRole('button', { name: 'Hide Due on the card' }).click();
+  await expect(drawer.getByRole('button', { name: 'Show Due on the card' })).toBeVisible();
+  await expect(dueChip).toHaveCount(0);
+  await drawer.getByRole('button', { name: 'Let the boards decide for Due' }).click();
+  await expect(drawer.getByRole('button', { name: 'Hide Due on the card' })).toBeVisible();
+  await expect(dueChip).toHaveCount(1);
+
+  // A property the board doesn't show on cards can be shown on this task's cards.
+  await drawer.getByRole('button', { name: 'Add property' }).click();
+  await page.getByRole('option', { name: /^Estimate/ }).click();
+  await drawer.getByRole('button', { name: 'Show Estimate on the card' }).click();
+  await expect(card.getByLabel('Estimate: empty')).toBeVisible();
+});
+
 test('Cmd+K finds a task and opens it; quick add reads tokens', async ({ page }) => {
   await page.getByRole('link', { name: 'Boards', exact: true }).click();
   await page.keyboard.press('Meta+k');

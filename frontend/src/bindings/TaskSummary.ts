@@ -11,4 +11,9 @@ export type TaskSummary = { task: Task, memberships: Array<Membership>,
 /**
  * Property id → value.
  */
-values: { [key in string]: JsonValue }, checklistTotal: number, checklistDone: number, };
+values: { [key in string]: JsonValue }, checklistTotal: number, checklistDone: number, 
+/**
+ * Fields this task shows or hides on its cards on every board, overriding the
+ * boards: `assignee`, `due`, `description`, `checklist` or `property:<id>`.
+ */
+cardFields: { [key in string]: boolean }, };

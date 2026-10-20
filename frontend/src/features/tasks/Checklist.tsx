@@ -6,7 +6,7 @@
  * to top when unchecking, 70 ms apart, unless reduced motion is on. New items are
  * added at the bottom; Tab indents the new item under the last one, Shift+Tab undoes.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Plus, Trash2 } from 'lucide-react';
 
@@ -121,7 +121,7 @@ function Row({
   );
 }
 
-export function Checklist({ taskId, items }: { taskId: string; items: ChecklistItem[] }) {
+export function Checklist({ taskId, items, headerAction }: { taskId: string; items: ChecklistItem[]; headerAction?: ReactNode }) {
   const { t } = useTranslation();
   const mutate = useMutate();
   // Checked state shown while a cascade plays (and until the server agrees).
@@ -209,6 +209,7 @@ export function Checklist({ taskId, items }: { taskId: string; items: ChecklistI
             </span>
           </>
         )}
+        {headerAction && <span className={total > 0 ? '' : 'ml-auto'}>{headerAction}</span>}
       </div>
       {roots.map((item) => render(item, 0))}
       {adding ? (

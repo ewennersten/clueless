@@ -3,7 +3,7 @@ use sqlx::SqliteConnection;
 
 use crate::activity;
 use crate::model::{BoardView, ListSettings, PropertyType, Task};
-use crate::repo::{boards, columns, properties, tasks};
+use crate::repo::{boards, cards, columns, properties, tasks};
 use crate::util::now_iso;
 use crate::{CoreError, Result};
 
@@ -33,6 +33,7 @@ pub async fn board_view(conn: &mut SqliteConnection, board_id: &str) -> Result<B
         properties,
         cards: tasks::summaries(conn, cards).await?,
         list_settings: list_settings(conn, board_id).await?,
+        card_fields: cards::board_fields(conn, board_id).await?,
     })
 }
 

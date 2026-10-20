@@ -105,6 +105,12 @@ async fn every_mutation_writes_activity() {
         "board_set_archived (restore)",
         s.board_set_archived(b2.id.clone(), false)
     );
+    logged!(
+        s,
+        "board",
+        "board_card_field_set",
+        s.board_card_field_set(b2.id.clone(), CardField::Description, true)
+    );
     let todo = s.board_view(b.id.clone()).await.unwrap().columns[0].clone();
     let done = logged!(
         s,
@@ -182,6 +188,12 @@ async fn every_mutation_writes_activity() {
         })
     );
     let tid = t.task.id.clone();
+    logged!(
+        s,
+        "task",
+        "task_card_field_set",
+        s.task_card_field_set(tid.clone(), "due".into(), Some(false))
+    );
     logged!(
         s,
         "task",

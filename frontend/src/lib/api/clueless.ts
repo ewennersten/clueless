@@ -14,6 +14,8 @@ import type { Board } from '@/bindings/Board';
 import type { BoardPlacement } from '@/bindings/BoardPlacement';
 import type { BoardProperty } from '@/bindings/BoardProperty';
 import type { BoardView } from '@/bindings/BoardView';
+import type { CardField } from '@/bindings/CardField';
+import type { CardFields } from '@/bindings/CardFields';
 import type { ChecklistItem } from '@/bindings/ChecklistItem';
 import type { Column } from '@/bindings/Column';
 import type { CommandError } from '@/bindings/CommandError';
@@ -58,6 +60,7 @@ export interface CluelessCommands {
   board_set_archived: Cmd<Id & { archived: boolean }, Board>;
   board_view: Cmd<Id, BoardView>;
   board_list_settings_set: Cmd<Id & { settings: ListSettings }, ListSettings>;
+  board_card_field_set: Cmd<{ boardId: string; field: CardField; show: boolean }, CardFields>;
   // columns
   column_create: Cmd<{ input: CreateColumnInput }, Column>;
   column_update: Cmd<Id & { input: UpdateColumnInput }, Column>;
@@ -72,6 +75,7 @@ export interface CluelessCommands {
   task_set_completed: Cmd<Id & { completed: boolean }, Task>;
   task_add_to_board: Cmd<{ taskId: string; input: BoardPlacement }, Membership>;
   task_remove_from_board: Cmd<{ taskId: string; boardId: string }, null>;
+  task_card_field_set: Cmd<{ taskId: string; field: string; show: boolean | null }, Record<string, boolean>>;
   task_move: Cmd<{ taskId: string; boardId: string; columnId: string } & Placed, Membership>;
   // properties
   properties_list: Cmd<{ includeArchived: boolean }, PropertyDef[]>;
@@ -115,10 +119,10 @@ export type ResultOf<K extends CommandName> = CluelessCommands[K]['result'];
 /** Every command name, used by the browser mock's dispatcher. */
 export const COMMAND_NAMES = [
   'boards_list', 'board_create', 'board_update', 'board_reorder', 'board_set_archived', 'board_view',
-  'board_list_settings_set',
+  'board_list_settings_set', 'board_card_field_set',
   'column_create', 'column_update', 'column_reorder', 'column_delete',
   'tasks_list', 'task_get', 'task_create', 'task_update', 'task_set_archived', 'task_set_completed',
-  'task_add_to_board', 'task_remove_from_board', 'task_move',
+  'task_add_to_board', 'task_remove_from_board', 'task_move', 'task_card_field_set',
   'properties_list', 'property_create', 'property_update', 'property_reorder', 'property_set_archived',
   'option_create', 'option_update', 'option_reorder', 'option_delete',
   'board_property_set', 'board_property_remove', 'board_property_reorder', 'property_value_set',
@@ -164,6 +168,7 @@ export const clueless = {
     setArchived: (id: string, archived: boolean) => call('board_set_archived', { id, archived }),
     view: (id: string) => call('board_view', { id }),
     setListSettings: (id: string, settings: ListSettings) => call('board_list_settings_set', { id, settings }),
+    setCardField: (boardId: string, field: CardField, show: boolean) => call('board_card_field_set', { boardId, field, show }),
   },
   columns: {
     create: (input: CreateColumnInput) => call('column_create', { input }),
@@ -180,6 +185,8 @@ export const clueless = {
     setCompleted: (id: string, completed: boolean) => call('task_set_completed', { id, completed }),
     addToBoard: (taskId: string, input: BoardPlacement) => call('task_add_to_board', { taskId, input }),
     removeFromBoard: (taskId: string, boardId: string) => call('task_remove_from_board', { taskId, boardId }),
+    /** Show or hide a field on the task's cards on every board; `null` follows the boards. */
+    setCardField: (taskId: string, field: string, show: boolean | null) => call('task_card_field_set', { taskId, field, show }),
     move: (taskId: string, boardId: string, columnId: string, placement: Placement = END) =>
       call('task_move', { taskId, boardId, columnId, placement }),
   },

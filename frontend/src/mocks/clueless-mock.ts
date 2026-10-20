@@ -103,6 +103,7 @@ export const cluelessMockHandlers: Handlers = {
   board_set_archived: (a) => mutate((c) => c.board_set_archived(a)),
   board_view: (a) => query((c) => c.board_view(a)),
   board_list_settings_set: (a) => mutate((c) => c.board_list_settings_set(a)),
+  board_card_field_set: (a) => mutate((c) => c.board_card_field_set(a)),
   // columns
   column_create: (a) => mutate((c) => c.column_create(a)),
   column_update: (a) => mutate((c) => c.column_update(a)),
@@ -117,6 +118,7 @@ export const cluelessMockHandlers: Handlers = {
   task_set_completed: (a) => mutate((c) => c.task_set_completed(a)),
   task_add_to_board: (a) => mutate((c) => c.task_add_to_board(a)),
   task_remove_from_board: (a) => mutate((c) => c.task_remove_from_board(a)),
+  task_card_field_set: (a) => mutate((c) => c.task_card_field_set(a)),
   task_move: (a) => mutate((c) => c.task_move(a)),
   // properties
   properties_list: (a) => query((c) => c.properties_list(a)),

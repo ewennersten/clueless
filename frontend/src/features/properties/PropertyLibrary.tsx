@@ -164,7 +164,7 @@ function defaultCard(property: PropertyDef): TaskSummary {
     updatedAt: '',
   };
   const values = property.defaultValue === null ? {} : { [property.id]: property.defaultValue };
-  return { task, memberships: [], values, checklistTotal: 0, checklistDone: 0 };
+  return { task, memberships: [], values, checklistTotal: 0, checklistDone: 0, cardFields: {} };
 }
 
 /** The value new tasks get on a board that shows the property. */

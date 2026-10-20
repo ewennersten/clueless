@@ -8,4 +8,8 @@ import type { Task } from "./Task";
 /**
  * Everything about one task, for the task drawer.
  */
-export type TaskDetail = { task: Task, memberships: Array<Membership>, values: Array<PropertyValue>, checklist: Array<ChecklistItem>, comments: Array<Comment>, };
+export type TaskDetail = { task: Task, memberships: Array<Membership>, values: Array<PropertyValue>, checklist: Array<ChecklistItem>, comments: Array<Comment>, 
+/**
+ * See `TaskSummary::card_fields`.
+ */
+cardFields: { [key in string]: boolean }, };

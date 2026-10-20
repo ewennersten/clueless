@@ -11,12 +11,14 @@ import { useTranslation } from 'react-i18next';
 import { Archive, ArchiveRestore, Check, Plus, Trash2 } from 'lucide-react';
 
 import type { BoardView } from '@/bindings/BoardView';
+import type { CardField } from '@/bindings/CardField';
 import type { Column } from '@/bindings/Column';
 import type { PropertyDef } from '@/bindings/PropertyDef';
 import { COLOR_KEYS } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { PropertyLibrary } from '@/features/properties/PropertyLibrary';
 import { SortableList, SortableRow } from '@/features/SortableList';
+import { CARD_FIELDS } from '@/features/tasks/cardFields';
 import { Button, Select, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
@@ -158,6 +160,14 @@ function ColumnRow({ column, view, count }: { column: Column; view: BoardView; c
   );
 }
 
+/** Labels of the built-in card fields. */
+const FIELD_LABELS: Record<CardField, string> = {
+  assignee: 'task.assignee',
+  due: 'task.due',
+  description: 'task.description',
+  checklist: 'checklist.title',
+};
+
 export function BoardSettings({ view }: { view: BoardView }) {
   const { t } = useTranslation();
   const mutate = useMutate();
@@ -243,6 +253,24 @@ export function BoardSettings({ view }: { view: BoardView }) {
             <span>{t('boardSettings.onCard')}</span>
             <span>{t('boardSettings.inList')}</span>
           </div>
+          {CARD_FIELDS.map((field) => {
+            const label = t(FIELD_LABELS[field]);
+            const on = view.cardFields[field];
+            return (
+              <div key={field} className="grid h-[34px] grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-2 rounded-lg bg-surface-2 px-2">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-semibold">{label}</span>
+                  <span className="truncate text-[12px] text-fg-subtle">{t('boardSettings.builtIn')}</span>
+                </span>
+                <Box
+                  on={on}
+                  label={t('boardSettings.showOnCards', { property: label })}
+                  onChange={() => void mutate(() => clueless.boards.setCardField(board.id, field, !on))}
+                />
+                <span />
+              </div>
+            );
+          })}
           {ordered.map((property) => {
             const bp = view.properties.find((p) => p.property.id === property.id)?.boardProperty;
             const card = bp?.showOnCard ?? false;

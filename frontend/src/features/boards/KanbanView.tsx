@@ -11,6 +11,7 @@ import type { Board } from '@/bindings/Board';
 import type { BoardView } from '@/bindings/BoardView';
 import type { Column } from '@/bindings/Column';
 import type { Person } from '@/bindings/Person';
+import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { colorKey } from '@/features/colors';
 import { useMutate } from '@/features/data';
@@ -31,6 +32,8 @@ interface Shared {
   view: BoardView;
   boards: Board[];
   people: Person[];
+  /** The property library, for properties a task adds to its cards. */
+  library: PropertyDef[];
   openTaskId: string | null;
   onOpen: (id: string) => void;
 }
@@ -41,14 +44,15 @@ function useToggleComplete() {
 }
 
 /** A card in the overlay while dragging: same look, lifted. */
-export function OverlayCard({ card, view, boards, people }: { card: TaskSummary } & Omit<Shared, 'openTaskId' | 'onOpen'>) {
+export function OverlayCard({ card, view, boards, people, library }: { card: TaskSummary } & Omit<Shared, 'openTaskId' | 'onOpen'>) {
   return (
     <TaskCard
       card={card}
       boardId={view.board.id}
       boards={boards}
       people={people}
-      properties={view.properties}
+      fields={view}
+      library={library}
       lifted
       onToggleComplete={() => {}}
       titleSlot={<span className="min-w-0 font-medium leading-[18px]">{card.task.title}</span>}
@@ -104,7 +108,7 @@ export function OverlayColumn({ column, view }: { column: Column; view: BoardVie
   );
 }
 
-function SortableCard({ card, view, boards, people, openTaskId, onOpen }: { card: TaskSummary } & Shared) {
+function SortableCard({ card, view, boards, people, library, openTaskId, onOpen }: { card: TaskSummary } & Shared) {
   const { t } = useTranslation();
   const toggle = useToggleComplete();
   const { activeHeight } = useKanbanDnd();
@@ -135,7 +139,8 @@ function SortableCard({ card, view, boards, people, openTaskId, onOpen }: { card
       boardId={view.board.id}
       boards={boards}
       people={people}
-      properties={view.properties}
+      fields={view}
+      library={library}
       selected={openTaskId === card.task.id}
       onToggleComplete={() => void toggle(card)}
       titleSlot={

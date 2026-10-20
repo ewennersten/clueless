@@ -2,6 +2,8 @@
 //! transaction, so a mutation and its activity-log entries commit or roll back
 //! together.
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 use sqlx::SqlitePool;
 
@@ -9,8 +11,8 @@ use crate::activity;
 use crate::model::*;
 use crate::order::Placement;
 use crate::repo::{
-    board_tasks, boards, checklist, columns, comments, completion, people, properties, search,
-    tasks, views,
+    board_tasks, boards, cards, checklist, columns, comments, completion, people, properties,
+    search, tasks, views,
 };
 use crate::Result;
 
@@ -65,6 +67,25 @@ impl Store {
         settings: ListSettings,
     ) -> Result<ListSettings> {
         tx!(self, |c| views::set_list_settings(c, &id, &settings)
+            .await?)
+    }
+
+    pub async fn board_card_field_set(
+        &self,
+        board_id: String,
+        field: CardField,
+        show: bool,
+    ) -> Result<CardFields> {
+        tx!(self, |c| cards::set_board_field(c, &board_id, field, show)
+            .await?)
+    }
+    pub async fn task_card_field_set(
+        &self,
+        task_id: String,
+        field: String,
+        show: Option<bool>,
+    ) -> Result<BTreeMap<String, bool>> {
+        tx!(self, |c| cards::set_task_field(c, &task_id, &field, show)
             .await?)
     }
 

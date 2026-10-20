@@ -150,6 +150,7 @@
     "deleteColumn": "Ta bort kolumn",
     "properties": "Egenskaper på tavlan",
     "propertiesHint": "Värdena hör till uppgiften, så de finns kvar även om egenskapen döljs här.",
+    "builtIn": "Inbyggt",
     "onCard": "Kort",
     "inList": "Lista"
   },
@@ -190,6 +191,17 @@
     "newComment": "Skriv en kommentar",
     "addComment": "Lägg till kommentar",
     "activity": "Aktivitet"
+  },
+  "card": {
+    "noDue": "Inget datum",
+    "noAssignee": "Ingen ansvarig",
+    "noChecklist": "Ingen checklista",
+    "noDescription": "Ingen beskrivning",
+    "emptyField": "{{field}}: tomt",
+    "showOnCard": "Visa {{field}} på kortet",
+    "hideOnCard": "Dölj {{field}} på kortet",
+    "followBoards": "Låt tavlorna styra {{field}}",
+    "setForTask": "Inställt för uppgiften på alla tavlor"
   },
   "checklist": {
     "addItem": "Lägg till punkt",

@@ -5,6 +5,8 @@
 //! frontend in camelCase (Tauri maps them to these snake_case names); the typed
 //! frontend client is `frontend/src/lib/api/clueless.ts`.
 
+use std::collections::BTreeMap;
+
 use clueless_core::model::*;
 use clueless_core::order::Placement;
 use clueless_core::{CommandError, Store};
@@ -44,6 +46,7 @@ commands! {
     board_set_archived(id: String, archived: bool) -> Board;
     board_view(id: String) -> BoardView;
     board_list_settings_set(id: String, settings: ListSettings) -> ListSettings;
+    board_card_field_set(board_id: String, field: CardField, show: bool) -> CardFields;
     // columns
     column_create(input: CreateColumnInput) -> Column;
     column_update(id: String, input: UpdateColumnInput) -> Column;
@@ -58,6 +61,7 @@ commands! {
     task_set_completed(id: String, completed: bool) -> Task;
     task_add_to_board(task_id: String, input: BoardPlacement) -> Membership;
     task_remove_from_board(task_id: String, board_id: String) -> ();
+    task_card_field_set(task_id: String, field: String, show: Option<bool>) -> BTreeMap<String, bool>;
     task_move(task_id: String, board_id: String, column_id: String, placement: Placement) -> Membership;
     // properties
     properties_list(include_archived: bool) -> Vec<PropertyDef>;

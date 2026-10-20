@@ -615,6 +615,8 @@ pub fn run() {
             clueless_commands::board_set_archived,
             clueless_commands::board_view,
             clueless_commands::board_list_settings_set,
+            clueless_commands::board_card_field_set,
+            clueless_commands::task_card_field_set,
             quick_add::quick_add_shortcut_get,
             quick_add::quick_add_shortcut_set,
             quick_add::quick_add_show,

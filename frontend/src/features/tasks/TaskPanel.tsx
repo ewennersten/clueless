@@ -8,11 +8,12 @@
 import * as Popover from '@radix-ui/react-popover';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Archive, ArchiveRestore, ChevronDown, Clock, MessageSquareQuote, Mic, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, Clock, Eye, EyeOff, MessageSquareQuote, Mic, MoreHorizontal, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 
 import type { ActivityEntry } from '@/bindings/ActivityEntry';
 import type { Board } from '@/bindings/Board';
 import type { BoardView } from '@/bindings/BoardView';
+import type { CardField } from '@/bindings/CardField';
 import type { Comment } from '@/bindings/Comment';
 import type { Membership } from '@/bindings/Membership';
 import type { PropertyDef } from '@/bindings/PropertyDef';
@@ -26,6 +27,7 @@ import { isTypingTarget, useWindowKeydown } from '@/features/keyboard';
 import { Kbd } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
+import { cardShows, NO_BOARD, type CardDefaults } from './cardFields';
 import { Checklist } from './Checklist';
 import { Avatar, CompleteCheck } from './TaskCard';
 import { useSetCompleted } from './useSetCompleted';
@@ -276,6 +278,46 @@ function Source({ quote }: { quote: string | null }) {
   );
 }
 
+const DESCRIPTION: CardField = 'description';
+const CHECKLIST: CardField = 'checklist';
+
+/**
+ * Whether a field shows on the task's cards: the eye follows this board unless the task
+ * has its own setting (for every board), which a reset button clears.
+ */
+function CardToggle({ taskId, own, board, field, label }: { taskId: string; own: Record<string, boolean>; board: CardDefaults; field: string; label: string }) {
+  const { t } = useTranslation();
+  const mutate = useMutate();
+  const shown = cardShows(own, board, field);
+  const set = own[field] !== undefined;
+  const button = 'flex h-6 w-6 items-center justify-center rounded-lg hover:bg-surface-2 hover:text-fg';
+  return (
+    <span className="flex items-center">
+      {set && (
+        <button
+          type="button"
+          aria-label={t('card.followBoards', { field: label })}
+          title={t('card.followBoards', { field: label })}
+          onClick={() => void mutate(() => clueless.tasks.setCardField(taskId, field, null))}
+          className={`${button} text-fg-subtle`}
+        >
+          <RotateCcw aria-hidden className="h-3 w-3" strokeWidth={1.75} />
+        </button>
+      )}
+      <button
+        type="button"
+        aria-pressed={shown}
+        aria-label={t(shown ? 'card.hideOnCard' : 'card.showOnCard', { field: label })}
+        title={`${t(shown ? 'card.hideOnCard' : 'card.showOnCard', { field: label })}${set ? ` (${t('card.setForTask')})` : ''}`}
+        onClick={() => void mutate(() => clueless.tasks.setCardField(taskId, field, !shown))}
+        className={`${button} ${set ? 'text-fg' : 'text-fg-subtle'}`}
+      >
+        {shown ? <Eye aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} /> : <EyeOff aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />}
+      </button>
+    </span>
+  );
+}
+
 export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClose: () => void; boardId?: string }) {
   const { t, i18n } = useTranslation();
   const mutate = useMutate();
@@ -342,7 +384,13 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
     values: Object.fromEntries(detail.values.map((v) => [v.propertyId, v.value])),
     checklistTotal: detail.checklist.length,
     checklistDone: detail.checklist.filter((i) => i.done).length,
+    cardFields: detail.cardFields,
   };
+  // The eyes compare against this board's choice; a setting made here holds on every board.
+  const board: CardDefaults = views?.find((v) => v.board.id === current?.id) ?? NO_BOARD;
+  const toggle = (field: string, label: string) => (
+    <CardToggle taskId={task.id} own={detail.cardFields} board={board} field={field} label={label} />
+  );
   // The properties the task's boards show (this board's first), then any the task has a
   // value for, then those added here; the rest of the library is one click away.
   const ordered = [...(views ?? [])].sort((a, b) => Number(b.board.id === current?.id) - Number(a.board.id === current?.id));
@@ -350,6 +398,10 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
     ...new Set([
       ...ordered.flatMap((v) => v.properties.map((p) => p.property.id)),
       ...detail.values.filter((v) => v.value !== null).map((v) => v.propertyId),
+      // Properties the task shows on its cards.
+      ...Object.keys(detail.cardFields)
+        .filter((field) => detail.cardFields[field] && field.startsWith('property:'))
+        .map((field) => field.slice('property:'.length)),
       ...extra,
     ]),
   ];
@@ -453,13 +505,14 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
           </p>
         )}
 
-        <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
+        <div className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
           {fields.map(({ field, label }) => (
             <div key={field.key} className="contents">
               <span className="truncate text-fg-muted">{label}</span>
               <span className="flex min-h-[30px] min-w-0 items-center">
                 <Cell card={summary} field={field} fieldLabel={label} boards={boards} people={people} />
               </span>
+              {toggle(field.key, label)}
             </div>
           ))}
           {others.length > 0 && (
@@ -493,9 +546,12 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
         </div>
 
         <section className="flex flex-col gap-1.5">
-          <label htmlFor="task-description" className="text-[13px] font-[650] text-fg-muted">
-            {t('task.description')}
-          </label>
+          <div className="flex items-center justify-between">
+            <label htmlFor="task-description" className="text-[13px] font-[650] text-fg-muted">
+              {t('task.description')}
+            </label>
+            {toggle(DESCRIPTION, t('task.description'))}
+          </div>
           <textarea
             id="task-description"
             placeholder={t('task.descriptionPlaceholder')}
@@ -506,7 +562,7 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
           />
         </section>
 
-        <Checklist taskId={task.id} items={detail.checklist} />
+        <Checklist taskId={task.id} items={detail.checklist} headerAction={toggle(CHECKLIST, t('checklist.title'))} />
         <OnBoards taskId={task.id} memberships={detail.memberships} boards={boards} views={views} addOpen={addBoardOpen} onAddOpen={setAddBoardOpen} />
         <Source quote={task.sourceQuote} />
         <Comments taskId={task.id} comments={detail.comments} meName={t('people.me')} />

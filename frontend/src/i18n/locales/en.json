@@ -150,6 +150,7 @@
     "deleteColumn": "Delete column",
     "properties": "Properties on this board",
     "propertiesHint": "Values belong to the task, so hiding a property here keeps them.",
+    "builtIn": "Built in",
     "onCard": "Card",
     "inList": "List"
   },
@@ -190,6 +191,17 @@
     "newComment": "Write a comment",
     "addComment": "Add comment",
     "activity": "Activity"
+  },
+  "card": {
+    "noDue": "No date",
+    "noAssignee": "No assignee",
+    "noChecklist": "No checklist",
+    "noDescription": "No description",
+    "emptyField": "{{field}}: empty",
+    "showOnCard": "Show {{field}} on the card",
+    "hideOnCard": "Hide {{field}} on the card",
+    "followBoards": "Let the boards decide for {{field}}",
+    "setForTask": "Set for this task on every board"
   },
   "checklist": {
     "addItem": "Add item",

@@ -18,6 +18,8 @@ import type { Board } from '@/bindings/Board';
 import type { BoardPlacement } from '@/bindings/BoardPlacement';
 import type { BoardProperty } from '@/bindings/BoardProperty';
 import type { BoardPropertyView } from '@/bindings/BoardPropertyView';
+import type { CardField } from '@/bindings/CardField';
+import type { CardFields } from '@/bindings/CardFields';
 import type { ChecklistItem } from '@/bindings/ChecklistItem';
 import type { Column } from '@/bindings/Column';
 import type { CommandError } from '@/bindings/CommandError';
@@ -58,7 +60,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 4;
+export const MOCK_DB_VERSION = 5;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -77,11 +79,22 @@ export interface MockDb {
   activity: ActivityEntry[];
   /** board_view_settings: board id → saved list settings. */
   listSettings: Record<string, ListSettings>;
+  /** board_card_settings: board id → the built-in fields its cards show. */
+  cardSettings: Record<string, CardFields>;
+  /** task_card_fields: task id → field → shown on its cards (overrides the boards). */
+  taskCardFields: Record<string, Record<string, boolean>>;
 }
 
 /** Built-in list fields and the ones a list can be grouped by (views.rs). */
 const LIST_FIELDS = ['title', 'column', 'due', 'assignee', 'completed', 'boards'];
 const LIST_GROUP_FIELDS = ['column', 'assignee', 'completed'];
+
+/** Built-in card fields (cards.rs); properties are `property:<id>`. */
+const CARD_FIELDS: CardField[] = ['assignee', 'due', 'description', 'checklist'];
+
+export function defaultCardFields(): CardFields {
+  return { assignee: true, due: true, description: false, checklist: true };
+}
 
 export function defaultListSettings(): ListSettings {
   return { sort: [], filters: [], groupBy: 'column', hidden: [] };
@@ -133,6 +146,8 @@ export function emptyDb(clock: Clock): MockDb {
     checklist: [],
     comments: [],
     listSettings: {},
+    cardSettings: {},
+    taskCardFields: {},
     people: [
       {
         id: clock.newId(),
@@ -516,6 +531,7 @@ export class Engine {
         values,
         checklistTotal: items.length,
         checklistDone: items.filter((c) => c.done).length,
+        cardFields: { ...(this.db.taskCardFields[task.id] ?? {}) },
       };
     });
   }
@@ -528,6 +544,7 @@ export class Engine {
       values: this.valuesFor(id),
       checklist: this.checklistOf(id),
       comments: this.db.comments.filter((c) => c.taskId === id).sort((a, b) => cmp(a.createdAt, b.createdAt)),
+      cardFields: { ...(this.db.taskCardFields[id] ?? {}) },
     };
   }
 
@@ -1023,7 +1040,16 @@ export function commands(e: Engine): CommandImpl {
         properties: e.listForBoard(id),
         cards: e.summaries(cards),
         listSettings: db.listSettings[id] ?? defaultListSettings(),
+        cardFields: db.cardSettings[id] ?? defaultCardFields(),
       });
+    },
+
+    board_card_field_set: ({ boardId, field, show }) => {
+      e.board(boardId);
+      const fields = { ...(db.cardSettings[boardId] ?? defaultCardFields()), [field]: show };
+      db.cardSettings[boardId] = fields;
+      e.record(null, 'board', boardId, 'card_field_set', { field, show });
+      return out(fields);
     },
 
     board_list_settings_set: ({ id, settings }) => {
@@ -1196,6 +1222,20 @@ export function commands(e: Engine): CommandImpl {
     },
 
     task_move: ({ taskId, boardId, columnId, placement }) => out(e.moveTask(taskId, boardId, columnId, placement)),
+
+    task_card_field_set: ({ taskId, field, show }) => {
+      e.task(taskId);
+      const known = field.startsWith('property:')
+        ? db.properties.some((p) => p.id === field.slice('property:'.length))
+        : (CARD_FIELDS as string[]).includes(field);
+      if (!known) fail('invalid_card_field', `Unknown card field "${field}"`);
+      const fields = { ...(db.taskCardFields[taskId] ?? {}) };
+      if (show === null) delete fields[field];
+      else fields[field] = show;
+      db.taskCardFields[taskId] = fields;
+      e.record(taskId, 'task', taskId, 'card_field_set', { field, show });
+      return out({ ...fields });
+    },
 
     // --- properties -------------------------------------------------------
 

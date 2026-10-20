@@ -1,21 +1,24 @@
 'use client';
 
 /**
- * The task card from the design: a round completion check, the title, and a meta row
- * with the board's card properties, due date, checklist progress and assignee. Tasks
- * on more than one board carry small index tabs in each board's mark color.
+ * The task card from the design: a round completion check, the title, the description
+ * when shown, and a meta row with the card's properties, due date, checklist progress
+ * and assignee. Which fields show is the board's choice unless the task overrides it
+ * (cardFields.ts); a shown field without a value keeps a dashed place. Tasks on more
+ * than one board carry small index tabs in each board's mark color.
  */
 import { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Calendar, Check } from 'lucide-react';
+import { Calendar, Check, ListChecks, User } from 'lucide-react';
 
 import type { Board } from '@/bindings/Board';
-import type { BoardPropertyView } from '@/bindings/BoardPropertyView';
 import type { Person } from '@/bindings/Person';
+import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { COLOR_KEYS, colorKey } from '@/features/colors';
 import { PropertyValueView } from '@/features/tasks/PropertyValue';
 import { justCompleted } from '@/features/tasks/useSetCompleted';
+import { cardProperties, cardShows, type CardDefaults } from '@/features/tasks/cardFields';
 import { personName } from '@/features/ui';
 
 /** Max index tabs on a card before "+n". */
@@ -127,7 +130,10 @@ export interface TaskCardProps extends HTMLAttributes<HTMLElement> {
   boardId: string;
   boards: Board[];
   people: Person[];
-  properties: BoardPropertyView[];
+  /** The board's choice of fields; the task's own settings override it. */
+  fields: CardDefaults;
+  /** The property library, for properties the task shows that the board doesn't. */
+  library: PropertyDef[];
   /** The card whose drawer is open gets a light border. */
   selected?: boolean;
   /** Lifted while dragging (rendered in the drag overlay). */
@@ -138,14 +144,21 @@ export interface TaskCardProps extends HTMLAttributes<HTMLElement> {
 }
 
 export const TaskCard = forwardRef<HTMLElement, TaskCardProps>(function TaskCard(
-  { card, boardId, boards, people, properties, selected, lifted, onToggleComplete, titleSlot, className = '', ...rest },
+  { card, boardId, boards, people, fields, library, selected, lifted, onToggleComplete, titleSlot, className = '', ...rest },
   ref,
 ) {
   const { t } = useTranslation();
   const task = card.task;
   const done = task.completedAt !== null;
   const assignee = people.find((p) => p.id === task.assigneePersonId);
-  const shown = properties.filter((p) => p.boardProperty.showOnCard && card.values[p.property.id] != null);
+  const shows = (field: string) => cardShows(card.cardFields, fields, field);
+  // Done cards keep only the due date and assignee they have, without empty places.
+  const properties = done ? [] : cardProperties(card.cardFields, fields, library);
+  const showDue = shows('due') && (!done || !!task.dueAt);
+  const showChecklist = shows('checklist') && !done;
+  const showAssignee = shows('assignee') && (!done || !!assignee);
+  const description = task.descriptionMd.trim();
+  const showDescription = shows('description') && (!done || !!description);
 
   // Index tabs only when the task is on more than one board; this board first.
   const onBoards = card.memberships
@@ -183,30 +196,76 @@ export const TaskCard = forwardRef<HTMLElement, TaskCardProps>(function TaskCard
         <CompleteCheck done={done} title={task.title} onToggle={onToggleComplete} />
         {titleSlot}
       </div>
-      {(shown.length > 0 || task.dueAt || card.checklistTotal > 0 || assignee) && (
+      {showDescription && (
+        <p className={`ml-[21px] whitespace-pre-wrap break-words text-[12px] leading-4 ${description ? 'text-fg-muted' : 'italic text-fg-subtle'}`}>
+          {description || t('card.noDescription')}
+        </p>
+      )}
+      {(properties.length > 0 || showDue || showChecklist || showAssignee) && (
         <div className="flex min-h-[18px] flex-wrap items-center gap-[5px]">
-          {!done &&
-            shown.map(({ property }) => (
+          {properties.map((property) =>
+            card.values[property.id] != null ? (
               <PropertyValueView key={property.id} property={property} value={card.values[property.id]} people={people} />
-            ))}
-          {task.dueAt && <DueChip dueAt={task.dueAt} done={done} />}
-          {!done && card.checklistTotal > 0 && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-fg-muted" title={t('checklist.title')}>
-              <span className="flex h-1 w-[22px] rounded-sm bg-surface-4">
-                <span className="h-1 rounded-sm bg-fg-muted" style={{ width: `${(22 * card.checklistDone) / card.checklistTotal}px` }} />
-              </span>
-              <span className="tabular-nums">
-                {card.checklistDone}/{card.checklistTotal}
-              </span>
-            </span>
+            ) : (
+              <EmptyPlace key={property.id} label={t('card.emptyField', { field: property.name })}>
+                {property.name}
+              </EmptyPlace>
+            ),
           )}
+          {showDue &&
+            (task.dueAt ? (
+              <DueChip dueAt={task.dueAt} done={done} />
+            ) : (
+              <EmptyPlace label={t('card.noDue')}>
+                <Calendar aria-hidden className="h-3 w-3" strokeWidth={1.75} />
+              </EmptyPlace>
+            ))}
+          {showChecklist &&
+            (card.checklistTotal > 0 ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-fg-muted" title={t('checklist.title')}>
+                <span className="flex h-1 w-[22px] rounded-sm bg-surface-4">
+                  <span className="h-1 rounded-sm bg-fg-muted" style={{ width: `${(22 * card.checklistDone) / card.checklistTotal}px` }} />
+                </span>
+                <span className="tabular-nums">
+                  {card.checklistDone}/{card.checklistTotal}
+                </span>
+              </span>
+            ) : (
+              <EmptyPlace label={t('card.noChecklist')}>
+                <ListChecks aria-hidden className="h-3 w-3" strokeWidth={1.75} />
+              </EmptyPlace>
+            ))}
           <span className="flex-1" />
-          {assignee && <Avatar person={assignee} />}
+          {showAssignee &&
+            (assignee ? (
+              <Avatar person={assignee} />
+            ) : (
+              <span
+                title={t('card.noAssignee')}
+                aria-label={t('card.noAssignee')}
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-dashed border-line-strong text-fg-subtle"
+              >
+                <User aria-hidden className="h-3 w-3" strokeWidth={1.75} />
+              </span>
+            ))}
         </div>
       )}
     </article>
   );
 });
+
+/** A field shown on the card that has no value yet: a dashed place. */
+function EmptyPlace({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span
+      title={label}
+      aria-label={label}
+      className="inline-flex h-[18px] items-center gap-1 rounded-full border border-dashed border-line-strong px-1.5 text-[11px] font-semibold text-fg-subtle"
+    >
+      {children}
+    </span>
+  );
+}
 
 /**
  * A title that is struck through when done. The strike draws left to right when the

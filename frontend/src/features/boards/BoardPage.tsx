@@ -66,6 +66,7 @@ export function BoardPage() {
     [boardId],
   );
   const { data: people = [] } = useCluelessQuery(() => clueless.people.list(), []);
+  const { data: library = [] } = useCluelessQuery(() => clueless.properties.list(), []);
 
   const boards = useMemo(() => (allBoards ?? []).filter((b) => !b.archivedAt), [allBoards]);
   const archived = useMemo(() => (allBoards ?? []).filter((b) => b.archivedAt), [allBoards]);
@@ -222,7 +223,7 @@ export function BoardPage() {
       <KanbanDnd
         view={view}
         boards={allBoards}
-        renderOverlay={(card) => <OverlayCard card={card} view={view} boards={allBoards} people={people} />}
+        renderOverlay={(card) => <OverlayCard card={card} view={view} boards={allBoards} people={people} library={library} />}
         renderColumnOverlay={(column) => <OverlayColumn column={column} view={view} />}
       >
         <BoardTabs
@@ -303,6 +304,7 @@ export function BoardPage() {
                 view={view}
                 boards={allBoards}
                 people={people}
+                library={library}
                 openTaskId={openTask}
                 onOpen={setOpenTask}
                 addRequest={addRequest}

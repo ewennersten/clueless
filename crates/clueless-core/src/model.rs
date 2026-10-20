@@ -251,6 +251,9 @@ pub struct TaskSummary {
     pub checklist_total: i64,
     #[ts(type = "number")]
     pub checklist_done: i64,
+    /// Fields this task shows or hides on its cards on every board, overriding the
+    /// boards: `assignee`, `due`, `description`, `checklist` or `property:<id>`.
+    pub card_fields: BTreeMap<String, bool>,
 }
 
 /// Everything about one task, for the task drawer.
@@ -263,6 +266,8 @@ pub struct TaskDetail {
     pub values: Vec<PropertyValue>,
     pub checklist: Vec<ChecklistItem>,
     pub comments: Vec<Comment>,
+    /// See `TaskSummary::card_fields`.
+    pub card_fields: BTreeMap<String, bool>,
 }
 
 /// One board ready to render as Kanban or list.
@@ -278,6 +283,71 @@ pub struct BoardView {
     pub cards: Vec<TaskSummary>,
     /// How this board's list view is sorted, filtered and grouped.
     pub list_settings: ListSettings,
+    /// Which built-in fields this board's cards show.
+    pub card_fields: CardFields,
+}
+
+/// A card's built-in fields (its properties are fields too, as `property:<id>`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CardField {
+    Assignee,
+    Due,
+    Description,
+    Checklist,
+}
+
+impl CardField {
+    pub const ALL: [CardField; 4] = [
+        CardField::Assignee,
+        CardField::Due,
+        CardField::Description,
+        CardField::Checklist,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CardField::Assignee => "assignee",
+            CardField::Due => "due",
+            CardField::Description => "description",
+            CardField::Checklist => "checklist",
+        }
+    }
+}
+
+/// Which built-in fields a board's cards show; its properties use `show_on_card`.
+/// A task can override any field (see `TaskSummary::card_fields`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct CardFields {
+    pub assignee: bool,
+    pub due: bool,
+    pub description: bool,
+    pub checklist: bool,
+}
+
+impl Default for CardFields {
+    fn default() -> Self {
+        Self {
+            assignee: true,
+            due: true,
+            description: false,
+            checklist: true,
+        }
+    }
+}
+
+impl CardFields {
+    pub fn set(&mut self, field: CardField, show: bool) {
+        match field {
+            CardField::Assignee => self.assignee = show,
+            CardField::Due => self.due = show,
+            CardField::Description => self.description = show,
+            CardField::Checklist => self.checklist = show,
+        }
+    }
 }
 
 /// The saved list view of a board. Fields are `title`, `column`, `due`, `assignee`,

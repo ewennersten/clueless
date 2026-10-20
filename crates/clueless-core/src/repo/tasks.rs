@@ -7,7 +7,7 @@ use crate::activity::{self, Changes};
 use crate::model::{
     CreateTaskInput, Membership, Task, TaskDetail, TaskFilter, TaskSummary, UpdateTaskInput,
 };
-use crate::repo::{board_tasks, checklist, comments, people, properties, required};
+use crate::repo::{board_tasks, cards, checklist, comments, people, properties, required};
 use crate::util::{new_id, now_iso};
 use crate::{CoreError, Result};
 
@@ -251,6 +251,8 @@ pub async fn summaries(conn: &mut SqliteConnection, tasks: Vec<Task>) -> Result<
         counts.insert(task_id, (total, done));
     }
 
+    let mut card_fields = cards::fields_for_tasks(conn, &ids).await?;
+
     Ok(tasks
         .into_iter()
         .map(|task| {
@@ -260,6 +262,7 @@ pub async fn summaries(conn: &mut SqliteConnection, tasks: Vec<Task>) -> Result<
                 values: values.remove(&task.id).unwrap_or_default(),
                 checklist_total,
                 checklist_done,
+                card_fields: card_fields.remove(&task.id).unwrap_or_default(),
                 task,
             }
         })
@@ -273,6 +276,7 @@ pub async fn detail(conn: &mut SqliteConnection, id: &str) -> Result<TaskDetail>
         values: properties::values_for_task(conn, id).await?,
         checklist: checklist::list(conn, id).await?,
         comments: comments::list(conn, id).await?,
+        card_fields: cards::task_fields(conn, id).await?,
         task,
     })
 }
