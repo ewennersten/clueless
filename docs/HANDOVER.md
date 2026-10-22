@@ -8,7 +8,7 @@ each phase.
 - Phase 1B is built, manually tested by the user in `tauri:dev` and pushed
   (`origin/main`). After the test, the fixes and additions listed under "Since the
   manual test" were made; they're in ROADMAP too.
-- **Next:** the two manual checks below, then phase 2 (meetings). Phase 2 doesn't
+- **Next:** phase 2 (meetings); the manual checks below passed. Phase 2 doesn't
   start until the user says go.
 - Repo: `~/Developer/clueless` (moved out of iCloud-synced Documents; never put it
   back — iCloud created "name 2.ext" conflict copies, even inside `.git`).
@@ -91,16 +91,15 @@ each phase.
   the card's chips and the drawer's checklist.
 - Quick add without `#board` uses the last board opened (`clueless.ui.lastBoard`).
 
-## Manual checks still open
+## Manual checks (passed 2026-10-22)
 1. Quick add in the real window after the fixes: `#` suggestions, `Test #Test 2
    imorgon` lands on "Test 2", a board created meanwhile is suggested, Esc closes the
    suggestions first.
-2. Release build: it builds (2026-10-20, after aligning `@tauri-apps/api` with the
-   `tauri` crate — `tauri build` refuses mismatched minors, `tauri dev` doesn't).
-   `pnpm tauri build --bundles app -- --features metal` →
-   `target/release/bundle/macos/Clueless.app`. Still to look at by hand: fonts render
-   (no fallback), menus animate, no blank window. Quit `tauri:dev` first (same bundle
-   id and DB).
+2. Release build: `pnpm tauri build --bundles app -- --features metal` →
+   `target/release/bundle/macos/Clueless.app`; fonts, menus and window checked by the
+   user. It needs `@tauri-apps/api` on the `tauri` crate's minor — `tauri build`
+   refuses a mismatch, `tauri dev` doesn't. Quit `tauri:dev` first (same bundle id
+   and DB).
 
 ## Open items / follow-ups
 - Offered, not decided: `@person` and `!priority` suggestions in quick add like `#`;
