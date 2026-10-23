@@ -1,0 +1,95 @@
+<style>
+  .cl { background:#0b0b0c; color:#f2f2f0; border-radius:10px; padding:14px; font-family:-apple-system,system-ui,sans-serif; font-size:12px; }
+  .cl h4 { margin:0; font-size:15px; }
+  .cl h5 { margin:12px 0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:#8d8d92; }
+  .cl .muted { color:#8d8d92; font-size:11px; }
+  .cl .chip { border-radius:999px; padding:2px 8px; font-size:11px; background:#202024; color:#cfcfd3; display:inline-block; }
+  .cl .lime { background:#e8ff3a; color:#0b0b0c; font-weight:600; }
+  .cl .spk { background:#151517; border:1px solid #33331a; border-radius:10px; padding:10px; margin:10px 0; }
+  .cl .spkrow { display:grid; grid-template-columns:70px 1fr 120px; gap:8px; align-items:start; padding:6px 0; border-top:1px solid #222225; }
+  .cl .spkrow:first-of-type { border-top:none; }
+  .cl .lines { color:#b8b8bd; font-style:italic; line-height:1.5; }
+  .cl .pick { border:1px solid #44444a; border-radius:6px; padding:3px 6px; color:#cfcfd3; }
+  .cl ul { margin:0; padding-left:16px; line-height:1.6; }
+  .cl .split { display:grid; grid-template-columns:1.1fr 1fr; gap:12px; }
+  .cl .tr { background:#121214; border-radius:8px; padding:8px; line-height:1.7; color:#b8b8bd; }
+  .cl .tr .who { color:#8d8d92; font-size:10px; margin-right:4px; }
+  .cl .tr .hl { background:#2b2b10; color:#f2f2f0; }
+  .cl .tabs { display:flex; gap:14px; border-bottom:1px solid #26262a; margin-top:10px; }
+  .cl .tabs span { padding:6px 0; color:#8d8d92; }
+  .cl .tabs span.on { color:#f2f2f0; border-bottom:2px solid #e8ff3a; }
+  .cl .inbox { display:flex; justify-content:space-between; align-items:center; background:#151517; border-radius:8px; padding:8px 10px; margin-top:10px; }
+</style>
+
+<h2>Mötessidan – vilken uppställning?</h2>
+<p class="subtitle">Båda börjar med rutan för att koppla röster till personer (visas tills du gjort det eller hoppat över). Förslagen hanteras i inkorgen (lista A); här syns bara hur många som väntar.</p>
+
+<div class="cards">
+  <div class="card" data-choice="delad" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="cl">
+        <h4>Veckomöte produkt</h4><span class="muted">tis 23 okt 10:00 · 48 min · KB-Whisper</span>
+
+        <div class="spk">
+          <div style="display:flex;justify-content:space-between"><b>Vem är vem?</b><span class="muted">Hoppa över</span></div>
+          <div class="spkrow"><span class="chip">Talare 1</span><span class="lines">”Jag skickar offerten senast fredag.” · ”Region Skåne vill ha två alternativ.”</span><span class="pick">Anna L ▾</span></div>
+          <div class="spkrow"><span class="chip">Talare 2</span><span class="lines">”Exporten är fortfarande seg.” · ”Jag har inte hunnit kolla loggarna.”</span><span class="pick">Välj person… ▾</span></div>
+        </div>
+
+        <div class="split">
+          <div>
+            <h5>Sammanfattning</h5>
+            <p style="margin:0;line-height:1.5;color:#cfcfd3">Genomgång av offerten till Region Skåne, onboarding inför releasen och den långsamma exporten.</p>
+            <h5>Beslut</h5>
+            <ul><li>Två prisalternativ i offerten <span class="muted">08:12</span></li><li>Releasen flyttas till 4 nov <span class="muted">19:30</span></li></ul>
+            <h5>Öppna frågor</h5>
+            <ul><li>Vem äger exporten? <span class="muted">31:10</span></li></ul>
+            <h5>Mina anteckningar</h5>
+            <div class="pick" style="min-height:28px">Skriv här…</div>
+            <div class="inbox"><span>5 förslag väntar i inkorgen</span><span class="chip lime">Gå igenom</span></div>
+          </div>
+          <div>
+            <h5>Transkript <span class="muted">· sök</span></h5>
+            <div class="tr">
+              <span class="who">08:10 Anna L</span>Region Skåne vill ha två alternativ.<br>
+              <span class="who">08:12 Me</span><span class="hl">Då kör vi två prisalternativ.</span><br>
+              <span class="who">08:20 Talare 2</span>Låter bra.<br>
+              <span class="who">12:04 Anna L</span>Jag skickar offerten senast fredag.<br>
+              <span class="muted">…</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A · Delad vy</h3>
+      <p>Sammanfattning, beslut och frågor till vänster, transkriptet bredvid. Klick på en tidsstämpel markerar repliken i transkriptet.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="flikar" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="cl">
+        <h4>Veckomöte produkt</h4><span class="muted">tis 23 okt 10:00 · 48 min · KB-Whisper</span>
+
+        <div class="spk">
+          <div style="display:flex;justify-content:space-between"><b>Vem är vem?</b><span class="muted">Hoppa över</span></div>
+          <div class="spkrow"><span class="chip">Talare 1</span><span class="lines">”Jag skickar offerten senast fredag.”</span><span class="pick">Anna L ▾</span></div>
+          <div class="spkrow"><span class="chip">Talare 2</span><span class="lines">”Exporten är fortfarande seg.”</span><span class="pick">Välj person… ▾</span></div>
+        </div>
+
+        <div class="tabs"><span class="on">Översikt</span><span>Transkript</span><span>Anteckningar</span><span>Förslag 5</span></div>
+        <h5>Sammanfattning</h5>
+        <p style="margin:0;line-height:1.5;color:#cfcfd3">Genomgång av offerten till Region Skåne, onboarding inför releasen och den långsamma exporten.</p>
+        <h5>Beslut</h5>
+        <ul><li>Två prisalternativ i offerten <span class="muted">08:12</span></li><li>Releasen flyttas till 4 nov <span class="muted">19:30</span></li></ul>
+        <h5>Öppna frågor</h5>
+        <ul><li>Vem äger exporten? <span class="muted">31:10</span></li></ul>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B · Flikar</h3>
+      <p>En sak i taget: översikt, transkript, anteckningar och förslag på egna flikar. Luftigare, men transkriptet syns inte samtidigt.</p>
+    </div>
+  </div>
+</div>
