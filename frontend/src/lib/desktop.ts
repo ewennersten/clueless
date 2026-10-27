@@ -27,6 +27,7 @@ export interface QuickAdded {
 }
 
 export const DEFAULT_QUICK_ADD_SHORTCUT = 'Alt+Super+Space';
+export const DEFAULT_RECORDING_SHORTCUT = 'Alt+Super+KeyR';
 
 export const quickAdd = {
   getShortcut: async (): Promise<string> =>
@@ -76,7 +77,7 @@ export function shortcutLabel(shortcut: string): string {
   };
   return shortcut
     .split('+')
-    .map((part) => symbols[part.toLowerCase()] ?? part)
+    .map((part) => symbols[part.toLowerCase()] ?? part.replace(/^Key([A-Z])$/, '$1'))
     .join('');
 }
 

@@ -12,6 +12,7 @@ import type { InvokeArgs, InvokeOptions } from 'tauri-real/core';
 import type { MeetingPrefs } from '@/bindings/MeetingPrefs';
 import type { ModelStatus } from '@/bindings/ModelStatus';
 import { invokeCluelessMock, isCluelessCommand } from '../clueless-mock';
+import { mockMeetingPrefs } from '../meeting-prefs';
 import { inTauri } from './runtime';
 
 export * from 'tauri-real/core';
@@ -20,15 +21,6 @@ type Args = Record<string, unknown>;
 type Stub = (args: Args) => unknown;
 
 const DEMO_DIR = '/Users/demo/Library/Application Support/com.clueless.app';
-
-/** Mirrors `MeetingPrefs::default()` in clueless-core. */
-let meetingPrefs: MeetingPrefs = {
-  defaultLanguage: 'sv',
-  shortcut: 'Alt+Super+KeyR',
-  neverKeepAudio: false,
-  swedish: { live: 'pianissimo-sv-int8', fine: 'kb-whisper-large-q5_0' },
-  other: { live: 'parakeet-tdt-0.6b-v3-int8', fine: 'large-v3-turbo' },
-};
 
 const MEETING_MODELS: ModelStatus[] = [
   { name: 'pianissimo-sv-int8', kind: 'live', sizeMb: 922, downloaded: true, license: 'CC BY 4.0' },
@@ -41,9 +33,9 @@ const MEETING_MODELS: ModelStatus[] = [
 /** Legacy (Meetily) commands → sensible empty answers for the browser. */
 const LEGACY: Record<string, Stub> = {
   // meeting preferences and models (real commands, desktop-only)
-  meeting_prefs_get: () => meetingPrefs,
+  meeting_prefs_get: () => mockMeetingPrefs.current,
   meeting_prefs_set: (args) => {
-    meetingPrefs = args.prefs as MeetingPrefs;
+    mockMeetingPrefs.current = args.prefs as MeetingPrefs;
     return null;
   },
   meeting_models_status: () => MEETING_MODELS,

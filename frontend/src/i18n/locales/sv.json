@@ -298,7 +298,34 @@
     "url": "Länk"
   },
   "meetings": {
-    "comingSoon": "Mötena byggs om."
+    "record": "Spela in",
+    "search": "Sök i möten",
+    "empty": "Inga möten än. Tryck Spela in för att starta ett.",
+    "noMatches": "Inga möten matchar.",
+    "pending_one": "{{count}} förslag",
+    "pending_other": "{{count}} förslag",
+    "openModelSettings": "Öppna modellinställningar",
+    "notFound": "Mötet finns inte längre.",
+    "backToList": "Tillbaka till möten",
+    "status": {
+      "recording": "Spelar in",
+      "waiting": "Väntar",
+      "processing": "Bearbetas",
+      "ready": "Klart",
+      "rough": "Grovt transkript"
+    },
+    "recording": {
+      "elapsed": "Förfluten tid",
+      "paused": "Pausad",
+      "pause": "Pausa",
+      "resume": "Fortsätt",
+      "stop": "Stoppa",
+      "language": "Språk",
+      "notes": "Anteckningar",
+      "notesPlaceholder": "Skriv medan du lyssnar…",
+      "live": "Direkttranskript",
+      "liveEmpty": "Inget hört än."
+    }
   },
   "inbox": {
     "title": "Inkorg",
@@ -367,7 +394,12 @@
     "invalid_due": "Förfallodatumet är inte giltigt.",
     "invalid_parent": "Checklistepunkten kan inte flyttas dit.",
     "invalid_wip_limit": "WIP-gränsen måste vara ett positivt tal.",
-    "invalid_order_key": "Ordningen kunde inte uppdateras. Försök igen."
+    "invalid_order_key": "Ordningen kunde inte uppdateras. Försök igen.",
+    "already_recording": "Ett möte spelas redan in.",
+    "not_recording": "Inget möte spelas in.",
+    "model_missing": "En transkriptionsmodell måste laddas ned först.",
+    "mic_unavailable": "Mikrofonen är inte tillgänglig. Kontrollera behörigheten i Systeminställningar.",
+    "recording_failed": "Inspelningen kunde inte startas."
   },
   "firstRun": {
     "title": "Varje kund får en mapp",

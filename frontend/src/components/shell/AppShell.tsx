@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { listen } from '@tauri-apps/api/event';
-import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { Folder, Inbox, ListTodo, Mic, Plus, Settings2, Tags, Users } from 'lucide-react';
@@ -14,7 +14,8 @@ import { isTypingTarget, requestNewTask, useWindowKeydown } from '@/features/key
 import { CommandPalette } from '@/features/palette/CommandPalette';
 import { ShortcutSheet } from '@/features/shortcuts/ShortcutSheet';
 import { clueless } from '@/lib/api/clueless';
-import { QUICK_ADDED_EVENT, type QuickAdded } from '@/lib/desktop';
+import type { RecordingStatus } from '@/bindings/RecordingStatus';
+import { inDesktop, MEETING_CHANGED_EVENT, QUICK_ADDED_EVENT, RECORDING_STATUS_EVENT, type QuickAdded } from '@/lib/desktop';
 
 interface NavItem {
   href: string;
@@ -30,7 +31,7 @@ const NAV: NavItem[] = [
   { href: '/', labelKey: 'nav.allTasks', icon: ListTodo },
   { href: '/boards', labelKey: 'nav.boards', icon: Folder, match: ['/board'] },
   { href: '/inbox', labelKey: 'nav.inbox', icon: Inbox },
-  { href: '/meetings', labelKey: 'nav.meetings', icon: Mic, match: ['/meeting-details', '/notes'] },
+  { href: '/meetings', labelKey: 'nav.meetings', icon: Mic, match: ['/meeting'] },
   { href: '/people', labelKey: 'nav.people', icon: Users },
 ];
 
@@ -125,6 +126,27 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
       void unlisten.then((stop) => stop());
     };
   }, [t]);
+
+  // Recording and transcription run in Rust. Refresh on their events, and open the
+  // recording view when a new meeting starts (shortcut, tray or this window).
+  const lastRecording = useRef<string | null>(null);
+  useEffect(() => {
+    if (!inDesktop()) return;
+    const stops = [
+      listen(MEETING_CHANGED_EVENT, () => notifyDataChanged()),
+      listen<RecordingStatus>(RECORDING_STATUS_EVENT, ({ payload }) => {
+        notifyDataChanged();
+        const id = payload.meetingId;
+        if (!id || id === lastRecording.current) return;
+        lastRecording.current = id;
+        const here = /^\/meeting\/?$/.test(window.location.pathname) && new URLSearchParams(window.location.search).get('id') === id;
+        if (!here) router.push(`/meeting?id=${id}`);
+      }),
+    ];
+    return () => {
+      stops.forEach((stop) => void stop.then((unlisten) => unlisten()));
+    };
+  }, [router]);
 
   useWindowKeydown((event) => {
     if (event.key.toLowerCase() !== 'n' || event.metaKey || event.ctrlKey || event.altKey) return;

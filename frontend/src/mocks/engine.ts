@@ -52,6 +52,7 @@ import type { TaskSummary } from '@/bindings/TaskSummary';
 import type { TranscriptQuality } from '@/bindings/TranscriptQuality';
 import { COLOR_KEYS } from '@/features/colors';
 import type { ArgsOf, CommandName, ResultOf } from '@/lib/api/clueless';
+import { mockMeetingPrefs } from './meeting-prefs';
 
 // ---------------------------------------------------------------------------
 // Database shape
@@ -1786,9 +1787,13 @@ export function commands(e: Engine): CommandImpl {
 
     recording_start: ({ language }) => {
       if (db.recording.meetingId !== null) fail('already_recording', 'a recording is already running');
+      // Tests flip this to see the "download the model" path.
+      if ((globalThis as { __cluelessMockMissingModel?: boolean }).__cluelessMockMissingModel) {
+        fail('model_missing', 'Saknar modell: pianissimo-sv-int8');
+      }
       const meeting = e.seedMeeting({
         title: null,
-        language: language?.trim() || 'sv',
+        language: language?.trim() || mockMeetingPrefs.current.defaultLanguage,
         status: 'recording',
         transcript: 'live',
         startedAt: e.now(),
@@ -1801,16 +1806,27 @@ export function commands(e: Engine): CommandImpl {
       return out(meeting);
     },
 
-    // Task 9 extends this with the processing that follows.
+    // The browser has no pipeline: stopping finishes the fine pass at once with a canned transcript.
     recording_stop: () => {
       const id = db.recording.meetingId ?? fail('not_recording', 'no recording is running');
       const meeting = e.meeting(id);
       const now = e.now();
-      Object.assign(meeting, { endedAt: now, status: 'waiting', updatedAt: now });
+      Object.assign(meeting, { endedAt: now, status: 'ready', transcript: 'fine', updatedAt: now });
       e.record(null, 'meeting', id, 'ended', {});
       const changes = new Changes();
-      changes.track('status', 'recording', 'waiting');
+      changes.track('status', 'recording', 'ready');
       e.record(null, 'meeting', id, 'state_changed', changes.payload());
+      const mic = db.meetingSpeakers.find((s) => s.meetingId === id && s.channel === 'mic') ?? null;
+      const system = { id: e.newId(), meetingId: id, channel: 'system' as const, ordinal: 1, personId: null, lines: [] };
+      db.meetingSpeakers.push(system);
+      const canned: [Channel, string | null, string][] = [
+        ['mic', mic?.id ?? null, 'Hej, då sätter vi igång.'],
+        ['system', system.id, 'Hej! Jag har en fråga om planeringen.'],
+        ['system', system.id, 'Vi hörs efter lunch.'],
+      ];
+      canned.forEach(([channel, speakerId, text], i) =>
+        db.segments.push({ id: e.newId(), meetingId: id, speakerId, channel, pass: 'fine', startMs: i * 4000, endMs: i * 4000 + 3000, text }),
+      );
       db.recording = { meetingId: null, paused: false, startedAt: null };
       return null;
     },

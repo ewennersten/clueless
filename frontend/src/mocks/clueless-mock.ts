@@ -380,7 +380,8 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   check(c.recording_status({}).paused, 'pause sets the paused flag');
   c.recording_stop({});
   const stopped = c.meeting_get({ id: rec.id }).meeting;
-  check(stopped.status === 'waiting' && stopped.endedAt !== null, 'stop ends the meeting and leaves it waiting');
+  check(stopped.status === 'ready' && stopped.transcript === 'fine' && stopped.endedAt !== null, 'stop ends the meeting with a canned fine transcript');
+  check(c.meeting_get({ id: rec.id }).segments.length === 3, 'stop adds three canned segments');
   check(c.recording_status({}).meetingId === null, 'stop clears the status');
   passed.push('recording');
 

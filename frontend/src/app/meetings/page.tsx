@@ -1,5 +1,5 @@
-import { MeetingsPlaceholder } from '@/features/meetings/MeetingsPlaceholder';
+import { MeetingsPage } from '@/features/meetings/MeetingsPage';
 
 export default function Page() {
-  return <MeetingsPlaceholder />;
+  return <MeetingsPage />;
 }

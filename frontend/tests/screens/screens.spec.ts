@@ -99,7 +99,24 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
     },
   },
+  { name: '12-meetings', go: async (page) => open(page, '/meetings?mock=reset') },
+  { name: '13-recording', go: recording },
 ];
+
+async function recording(page: Page) {
+  await open(page, '/meetings?mock=reset');
+  await page.getByRole('button', { name: /Record/ }).click();
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Notes' }).fill('Ask about the offer\nSend the draft on Friday');
+}
+
+// The recording view sits next to a call, so it also gets a narrow window.
+test('400x800 13-recording', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await recording(page);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'screens/400x800/13-recording.png' });
+});
 
 for (const size of SIZES) {
   for (const screen of SCREENS) {

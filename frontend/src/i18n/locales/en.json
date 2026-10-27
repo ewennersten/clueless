@@ -298,7 +298,34 @@
     "url": "Link"
   },
   "meetings": {
-    "comingSoon": "Meetings are being rebuilt."
+    "record": "Record",
+    "search": "Search meetings",
+    "empty": "No meetings yet. Press Record to start one.",
+    "noMatches": "No meetings match.",
+    "pending_one": "{{count}} suggestion",
+    "pending_other": "{{count}} suggestions",
+    "openModelSettings": "Open model settings",
+    "notFound": "That meeting no longer exists.",
+    "backToList": "Back to meetings",
+    "status": {
+      "recording": "Recording",
+      "waiting": "Waiting",
+      "processing": "Processing",
+      "ready": "Ready",
+      "rough": "Rough transcript"
+    },
+    "recording": {
+      "elapsed": "Elapsed time",
+      "paused": "Paused",
+      "pause": "Pause",
+      "resume": "Resume",
+      "stop": "Stop",
+      "language": "Language",
+      "notes": "Notes",
+      "notesPlaceholder": "Write while you listen…",
+      "live": "Live transcript",
+      "liveEmpty": "Nothing heard yet."
+    }
   },
   "inbox": {
     "title": "Inbox",
@@ -367,7 +394,12 @@
     "invalid_due": "That due date isn't valid.",
     "invalid_parent": "A checklist item can't move there.",
     "invalid_wip_limit": "The WIP limit must be a positive number.",
-    "invalid_order_key": "The order couldn't be updated. Try again."
+    "invalid_order_key": "The order couldn't be updated. Try again.",
+    "already_recording": "A meeting is already being recorded.",
+    "not_recording": "No meeting is being recorded.",
+    "model_missing": "A transcription model has to be downloaded first.",
+    "mic_unavailable": "The microphone isn't available. Check the permission in System Settings.",
+    "recording_failed": "The recording could not be started."
   },
   "firstRun": {
     "title": "Every client gets a folder",
