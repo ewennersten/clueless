@@ -499,6 +499,72 @@ async fn every_mutation_writes_activity() {
         s.comment_delete(comment.id.clone())
     );
 
+    // Meetings
+    let m = logged!(
+        s,
+        "meeting",
+        "meeting_create",
+        s.meeting_create(CreateMeetingInput {
+            title: None,
+            language: "sv".into(),
+        })
+    );
+    logged!(
+        s,
+        "meeting",
+        "meeting_update",
+        s.meeting_update(
+            m.id.clone(),
+            UpdateMeetingInput {
+                notes_md: Some("Notes".into()),
+                ..Default::default()
+            }
+        )
+    );
+    logged!(
+        s,
+        "meeting",
+        "segment_append",
+        s.segment_append(
+            m.id.clone(),
+            NewSegment {
+                channel: Channel::Mic,
+                pass: Pass::Live,
+                start_ms: 0,
+                end_ms: 10,
+                text: "hej".into(),
+            }
+        )
+    );
+    logged!(
+        s,
+        "meeting",
+        "meeting_set_state",
+        s.meeting_set_state(m.id.clone(), MeetingStatus::Waiting, None)
+    );
+    logged!(s, "meeting", "meeting_end", s.meeting_end(m.id.clone()));
+    logged!(
+        s,
+        "meeting",
+        "transcript_replace",
+        s.transcript_replace(
+            m.id.clone(),
+            vec![FineSegment {
+                channel: Channel::System,
+                speaker: Some(1),
+                start_ms: 0,
+                end_ms: 10,
+                text: "hej".into(),
+            }]
+        )
+    );
+    logged!(
+        s,
+        "meeting",
+        "meeting_delete",
+        s.meeting_delete(m.id.clone())
+    );
+
     // Destructive steps last
     logged!(
         s,

@@ -709,6 +709,187 @@ pub struct PersonInput {
     pub notes: Option<String>,
 }
 
+// ---------------------------------------------------------------------------
+// Meetings
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, TS)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+#[ts(export)]
+pub enum MeetingStatus {
+    Recording,
+    Waiting,
+    Processing,
+    Ready,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, TS)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+#[ts(export)]
+pub enum TranscriptQuality {
+    Live,
+    Fine,
+    Rough,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, TS)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Channel {
+    Mic,
+    System,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, TS)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Pass {
+    Live,
+    Fine,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Meeting {
+    pub id: String,
+    pub title: Option<String>,
+    pub language: String,
+    pub status: MeetingStatus,
+    pub transcript: TranscriptQuality,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+    pub notes_md: String,
+    pub summary: Option<String>,
+    pub analysis_error: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MeetingSummary {
+    pub id: String,
+    pub title: Option<String>,
+    pub status: MeetingStatus,
+    pub transcript: TranscriptQuality,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+    /// Suggestions waiting for review; 0 until suggestions exist.
+    #[ts(type = "number")]
+    pub pending_suggestions: i64,
+}
+
+/// Ordinal 0 is the microphone; system-audio speakers are 1..n ("Talare n").
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MeetingSpeaker {
+    pub id: String,
+    pub meeting_id: String,
+    pub channel: Channel,
+    #[ts(type = "number")]
+    pub ordinal: i64,
+    pub person_id: Option<String>,
+    #[sqlx(skip)]
+    pub lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Segment {
+    pub id: String,
+    pub meeting_id: String,
+    pub speaker_id: Option<String>,
+    pub channel: Channel,
+    pub pass: Pass,
+    #[ts(type = "number")]
+    pub start_ms: i64,
+    #[ts(type = "number")]
+    pub end_ms: i64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MeetingDetail {
+    pub meeting: Meeting,
+    pub speakers: Vec<MeetingSpeaker>,
+    pub segments: Vec<Segment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MeetingHit {
+    pub meeting_id: String,
+    pub title: Option<String>,
+    pub snippet: String,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CreateMeetingInput {
+    #[serde(default)]
+    #[ts(optional)]
+    pub title: Option<String>,
+    pub language: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdateMeetingInput {
+    /// `null` clears the title.
+    #[serde(default, deserialize_with = "double_option")]
+    #[ts(optional)]
+    pub title: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub language: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub notes_md: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NewSegment {
+    pub channel: Channel,
+    pub pass: Pass,
+    #[ts(type = "number")]
+    pub start_ms: i64,
+    #[ts(type = "number")]
+    pub end_ms: i64,
+    pub text: String,
+}
+
+/// A segment of the fine pass. `speaker` is the system-audio speaker ordinal (1..n);
+/// microphone segments and unattributed system segments leave it empty.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FineSegment {
+    pub channel: Channel,
+    #[serde(default)]
+    #[ts(optional, type = "number")]
+    pub speaker: Option<i64>,
+    #[ts(type = "number")]
+    pub start_ms: i64,
+    #[ts(type = "number")]
+    pub end_ms: i64,
+    pub text: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

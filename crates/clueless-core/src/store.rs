@@ -11,8 +11,8 @@ use crate::activity;
 use crate::model::*;
 use crate::order::Placement;
 use crate::repo::{
-    board_tasks, boards, cards, checklist, columns, comments, completion, people, properties,
-    search, tasks, views,
+    board_tasks, boards, cards, checklist, columns, comments, completion, meetings, people,
+    properties, search, tasks, views,
 };
 use crate::Result;
 
@@ -317,6 +317,67 @@ impl Store {
     }
     pub async fn person_delete(&self, id: String) -> Result<()> {
         tx!(self, |c| people::delete(c, &id).await?)
+    }
+
+    // --- meetings ---------------------------------------------------------
+
+    pub async fn meeting_create(&self, input: CreateMeetingInput) -> Result<Meeting> {
+        tx!(self, |c| meetings::create(c, &input).await?)
+    }
+    pub async fn meetings_list(&self) -> Result<Vec<MeetingSummary>> {
+        tx!(self, |c| meetings::list(c).await?)
+    }
+    pub async fn meeting_get(&self, id: String) -> Result<MeetingDetail> {
+        tx!(self, |c| meetings::detail(c, &id).await?)
+    }
+    pub async fn meeting_update(&self, id: String, input: UpdateMeetingInput) -> Result<Meeting> {
+        tx!(self, |c| meetings::update(c, &id, &input).await?)
+    }
+    pub async fn meeting_delete(&self, id: String) -> Result<()> {
+        tx!(self, |c| meetings::delete(c, &id).await?)
+    }
+    pub async fn meeting_set_state(
+        &self,
+        id: String,
+        status: MeetingStatus,
+        transcript: Option<TranscriptQuality>,
+    ) -> Result<Meeting> {
+        tx!(self, |c| meetings::set_state(c, &id, status, transcript)
+            .await?)
+    }
+    pub async fn meeting_end(&self, id: String) -> Result<Meeting> {
+        tx!(self, |c| meetings::end(c, &id).await?)
+    }
+    pub async fn meetings_unfinished(&self) -> Result<Vec<Meeting>> {
+        tx!(self, |c| meetings::unfinished(c).await?)
+    }
+    pub async fn segment_append(&self, meeting_id: String, segment: NewSegment) -> Result<Segment> {
+        tx!(self, |c| meetings::append_segment(c, &meeting_id, &segment)
+            .await?)
+    }
+    pub async fn transcript_replace(
+        &self,
+        meeting_id: String,
+        segments: Vec<FineSegment>,
+    ) -> Result<()> {
+        tx!(self, |c| meetings::replace_transcript(
+            c,
+            &meeting_id,
+            &segments
+        )
+        .await?)
+    }
+    pub async fn meetings_search(
+        &self,
+        query: String,
+        limit: Option<i64>,
+    ) -> Result<Vec<MeetingHit>> {
+        tx!(self, |c| search::search_meetings(
+            c,
+            &query,
+            limit.unwrap_or(50)
+        )
+        .await?)
     }
 
     // --- activity and search ----------------------------------------------

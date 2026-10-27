@@ -11,6 +11,7 @@ pub mod checklist;
 pub mod columns;
 pub mod comments;
 pub mod completion;
+pub mod meetings;
 pub mod people;
 pub mod properties;
 pub mod search;

@@ -1,6 +1,6 @@
 use sqlx::SqliteConnection;
 
-use crate::model::SearchHit;
+use crate::model::{MeetingHit, SearchHit};
 use crate::Result;
 
 /// Turn user input into an FTS5 query: every word must match, as a prefix.
@@ -40,6 +40,48 @@ pub async fn search_tasks(
         .into_iter()
         .map(|(task_id, title, snippet)| SearchHit {
             task_id,
+            title,
+            snippet,
+        })
+        .collect())
+}
+
+/// Full-text search over meeting titles, notes and transcript segments: one hit per
+/// meeting (its best match), best matches first.
+pub async fn search_meetings(
+    conn: &mut SqliteConnection,
+    query: &str,
+    limit: i64,
+) -> Result<Vec<MeetingHit>> {
+    let Some(fts) = fts_query(query) else {
+        return Ok(Vec::new());
+    };
+    // MIN(score) makes SQLite take the bare columns from the best row of each meeting.
+    let rows = sqlx::query_as::<_, (String, Option<String>, String)>(
+        "SELECT meeting_id, title, snippet, MIN(score) FROM (
+             SELECT m.id AS meeting_id, m.title AS title, rank AS score,
+                    snippet(meetings_fts, -1, '[', ']', '…', 12) AS snippet
+             FROM meetings_fts JOIN meetings m ON m.id = meetings_fts.meeting_id
+             WHERE meetings_fts MATCH ?
+             UNION ALL
+             SELECT m.id, m.title, rank,
+                    snippet(segments_fts, 2, '[', ']', '…', 12)
+             FROM segments_fts JOIN meetings m ON m.id = segments_fts.meeting_id
+             WHERE segments_fts MATCH ?
+         )
+         GROUP BY meeting_id
+         ORDER BY MIN(score)
+         LIMIT ?",
+    )
+    .bind(&fts)
+    .bind(&fts)
+    .bind(limit)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(meeting_id, title, snippet)| MeetingHit {
+            meeting_id,
             title,
             snippet,
         })
