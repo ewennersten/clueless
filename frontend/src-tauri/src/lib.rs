@@ -243,9 +243,6 @@ pub fn run() {
             // Quick add from any app on a global shortcut.
             quick_add::setup(_app.handle());
 
-            // Meetings: the recorder, its shortcut, temporary audio.
-            meetings::setup(_app.handle());
-
             // Initialize system tray
             if let Err(e) = tray::create_tray(_app.handle()) {
                 log::error!("Failed to create system tray: {}", e);
@@ -324,6 +321,10 @@ pub fn run() {
                 database::setup::initialize_database_on_startup(&_app.handle()).await
             })
             .expect("Failed to initialize database");
+
+            // Meetings: crash cleanup, processing queue, recorder and its shortcut
+            // (after the database).
+            meetings::setup(_app.handle());
 
             // Initialize bundled templates directory for dynamic template discovery
             log::info!("Initializing bundled templates directory...");

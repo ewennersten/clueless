@@ -1,4 +1,4 @@
-// Audio file decoder for retranscription feature
+// Audio file decoder (audio files to 16 kHz mono)
 // Uses Symphonia to decode MP4/AAC audio files, with ffmpeg fallback for
 // formats Symphonia can't handle (MKV, WebM, WMA)
 

@@ -264,14 +264,17 @@ const LABELS_SV: TrayLabels = TrayLabels {
     recording: "Spelar in…",
 };
 
-fn labels<R: Runtime>(app: &AppHandle<R>) -> &'static TrayLabels {
+/// The UI language saved in `ui.json`, if any.
+pub(crate) fn ui_language<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
     use tauri_plugin_store::StoreExt;
-    let language = app
-        .store("ui.json")
+    app.store("ui.json")
         .ok()
         .and_then(|store| store.get("language"))
-        .and_then(|value| value.as_str().map(str::to_owned));
-    match language.as_deref() {
+        .and_then(|value| value.as_str().map(str::to_owned))
+}
+
+fn labels<R: Runtime>(app: &AppHandle<R>) -> &'static TrayLabels {
+    match ui_language(app).as_deref() {
         Some("sv") => &LABELS_SV,
         _ => &LABELS_EN,
     }

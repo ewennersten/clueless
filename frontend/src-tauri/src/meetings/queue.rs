@@ -1,7 +1,18 @@
 //! Work after a recording: the fine pass and analysis run one meeting at a time,
-//! oldest first, and wait while a recording is running.
+//! oldest first, and wait while a recording is running. Temporary audio is deleted
+//! when a meeting's fine pass ends or fails, and at startup for anything a crash left.
 
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use clueless_core::model::{Meeting, MeetingStatus, TranscriptQuality};
+use clueless_core::Store;
+use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::{mpsc, watch};
+
+use super::fine_pass::{self, FineTranscriber};
+use super::recorder::{Notice, Notify};
+use super::temp_audio;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Job {
@@ -25,6 +36,26 @@ impl ProcessingQueue {
         (Self { jobs, recording }, receiver)
     }
 
+    /// The queue with the app's worker behind it.
+    pub fn spawn<R: Runtime>(app: AppHandle<R>) -> Self {
+        let (queue, jobs) = Self::new();
+        let store = super::recorder::store(&app).map_err(|e| e.message);
+        let cache = app.path().app_cache_dir().map_err(|e| e.to_string());
+        match (store, cache) {
+            (Ok(store), Ok(cache)) => {
+                let worker = Worker {
+                    store,
+                    audio_root: temp_audio::root(&cache),
+                    transcriber: Arc::new(fine_pass::WhisperFine { app: app.clone() }),
+                    notify: super::recorder::notifier(&app),
+                };
+                tauri::async_runtime::spawn(worker.run(jobs, queue.gate()));
+            }
+            (Err(e), _) | (_, Err(e)) => log::error!("meetings will not be processed: {e}"),
+        }
+        queue
+    }
+
     pub fn enqueue(&self, job: Job) {
         if let Err(e) = self.jobs.send(job) {
             log::warn!("processing queue is closed, dropped {:?}", e.0);
@@ -36,7 +67,392 @@ impl ProcessingQueue {
     }
 
     /// Follows `set_recording`, for the worker.
-    pub fn recording(&self) -> watch::Receiver<bool> {
-        self.recording.subscribe()
+    pub fn gate(&self) -> Gate {
+        Gate(self.recording.subscribe())
+    }
+}
+
+/// Where the worker waits while a recording runs.
+pub struct Gate(watch::Receiver<bool>);
+
+impl Gate {
+    /// Returns at once when no recording runs.
+    pub async fn wait_idle(&mut self) {
+        // Err only when the queue is gone; then nothing records either.
+        let _ = self.0.wait_for(|recording| !recording).await;
+    }
+}
+
+pub struct Worker {
+    pub store: Store,
+    pub audio_root: PathBuf,
+    pub transcriber: Arc<dyn FineTranscriber>,
+    pub notify: Notify,
+}
+
+impl Worker {
+    /// Jobs in arrival order until the queue is gone.
+    pub async fn run(self, mut jobs: mpsc::UnboundedReceiver<Job>, mut gate: Gate) {
+        while let Some(job) = jobs.recv().await {
+            self.process(job, &mut gate).await;
+            if jobs.is_empty() {
+                self.transcriber.release().await;
+            }
+        }
+    }
+
+    /// `Processing` → fine pass (`Full` only) → audio deleted → analysis → `Ready`.
+    /// A failed pass keeps the live transcript, marked rough.
+    async fn process(&self, job: Job, gate: &mut Gate) {
+        let (id, fine) = match job {
+            Job::Full(id) => (id, true),
+            Job::AnalysisOnly(id) => (id, false),
+        };
+        gate.wait_idle().await;
+        let detail = match self.store.meeting_get(id.clone()).await {
+            Ok(detail) => detail,
+            Err(e) => {
+                log::info!("skipped the job of meeting {id}: {e}");
+                self.delete_audio(&id);
+                return;
+            }
+        };
+        self.set_state(&id, MeetingStatus::Processing, None).await;
+
+        let live_text = !detail.segments.is_empty();
+        let pass = if fine {
+            Some(self.fine_pass(&detail.meeting, live_text, gate).await)
+        } else {
+            None
+        };
+        self.delete_audio(&id);
+        let has_text = match pass {
+            Some(Ok(fine_text)) => fine_text,
+            Some(Err(e)) => {
+                log::warn!("fine pass of {id} failed, the live transcript stays: {e}");
+                let rough = Some(TranscriptQuality::Rough);
+                self.set_state(&id, MeetingStatus::Processing, rough).await;
+                live_text
+            }
+            None => live_text,
+        };
+
+        if has_text {
+            gate.wait_idle().await;
+            after_transcript(self, &id).await;
+        }
+        if let Some(meeting) = self.set_state(&id, MeetingStatus::Ready, None).await {
+            (self.notify)(Notice::Ready(meeting));
+        }
+    }
+
+    /// Replaces the transcript; `Ok(true)` when it has text. No text at all while the
+    /// live transcript had some counts as a failure (the live one is kept).
+    async fn fine_pass(&self, meeting: &Meeting, live_text: bool, gate: &mut Gate) -> Result<bool, String> {
+        let dir = temp_audio::meeting_dir(&self.audio_root, &meeting.id).map_err(|e| e.to_string())?;
+        let segments = fine_pass::run(&*self.transcriber, meeting, &dir, gate).await?;
+        if segments.is_empty() && live_text {
+            return Err("the fine pass found no speech".into());
+        }
+        let fine_text = !segments.is_empty();
+        self.store
+            .transcript_replace(meeting.id.clone(), segments)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(fine_text)
+    }
+
+    fn delete_audio(&self, id: &str) {
+        if let Err(e) = temp_audio::delete(&self.audio_root, id) {
+            log::error!("temporary audio of {id} not deleted: {e}");
+        }
+    }
+
+    async fn set_state(&self, id: &str, status: MeetingStatus, transcript: Option<TranscriptQuality>) -> Option<Meeting> {
+        match self.store.meeting_set_state(id.into(), status, transcript).await {
+            Ok(meeting) => {
+                (self.notify)(Notice::MeetingChanged(id.into()));
+                Some(meeting)
+            }
+            Err(e) => {
+                log::warn!("meeting {id} not set to {status:?}: {e}");
+                None
+            }
+        }
+    }
+}
+
+/// Analysis of the final transcript (Task 19).
+async fn after_transcript(_worker: &Worker, _meeting_id: &str) {}
+
+/// After a crash or quit: no meeting keeps temporary audio, unfinished meetings keep
+/// their live transcript (marked rough unless the fine pass had replaced it) and are
+/// analysed again. Runs before the recorder exists, so no new audio is touched.
+pub async fn sweep(store: &Store, audio_root: &Path, queue: &ProcessingQueue) {
+    let unfinished = match store.meetings_unfinished().await {
+        Ok(meetings) => meetings,
+        Err(e) => {
+            log::error!("unfinished meetings not read: {e}");
+            Vec::new()
+        }
+    };
+    for meeting in unfinished {
+        let transcript = (meeting.transcript != TranscriptQuality::Fine).then_some(TranscriptQuality::Rough);
+        match store.meeting_set_state(meeting.id.clone(), MeetingStatus::Waiting, transcript).await {
+            Ok(_) => queue.enqueue(Job::AnalysisOnly(meeting.id)),
+            Err(e) => log::warn!("unfinished meeting {} not requeued: {e}", meeting.id),
+        }
+    }
+    // Every directory goes: the unfinished meetings' and those of deleted meetings.
+    match temp_audio::leftovers(audio_root) {
+        Ok(ids) => ids.iter().for_each(|id| {
+            if let Err(e) = temp_audio::delete(audio_root, id) {
+                log::error!("temporary audio of {id} not deleted: {e}");
+            }
+        }),
+        Err(e) => log::error!("leftover temporary audio not listed: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::meetings::fine_pass::tests::speech;
+    use crate::meetings::fine_pass::Piece;
+    use async_trait::async_trait;
+    use clueless_core::model::{Channel, CreateMeetingInput, FineSegment, NewSegment, Pass};
+    use std::sync::Mutex;
+    use std::time::Duration;
+    use temp_audio::ChannelWriter;
+
+    /// Answers "fint" (or fails) and records the language of every piece it saw.
+    #[derive(Default)]
+    struct Fake {
+        fail: bool,
+        seen: Mutex<Vec<String>>,
+    }
+
+    #[async_trait]
+    impl FineTranscriber for Arc<Fake> {
+        async fn transcribe(&self, _piece: &Piece, language: &str) -> Result<String, String> {
+            self.seen.lock().unwrap().push(language.into());
+            if self.fail {
+                Err("model failed".into())
+            } else {
+                Ok(" fint ".into())
+            }
+        }
+    }
+
+    struct Setup {
+        worker: Worker,
+        fake: Arc<Fake>,
+        store: Store,
+        root: PathBuf,
+        notices: Arc<Mutex<Vec<String>>>,
+        _tmp: tempfile::TempDir,
+    }
+
+    async fn setup(fail: bool) -> Setup {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = temp_audio::root(tmp.path());
+        let store = Store::new(clueless_core::db::in_memory().await.unwrap());
+        let fake = Arc::new(Fake { fail, ..Fake::default() });
+        let notices = Arc::new(Mutex::new(Vec::new()));
+        let seen = notices.clone();
+        let notify: Notify = Arc::new(move |notice| {
+            seen.lock().unwrap().push(match notice {
+                Notice::MeetingChanged(id) => format!("changed {id}"),
+                Notice::Ready(meeting) => format!("ready {}", meeting.id),
+                Notice::Status(_) => "status".into(),
+            })
+        });
+        let worker = Worker {
+            store: store.clone(),
+            audio_root: root.clone(),
+            transcriber: Arc::new(fake.clone()),
+            notify,
+        };
+        Setup { worker, fake, store, root, notices, _tmp: tmp }
+    }
+
+    /// A stopped meeting with one live segment and `audio` on both channels.
+    async fn meeting(s: &Setup, language: &str, audio: &[f32], live: bool) -> String {
+        let id = s
+            .store
+            .meeting_create(CreateMeetingInput { title: None, language: language.into() })
+            .await
+            .unwrap()
+            .id;
+        if live {
+            let segment = NewSegment {
+                channel: Channel::Mic,
+                pass: Pass::Live,
+                start_ms: 0,
+                end_ms: 1000,
+                text: "grovt".into(),
+            };
+            s.store.segment_append(id.clone(), segment).await.unwrap();
+        }
+        s.store.meeting_set_state(id.clone(), MeetingStatus::Waiting, None).await.unwrap();
+        write_audio(&s.root, &id, audio);
+        id
+    }
+
+    fn write_audio(root: &Path, id: &str, audio: &[f32]) {
+        let dir = temp_audio::meeting_dir(root, id).unwrap();
+        for channel in [Channel::Mic, Channel::System] {
+            let mut writer = ChannelWriter::create(&dir, channel).unwrap();
+            writer.write(audio).unwrap();
+            writer.finish().unwrap();
+        }
+    }
+
+    fn audio_exists(root: &Path, id: &str) -> bool {
+        temp_audio::meeting_dir(root, id).unwrap().exists()
+    }
+
+    fn gate() -> (ProcessingQueue, Gate) {
+        let (queue, _) = ProcessingQueue::new();
+        let gate = queue.gate();
+        (queue, gate)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn gate_waits_while_recording() {
+        let (queue, mut gate) = gate();
+        gate.wait_idle().await; // not recording: returns at once
+
+        queue.set_recording(true);
+        let mut gate = queue.gate();
+        let waiting = tokio::spawn(async move { gate.wait_idle().await });
+        tokio::time::advance(Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished());
+
+        queue.set_recording(false);
+        tokio::time::timeout(Duration::from_secs(1), waiting).await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn full_job_replaces_transcript_and_deletes_audio() {
+        let s = setup(false).await;
+        let id = meeting(&s, "sv", &speech(12.0), true).await;
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id.clone()), &mut gate).await;
+
+        let detail = s.store.meeting_get(id.clone()).await.unwrap();
+        assert_eq!(detail.meeting.status, MeetingStatus::Ready);
+        assert_eq!(detail.meeting.transcript, TranscriptQuality::Fine);
+        assert!(!detail.segments.is_empty());
+        assert!(detail.segments.iter().all(|seg| seg.pass == Pass::Fine && seg.text == "fint"));
+        assert!(detail.segments.iter().any(|seg| seg.channel == Channel::System));
+        assert!(s.fake.seen.lock().unwrap().iter().all(|l| l == "sv"));
+        assert!(!audio_exists(&s.root, &id));
+        assert_eq!(s.notices.lock().unwrap().last(), Some(&format!("ready {id}")));
+    }
+
+    #[tokio::test]
+    async fn failed_fine_pass_marks_rough_and_deletes_audio() {
+        let s = setup(true).await;
+        let id = meeting(&s, "sv", &speech(12.0), true).await;
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id.clone()), &mut gate).await;
+
+        let detail = s.store.meeting_get(id.clone()).await.unwrap();
+        assert_eq!(detail.meeting.status, MeetingStatus::Ready);
+        assert_eq!(detail.meeting.transcript, TranscriptQuality::Rough);
+        assert_eq!(detail.segments.len(), 1);
+        assert_eq!(detail.segments[0].text, "grovt");
+        assert!(!audio_exists(&s.root, &id));
+    }
+
+    #[tokio::test]
+    async fn jobs_run_oldest_first() {
+        let s = setup(false).await;
+        let a = meeting(&s, "sv", &speech(6.0), true).await;
+        let b = meeting(&s, "en", &speech(6.0), true).await;
+        let (queue, jobs) = ProcessingQueue::new();
+        let gate = queue.gate();
+        queue.enqueue(Job::Full(a.clone()));
+        queue.enqueue(Job::Full(b.clone()));
+        drop(queue);
+        let Setup { worker, fake, store, .. } = s;
+        worker.run(jobs, gate).await;
+
+        let seen = fake.seen.lock().unwrap().clone();
+        let first_en = seen.iter().position(|l| l == "en").expect("B was transcribed");
+        assert!(first_en > 0 && seen[..first_en].iter().all(|l| l == "sv"), "{seen:?}");
+        assert!(seen[first_en..].iter().all(|l| l == "en"), "{seen:?}");
+        for id in [a, b] {
+            assert_eq!(store.meeting_get(id).await.unwrap().meeting.status, MeetingStatus::Ready);
+        }
+    }
+
+    #[tokio::test]
+    async fn deleted_meeting_job_is_skipped() {
+        let s = setup(false).await;
+        let id = uuid::Uuid::new_v4().to_string();
+        write_audio(&s.root, &id, &speech(6.0));
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id.clone()), &mut gate).await;
+
+        assert!(!audio_exists(&s.root, &id));
+        assert!(s.fake.seen.lock().unwrap().is_empty());
+        assert!(s.store.meetings_list().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn empty_meeting_ends_ready() {
+        let s = setup(false).await;
+        let id = meeting(&s, "sv", &vec![0.0; 16_000 * 5], false).await;
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id.clone()), &mut gate).await;
+
+        let detail = s.store.meeting_get(id.clone()).await.unwrap();
+        assert_eq!(detail.meeting.status, MeetingStatus::Ready);
+        assert_ne!(detail.meeting.transcript, TranscriptQuality::Rough);
+        assert!(detail.segments.is_empty());
+        assert!(s.fake.seen.lock().unwrap().is_empty(), "silence is never transcribed");
+        assert!(!audio_exists(&s.root, &id));
+    }
+
+    #[tokio::test]
+    async fn startup_sweep_cleans_leftovers_and_marks_rough() {
+        let s = setup(false).await;
+        // Left recording by a crash, with its audio.
+        let crashed = s
+            .store
+            .meeting_create(CreateMeetingInput { title: None, language: "sv".into() })
+            .await
+            .unwrap()
+            .id;
+        write_audio(&s.root, &crashed, &[0.5; 160]);
+        // Crashed after the fine pass replaced the transcript.
+        let fine = meeting(&s, "sv", &[0.5; 160], false).await;
+        let segment = FineSegment {
+            channel: Channel::Mic,
+            speaker: None,
+            start_ms: 0,
+            end_ms: 1000,
+            text: "fint".into(),
+        };
+        s.store.transcript_replace(fine.clone(), vec![segment]).await.unwrap();
+        // Audio of a meeting that no longer exists.
+        let gone = uuid::Uuid::new_v4().to_string();
+        write_audio(&s.root, &gone, &[0.5; 160]);
+
+        let (queue, mut jobs) = ProcessingQueue::new();
+        sweep(&s.store, &s.root, &queue).await;
+
+        assert!(temp_audio::leftovers(&s.root).unwrap().is_empty());
+        let crashed_meeting = s.store.meeting_get(crashed.clone()).await.unwrap().meeting;
+        assert_eq!(crashed_meeting.transcript, TranscriptQuality::Rough);
+        assert_eq!(crashed_meeting.status, MeetingStatus::Waiting);
+        let fine_meeting = s.store.meeting_get(fine.clone()).await.unwrap().meeting;
+        assert_eq!(fine_meeting.transcript, TranscriptQuality::Fine);
+        assert_eq!(jobs.try_recv().unwrap(), Job::AnalysisOnly(crashed));
+        assert_eq!(jobs.try_recv().unwrap(), Job::AnalysisOnly(fine));
+        assert!(jobs.try_recv().is_err());
     }
 }

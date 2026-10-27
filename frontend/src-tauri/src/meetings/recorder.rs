@@ -50,6 +50,8 @@ pub trait Capture: Send + Sync + 'static {
 pub enum Notice {
     MeetingChanged(String),
     Status(RecordingStatus),
+    /// Processing finished: tell the user.
+    Ready(Meeting),
 }
 
 pub type Notify = Arc<dyn Fn(Notice) + Send + Sync>;
@@ -324,20 +326,24 @@ impl<C: Capture> Recorder<C> {
         if let Some(audio) = &stopped.audio {
             finish_audio(audio);
         }
-        self.queue.set_recording(false);
         self.publish(RecordingStatus::default());
 
         let id = stopped.meeting_id;
-        store.meeting_end(id.clone()).await?;
-        store
-            .meeting_set_state(id.clone(), MeetingStatus::Waiting, None)
-            .await?;
+        let ended = match store.meeting_end(id.clone()).await {
+            Ok(_) => store
+                .meeting_set_state(id.clone(), MeetingStatus::Waiting, None)
+                .await
+                .map(drop),
+            Err(e) => Err(e),
+        };
+        // Queued even when the DB write failed, so the audio is still processed and deleted.
         self.queue.enqueue(match stopped.audio {
             Some(_) => Job::Full(id.clone()),
             None => Job::AnalysisOnly(id.clone()),
         });
+        self.queue.set_recording(false);
         (self.notify)(Notice::MeetingChanged(id));
-        Ok(())
+        ended.map_err(Into::into)
     }
 
     /// Pause or resume. Error: `not_recording`.
@@ -397,23 +403,28 @@ pub struct MeetingsState {
 
 impl MeetingsState {
     pub fn new(app: &AppHandle, audio_root: PathBuf, queue: ProcessingQueue) -> Self {
-        let events = app.clone();
-        let notify: Notify = Arc::new(move |notice| match notice {
-            Notice::MeetingChanged(meeting_id) => {
-                let _ = events.emit(MEETING_CHANGED_EVENT, serde_json::json!({ "meetingId": meeting_id }));
-            }
-            Notice::Status(status) => {
-                crate::tray::set_recording_indicator(&events, status.meeting_id.is_some());
-                crate::tray::update_tray_menu(&events);
-                let _ = events.emit(RECORDING_STATUS_EVENT, &status);
-            }
-        });
         let capture = LiveCapture { app: app.clone() };
-        Self { recorder: Recorder::new(capture, queue, audio_root, notify) }
+        Self { recorder: Recorder::new(capture, queue, audio_root, notifier(app)) }
     }
 }
 
-fn store<R: Runtime>(app: &AppHandle<R>) -> Result<Store, CommandError> {
+/// Events, tray and notifications for the recorder's and the queue's notices.
+pub(crate) fn notifier<R: Runtime>(app: &AppHandle<R>) -> Notify {
+    let events = app.clone();
+    Arc::new(move |notice| match notice {
+        Notice::MeetingChanged(meeting_id) => {
+            let _ = events.emit(MEETING_CHANGED_EVENT, serde_json::json!({ "meetingId": meeting_id }));
+        }
+        Notice::Status(status) => {
+            crate::tray::set_recording_indicator(&events, status.meeting_id.is_some());
+            crate::tray::update_tray_menu(&events);
+            let _ = events.emit(RECORDING_STATUS_EVENT, &status);
+        }
+        Notice::Ready(meeting) => crate::notifications::meeting_ready(&events, meeting.title.as_deref()),
+    })
+}
+
+pub(crate) fn store<R: Runtime>(app: &AppHandle<R>) -> Result<Store, CommandError> {
     app.try_state::<AppState>()
         .map(|state| Store::new(state.db_manager.pool().clone()))
         .ok_or_else(|| failed("the database is not ready"))

@@ -23,7 +23,7 @@ const CHANNEL_SAMPLE_RATE: u32 = 16000;
 /// therefore how long the audio clips handed to the ASR engine are.
 ///
 /// Live-path policy: 500ms (established live-transcription policy).
-/// The batch paths (`import.rs` / `retranscription.rs`) use 2000ms instead —
+/// The batch path (the fine pass, `meetings/fine_pass.rs`) uses 2000ms instead —
 /// they have no latency requirement, so they optimize purely for ASR request
 /// length. The live path cannot: with continuous audio (e.g. a podcast played
 /// as system audio) a 2000ms redemption keeps one VAD segment open
@@ -646,7 +646,7 @@ impl AudioPipeline {
         // 0.42-0.75s range that a longer redemption bridges.
         //
         // 500ms is the live-path policy (see the constant's doc comment). The
-        // batch value (2000ms, `import.rs`/`retranscription.rs`) was tried here
+        // batch value (2000ms, the fine pass in `meetings/fine_pass.rs`) was tried here
         // first, but under continuous system audio it kept a VAD segment open
         // indefinitely and withheld live transcript emission, so live and batch
         // deliberately diverge. Bounded live segments under continuous speech
@@ -942,7 +942,7 @@ mod tests {
     #[test]
     fn test_live_vad_redemption_matches_pro_policy() {
         // Live uses the established 500ms pause policy; it does not bound
-        // uninterrupted speech. Batch import/retranscription use 2000ms.
+        // uninterrupted speech. The batch fine pass uses 2000ms.
         // See #679 and #756.
         assert_eq!(VAD_REDEMPTION_TIME_MS, 500);
     }

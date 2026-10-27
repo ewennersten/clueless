@@ -324,10 +324,12 @@ pub async fn start<R: Runtime>(app: AppHandle<R>, options: RecordingOptions) -> 
 
     let system_device = resolve_system_or_default(preferred_system_name.as_deref());
 
+    // Every failure from here on unloads the live model again.
     #[cfg(target_os = "macos")]
-    prepare_audio_for_recording(system_device.as_deref())
-        .await
-        .map_err(|message| CommandError { code: "mic_unavailable".into(), message })?;
+    if let Err(message) = prepare_audio_for_recording(system_device.as_deref()).await {
+        engine.unload_model().await;
+        return Err(CommandError { code: "mic_unavailable".into(), message });
+    }
 
     #[cfg(target_os = "macos")]
     let microphone_device = resolve_mic_or_default(&app, preferred_mic_name.as_deref());
@@ -339,10 +341,16 @@ pub async fn start<R: Runtime>(app: AppHandle<R>, options: RecordingOptions) -> 
         let _ = app_for_error.emit("recording-error", error.user_message());
     });
 
-    let transcription_receiver = manager
+    let transcription_receiver = match manager
         .start_recording(microphone_device, system_device, audio_sink)
         .await
-        .map_err(|error| map_recording_start_error(&app, error))?;
+    {
+        Ok(receiver) => receiver,
+        Err(error) => {
+            engine.unload_model().await;
+            return Err(map_recording_start_error(&app, error));
+        }
+    };
 
     // Take the device event receiver BEFORE storing manager globally.
     // A background task will process device events (hot-swap) without frontend polling.

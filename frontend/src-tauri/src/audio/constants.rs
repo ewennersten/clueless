@@ -1,4 +1,4 @@
-/// Supported audio file extensions for import and retranscription.
+/// Audio file extensions the decoder supports.
 ///
 /// Includes native Symphonia formats (MP4, M4A, WAV, MP3, FLAC, OGG, AAC)
 /// and FFmpeg-backed formats (MKV, WebM, WMA).

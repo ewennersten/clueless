@@ -47,7 +47,7 @@ impl ContinuousVadProcessor {
         config.negative_speech_threshold = 0.35;  // Silero default - allows natural pauses
 
         // Use the caller's redemption time without additional capping. The batch
-        // paths (`import.rs`, `retranscription.rs`) pass 2000ms to bridge natural
+        // path (the fine pass, `meetings/fine_pass.rs`) passes 2000ms to bridge natural
         // pauses; the live path (`pipeline.rs`) passes 500ms to reduce pause-induced
         // latency. A qualifying silence is still required; bounded uninterrupted-
         // speech delivery is tracked in #756.

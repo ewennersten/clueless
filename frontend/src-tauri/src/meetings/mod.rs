@@ -1,4 +1,5 @@
 pub mod commands;
+pub mod fine_pass;
 pub mod models;
 pub mod prefs;
 pub mod queue;
@@ -8,24 +9,28 @@ pub mod temp_audio;
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-/// Manage the recorder, register the recording shortcut and clean up old audio.
+/// Clean up after a crash, start the processing queue, manage the recorder and
+/// register the recording shortcut. Needs the database (`AppState`).
 pub fn setup(app: &AppHandle) {
-    match app.path().app_cache_dir() {
-        Ok(cache) => {
-            // Task 8: spawn the processing worker with `jobs`.
-            let (queue, _jobs) = queue::ProcessingQueue::new();
-            app.manage(recorder::MeetingsState::new(app, temp_audio::root(&cache), queue));
-        }
-        Err(e) => log::error!("no app cache dir, recording is unavailable: {e}"),
-    }
-
     match temp_audio::remove_legacy_recordings_folder() {
         Ok(true) => log::info!("removed the legacy recordings folder"),
         Ok(false) => {}
         Err(e) => log::warn!("could not remove the legacy recordings folder: {e}"),
     }
 
-    // Task 8: startup sweep (leftover recording-tmp dirs and unfinished meetings).
+    match app.path().app_cache_dir() {
+        Ok(cache) => {
+            let root = temp_audio::root(&cache);
+            let queue = queue::ProcessingQueue::spawn(app.clone());
+            match recorder::store(app) {
+                // Before the recorder exists, so no new recording's audio is swept.
+                Ok(store) => tauri::async_runtime::block_on(queue::sweep(&store, &root, &queue)),
+                Err(e) => log::error!("startup sweep skipped: {}", e.message),
+            }
+            app.manage(recorder::MeetingsState::new(app, root, queue));
+        }
+        Err(e) => log::error!("no app cache dir, recording is unavailable: {e}"),
+    }
 
     if let Err(e) = register_shortcut(app, &prefs::load(app).shortcut) {
         log::warn!("recording shortcut: {e}");
