@@ -87,6 +87,8 @@ struct ArtifactSpec {
     exact_bytes: u64,
     /// Expected SHA-256 (lowercase hex). Checked whenever a complete file is accepted.
     sha256: Option<&'static str>,
+    /// Pinned base URL for this file when it is not in the model's own repository.
+    base_url: Option<&'static str>,
 }
 
 struct ModelSpec {
@@ -112,21 +114,25 @@ const PARAKEET_V3_ARTIFACTS: &[ArtifactSpec] = &[
         filename: "encoder-model.int8.onnx",
         exact_bytes: 652_183_999,
         sha256: Some("6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09"),
+        base_url: None,
     },
     ArtifactSpec {
         filename: "decoder_joint-model.int8.onnx",
         exact_bytes: 18_202_004,
         sha256: Some("eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70"),
+        base_url: None,
     },
     ArtifactSpec {
         filename: "nemo128.onnx",
         exact_bytes: 139_764,
         sha256: Some("a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f"),
+        base_url: None,
     },
     ArtifactSpec {
         filename: "vocab.txt",
         exact_bytes: 93_939,
         sha256: Some("d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
+        base_url: None,
     },
 ];
 
@@ -135,21 +141,55 @@ const PARAKEET_V2_ARTIFACTS: &[ArtifactSpec] = &[
         filename: "encoder-model.int8.onnx",
         exact_bytes: 652_184_014,
         sha256: Some("3e0581fda6ab843888b51e56d7ee78b6d5bc3237ec113af1f732d1d5286aa155"),
+        base_url: None,
     },
     ArtifactSpec {
         filename: "decoder_joint-model.int8.onnx",
         exact_bytes: 8_998_286,
         sha256: Some("a449f49acd68979d418651dd2dcb737cc0f1bf0225e009e29ee326354edbf7d3"),
+        base_url: None,
     },
     ArtifactSpec {
         filename: "nemo128.onnx",
         exact_bytes: 139_764,
         sha256: Some("a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f"),
+        base_url: None,
     },
     ArtifactSpec {
         filename: "vocab.txt",
         exact_bytes: 9_384,
         sha256: Some("ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"),
+        base_url: None,
+    },
+];
+
+// Pianissimo (Swedish, CC BY 4.0) by Klang AI, ONNX int8 export by moonhouse. The repo
+// has no preprocessor, so nemo128.onnx comes from the v3 repo (same 128-bin front end;
+// vocab.txt is byte-identical to v3's too).
+const PIANISSIMO_SV_ARTIFACTS: &[ArtifactSpec] = &[
+    ArtifactSpec {
+        filename: "encoder-model.int8.onnx",
+        exact_bytes: 904_177_058,
+        sha256: Some("8dff41d361e89547dbd8e95127f8038841b7489d0a59901d5a62c1033482b7b2"),
+        base_url: None,
+    },
+    ArtifactSpec {
+        filename: "decoder_joint-model.int8.onnx",
+        exact_bytes: 18_300_628,
+        sha256: Some("2fb4ef1c1e28839aef70e74a3a2737afdc7460afa1e640ce1c4f9bf9ceadcb51"),
+        base_url: None,
+    },
+    ArtifactSpec {
+        filename: "nemo128.onnx",
+        exact_bytes: 139_764,
+        sha256: Some("a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f"),
+        base_url: Some("https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce"),
+    },
+    ArtifactSpec {
+        filename: "vocab.txt",
+        exact_bytes: 93_939,
+        sha256: Some("d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
+        base_url: None,
     },
 ];
 
@@ -173,12 +213,64 @@ const PARAKEET_MODEL_SPECS: &[ModelSpec] = &[
         source_base_url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/0bbb45a3365852604aef28b538a8f066f4ccaa85",
         artifacts: PARAKEET_V2_ARTIFACTS,
     },
+    ModelSpec {
+        name: "pianissimo-sv-int8",
+        size_mb: 922,
+        quantization: QuantizationType::Int8,
+        speed: "Fast (Swedish)",
+        description: "Pianissimo, Swedish speech recognition fine-tuned from Parakeet v3",
+        source_base_url: "https://huggingface.co/moonhouse/pianissimo-sv-onnx/resolve/72c38267654dadd538bceac7a851de00fb55f11a",
+        artifacts: PIANISSIMO_SV_ARTIFACTS,
+    },
 ];
 
 fn find_model_spec(model_name: &str) -> Option<&'static ModelSpec> {
     PARAKEET_MODEL_SPECS
         .iter()
         .find(|spec| spec.name == model_name)
+}
+
+/// Check a downloaded file against its pinned SHA-256 (lowercase hex). A mismatching
+/// file is deleted so the next attempt downloads it again. Shared with the Whisper downloader.
+pub(crate) async fn verify_sha256(file_path: &Path, label: &str, expected: &str) -> Result<()> {
+    let path = file_path.to_path_buf();
+    let actual = tokio::task::spawn_blocking(move || -> std::io::Result<String> {
+        use sha2::{Digest, Sha256};
+        use std::io::Read;
+        let mut file = std::fs::File::open(&path)?;
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0_u8; 1 << 20];
+        loop {
+            let n = file.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+        }
+        Ok(format!("{:x}", hasher.finalize()))
+    })
+    .await
+    .map_err(|error| anyhow!("Hashing {} failed: {}", label, error))?
+    .map_err(|error| anyhow!("Failed to read {} for hashing: {}", label, error))?;
+    if actual != expected {
+        let _ = fs::remove_file(file_path).await;
+        return Err(anyhow!(
+            "{} failed its checksum (expected {}, got {}); the file was removed",
+            label,
+            expected,
+            actual
+        ));
+    }
+    Ok(())
+}
+
+/// Size in MB and whether every file of a catalogued model is in `<parakeet_dir>/<name>`
+/// at its exact size (no hashing); `None` if the name is not in the catalog.
+pub(crate) fn catalog_entry(parakeet_dir: &Path, model_name: &str) -> Option<(u32, bool)> {
+    let spec = find_model_spec(model_name)?;
+    let complete =
+        ParakeetEngine::validate_model_directory(&parakeet_dir.join(spec.name), spec.artifacts).is_ok();
+    Some((spec.size_mb, complete))
 }
 
 struct ActiveDownload {
@@ -763,38 +855,10 @@ impl ParakeetEngine {
     /// Check a complete artifact against its pinned SHA-256. A mismatching file is
     /// deleted so the next attempt downloads it again.
     async fn verify_artifact_hash(file_path: &Path, artifact: &ArtifactSpec) -> Result<()> {
-        let Some(expected) = artifact.sha256 else {
-            return Ok(());
-        };
-        let path = file_path.to_path_buf();
-        let actual = tokio::task::spawn_blocking(move || -> std::io::Result<String> {
-            use sha2::{Digest, Sha256};
-            use std::io::Read;
-            let mut file = std::fs::File::open(&path)?;
-            let mut hasher = Sha256::new();
-            let mut buf = vec![0_u8; 1 << 20];
-            loop {
-                let n = file.read(&mut buf)?;
-                if n == 0 {
-                    break;
-                }
-                hasher.update(&buf[..n]);
-            }
-            Ok(format!("{:x}", hasher.finalize()))
-        })
-        .await
-        .map_err(|error| anyhow!("Hashing {} failed: {}", artifact.filename, error))?
-        .map_err(|error| anyhow!("Failed to read {} for hashing: {}", artifact.filename, error))?;
-        if actual != expected {
-            let _ = fs::remove_file(file_path).await;
-            return Err(anyhow!(
-                "{} failed its checksum (expected {}, got {}); the file was removed",
-                artifact.filename,
-                expected,
-                actual
-            ));
+        match artifact.sha256 {
+            Some(expected) => verify_sha256(file_path, artifact.filename, expected).await,
+            None => Ok(()),
         }
-        Ok(())
     }
 
     fn validate_full_response(response: &reqwest::Response, exact_bytes: u64) -> Result<()> {
@@ -984,7 +1048,11 @@ impl ParakeetEngine {
                 continue;
             }
 
-            let file_url = format!("{}/{}", base_url.trim_end_matches('/'), artifact.filename);
+            let file_url = format!(
+                "{}/{}",
+                artifact.base_url.unwrap_or(base_url).trim_end_matches('/'),
+                artifact.filename
+            );
             let range_start = (local_bytes > 0 && local_bytes < artifact.exact_bytes)
                 .then_some(local_bytes);
             let response = self
@@ -1325,6 +1393,7 @@ mod tests {
             filename: "vocab.txt",
             exact_bytes: 3,
             sha256: Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+            base_url: None,
         };
         ParakeetEngine::verify_artifact_hash(&path, &good).await.unwrap();
         assert!(path.exists());
@@ -1347,10 +1416,10 @@ mod tests {
     }
 
     const SMALL_ARTIFACTS: &[ArtifactSpec] = &[
-        ArtifactSpec { filename: "encoder.bin", exact_bytes: 4, sha256: None },
-        ArtifactSpec { filename: "decoder.bin", exact_bytes: 3, sha256: None },
-        ArtifactSpec { filename: "nemo.bin", exact_bytes: 2, sha256: None },
-        ArtifactSpec { filename: "vocab.txt", exact_bytes: 1, sha256: None },
+        ArtifactSpec { filename: "encoder.bin", exact_bytes: 4, sha256: None, base_url: None },
+        ArtifactSpec { filename: "decoder.bin", exact_bytes: 3, sha256: None, base_url: None },
+        ArtifactSpec { filename: "nemo.bin", exact_bytes: 2, sha256: None, base_url: None },
+        ArtifactSpec { filename: "vocab.txt", exact_bytes: 1, sha256: None, base_url: None },
     ];
     const SMALL_MODEL_SPECS: &[ModelSpec] = &[ModelSpec {
         name: TEST_MODEL_NAME,
@@ -1671,6 +1740,7 @@ mod tests {
             filename: "near.bin",
             exact_bytes: 100,
             sha256: None,
+            base_url: None,
         }];
         const PREFIX: &[u8] = &[b'A'; 99];
 
@@ -1765,6 +1835,7 @@ mod tests {
             filename: "model.bin",
             exact_bytes: 4,
             sha256: None,
+            base_url: None,
         }];
         let (_temp_dir, engine, model_dir) = test_engine().await;
         fs::create_dir_all(&model_dir).await.expect("create model directory");
@@ -1809,6 +1880,7 @@ mod tests {
             filename: "model.bin",
             exact_bytes: 4,
             sha256: None,
+            base_url: None,
         }];
         let (_temp_dir, engine, model_dir) = test_engine().await;
         fs::create_dir_all(&model_dir).await.expect("create model directory");
@@ -1855,11 +1927,13 @@ mod tests {
                 filename: "complete.bin",
                 exact_bytes: 1,
                 sha256: None,
+                base_url: None,
             },
             ArtifactSpec {
                 filename: "target.bin",
                 exact_bytes: 4,
                 sha256: None,
+                base_url: None,
             },
         ];
         let cases = vec![
@@ -2000,6 +2074,7 @@ mod tests {
             filename: "model.bin",
             exact_bytes: 4,
             sha256: None,
+            base_url: None,
         }];
         let (_temp_dir, engine, model_dir) = test_engine().await;
         let hook = Arc::new(DownloadStateTestHook {

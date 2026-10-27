@@ -33,4 +33,8 @@ pub const WHISPER_MODEL_CATALOG: &[(&str, &str, u32, &str, &str, &str)] = &[
     ("medium-q5_0", "ggml-medium-q5_0.bin", 514, "High", "Medium", "Quantized medium model, professional quality"),
     ("large-v3-turbo-q5_0", "ggml-large-v3-turbo-q5_0.bin", 547, "High", "Medium", "Quantized large model, best balance"),
     ("large-v3-q5_0", "ggml-large-v3-q5_0.bin", 1031, "High", "Slow", "Quantized large model, high accuracy"),
+
+    // KB-Whisper (Swedish fine-tunes by KBLab, Apache-2.0), Q5_0
+    ("kb-whisper-medium-q5_0", "ggml-kb-whisper-medium-q5_0.bin", 514, "High", "Medium", "Swedish medium model (KB-Whisper)"),
+    ("kb-whisper-large-q5_0", "ggml-kb-whisper-large-q5_0.bin", 1031, "High", "Slow", "Swedish large model (KB-Whisper), most accurate for Swedish"),
 ];

@@ -1,0 +1,15 @@
+Models licensed under Creative Commons Attribution 4.0 (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+Pianissimo (Swedish speech recognition)
+  Pianissimo by Klang AI AB, https://huggingface.co/KlangAI/pianissimo-sv
+  (fine-tuned from NVIDIA Parakeet TDT 0.6B v3).
+  ONNX conversion and INT8 quantization by moonhouse,
+  https://huggingface.co/moonhouse/pianissimo-sv-onnx
+  Changes made by moonhouse: exported to ONNX and quantized to INT8; the weights were
+  not retrained. Clueless downloads the files unchanged.
+
+Parakeet TDT 0.6B v3 (speech recognition for other languages)
+  NVIDIA Parakeet TDT 0.6B v3, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+  ONNX export by istupakov, https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
+  (also supplies the nemo128.onnx audio preprocessor used with Pianissimo).

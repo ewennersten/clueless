@@ -501,3 +501,40 @@ impl ParakeetModel {
         Ok(timestamped_result)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Samples of a 16 kHz mono 16-bit PCM WAV file.
+    fn read_wav_16k_mono(path: &str) -> Vec<f32> {
+        let bytes = std::fs::read(path).expect("read CLUELESS_SV_AUDIO");
+        assert!(bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WAVE", "not a WAV file");
+        let mut at = 12;
+        while at + 8 <= bytes.len() {
+            let size = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
+            if &bytes[at..at + 4] == b"data" {
+                let end = (at + 8 + size).min(bytes.len());
+                return bytes[at + 8..end]
+                    .chunks_exact(2)
+                    .map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0)
+                    .collect();
+            }
+            at += 8 + size + (size & 1);
+        }
+        panic!("no data chunk in WAV");
+    }
+
+    /// Manual check that a model directory loads in the Parakeet engine and produces text:
+    /// `CLUELESS_PIANISSIMO_DIR=<dir> CLUELESS_SV_AUDIO=<16 kHz mono .wav> cargo test -p clueless --lib pianissimo_loads_and_transcribes -- --ignored --nocapture`
+    #[test]
+    #[ignore = "needs a downloaded model and an audio file"]
+    fn pianissimo_loads_and_transcribes() {
+        let dir = std::env::var("CLUELESS_PIANISSIMO_DIR").expect("CLUELESS_PIANISSIMO_DIR");
+        let audio = std::env::var("CLUELESS_SV_AUDIO").expect("CLUELESS_SV_AUDIO");
+        let mut model = ParakeetModel::new(dir, true).expect("model loads");
+        let result = model.transcribe_samples(read_wav_16k_mono(&audio)).expect("transcribes");
+        println!("TRANSCRIPT: {}", result.text);
+        assert!(!result.text.trim().is_empty());
+    }
+}

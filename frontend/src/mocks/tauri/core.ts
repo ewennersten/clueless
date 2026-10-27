@@ -9,6 +9,8 @@
 import * as real from 'tauri-real/core';
 import type { InvokeArgs, InvokeOptions } from 'tauri-real/core';
 
+import type { MeetingPrefs } from '@/bindings/MeetingPrefs';
+import type { ModelStatus } from '@/bindings/ModelStatus';
 import { invokeCluelessMock, isCluelessCommand } from '../clueless-mock';
 import { inTauri } from './runtime';
 
@@ -27,8 +29,33 @@ const IDLE_RECORDING = {
   active_duration: null,
 };
 
+/** Mirrors `MeetingPrefs::default()` in clueless-core. */
+let meetingPrefs: MeetingPrefs = {
+  defaultLanguage: 'sv',
+  shortcut: 'Alt+Super+KeyR',
+  neverKeepAudio: false,
+  swedish: { live: 'pianissimo-sv-int8', fine: 'kb-whisper-large-q5_0' },
+  other: { live: 'parakeet-tdt-0.6b-v3-int8', fine: 'large-v3-turbo' },
+};
+
+const MEETING_MODELS: ModelStatus[] = [
+  { name: 'pianissimo-sv-int8', kind: 'live', sizeMb: 922, downloaded: true, license: 'CC BY 4.0' },
+  { name: 'parakeet-tdt-0.6b-v3-int8', kind: 'live', sizeMb: 670, downloaded: true, license: 'CC BY 4.0' },
+  { name: 'kb-whisper-large-q5_0', kind: 'fine', sizeMb: 1031, downloaded: true, license: 'Apache-2.0' },
+  { name: 'kb-whisper-medium-q5_0', kind: 'fine', sizeMb: 514, downloaded: false, license: 'Apache-2.0' },
+  { name: 'large-v3-turbo', kind: 'fine', sizeMb: 1549, downloaded: true, license: 'MIT' },
+];
+
 /** Legacy (Meetily) commands → sensible empty answers for the browser. */
 const LEGACY: Record<string, Stub> = {
+  // meeting preferences and models (real commands, desktop-only)
+  meeting_prefs_get: () => meetingPrefs,
+  meeting_prefs_set: (args) => {
+    meetingPrefs = args.prefs as MeetingPrefs;
+    return null;
+  },
+  meeting_models_status: () => MEETING_MODELS,
+  meeting_model_download: () => null,
   // onboarding and app state
   get_onboarding_status: () => ({
     version: '1.0',

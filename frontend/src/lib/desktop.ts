@@ -4,6 +4,9 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 
+import type { MeetingPrefs } from '@/bindings/MeetingPrefs';
+import type { ModelStatus } from '@/bindings/ModelStatus';
+
 export function inDesktop(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
@@ -36,6 +39,20 @@ export const quickAdd = {
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
     await getCurrentWindow().hide();
   },
+};
+
+/** Meeting preferences (ui.json). Settings and the recorder read and write them here. */
+export const meetingPrefs = {
+  get: (): Promise<MeetingPrefs> => invoke<MeetingPrefs>('meeting_prefs_get'),
+  /** Saves only; rejects (with a message) when a model cannot fill its slot. */
+  set: (prefs: MeetingPrefs): Promise<void> => invoke<void>('meeting_prefs_set', { prefs }),
+};
+
+/** Transcription models for meetings. Progress arrives on the engines' own events:
+ *  `parakeet-model-download-progress` (live models) and `model-download-progress` (fine models). */
+export const meetingModels = {
+  status: (): Promise<ModelStatus[]> => invoke<ModelStatus[]>('meeting_models_status'),
+  download: (name: string): Promise<void> => invoke<void>('meeting_model_download', { name }),
 };
 
 /** "Alt+Super+Space" → "⌥⌘Space" for display. */

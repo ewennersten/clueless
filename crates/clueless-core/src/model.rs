@@ -890,6 +890,64 @@ pub struct FineSegment {
     pub text: String,
 }
 
+/// Live and fine-pass transcription model for one language group (model names, as
+/// understood by the Parakeet and Whisper engines).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ModelPair {
+    pub live: String,
+    pub fine: String,
+}
+
+/// Meeting preferences, stored by the app in `ui.json` (not in the database).
+/// Missing fields fall back to the defaults.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(default, rename_all = "camelCase")]
+#[ts(export)]
+pub struct MeetingPrefs {
+    /// Language code of new meetings.
+    pub default_language: String,
+    /// Global shortcut that starts or stops a recording.
+    pub shortcut: String,
+    pub never_keep_audio: bool,
+    /// Models for Swedish meetings.
+    pub swedish: ModelPair,
+    /// Models for every other language.
+    pub other: ModelPair,
+}
+
+impl Default for MeetingPrefs {
+    fn default() -> Self {
+        Self {
+            default_language: "sv".into(),
+            shortcut: "Alt+Super+KeyR".into(),
+            never_keep_audio: false,
+            swedish: ModelPair {
+                live: "pianissimo-sv-int8".into(),
+                fine: "kb-whisper-large-q5_0".into(),
+            },
+            other: ModelPair {
+                live: "parakeet-tdt-0.6b-v3-int8".into(),
+                fine: "large-v3-turbo".into(),
+            },
+        }
+    }
+}
+
+/// A downloadable model and whether it is on disk. `kind` is "live", "fine" or "diarization".
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ModelStatus {
+    pub name: String,
+    pub kind: String,
+    #[ts(type = "number")]
+    pub size_mb: i64,
+    pub downloaded: bool,
+    pub license: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
