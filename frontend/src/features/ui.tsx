@@ -92,7 +92,7 @@ export function Field({ label, children, htmlFor }: { label: string; children: R
   );
 }
 
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+export function PageHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
     <header className="flex items-center justify-between gap-4 border-b border-line px-6 pb-3 pt-4">
       <h1 className="type-view-title">{title}</h1>

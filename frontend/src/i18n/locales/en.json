@@ -306,6 +306,9 @@
     "pending_other": "{{count}} suggestions",
     "openModelSettings": "Open model settings",
     "notFound": "That meeting no longer exists.",
+    "untitled": "Meeting {{when}}",
+    "durationMin": "{{minutes}} min",
+    "durationHours": "{{hours}} h {{minutes}} min",
     "backToList": "Back to meetings",
     "status": {
       "recording": "Recording",
@@ -313,6 +316,25 @@
       "processing": "Processing",
       "ready": "Ready",
       "rough": "Rough transcript"
+    },
+    "page": {
+      "title": "Title",
+      "deleteMeeting": "Delete meeting",
+      "deleteTitle": "Delete the meeting?",
+      "deleteBody": "The transcript, notes and speakers are deleted. Tasks you have accepted are kept.",
+      "notes": "My notes",
+      "notesPlaceholder": "Write here…",
+      "rough": "Rough transcript — the high-accuracy pass failed",
+      "waiting": "Waiting to be processed…",
+      "processing": "Processing…"
+    },
+    "transcript": {
+      "title": "Transcript",
+      "filter": "Filter transcript",
+      "noMatches": "No lines match.",
+      "empty": "No transcript.",
+      "speaker": "Speaker {{n}}",
+      "noSpeaker": "—"
     },
     "recording": {
       "elapsed": "Elapsed time",

@@ -1,4 +1,5 @@
 /** Formatting for meetings: titles, dates and lengths. */
+import type { TFunction } from 'i18next';
 
 const MINUTE = 60_000;
 
@@ -16,16 +17,17 @@ export function formatWhen(iso: string, locale: string): string {
 }
 
 /** The title, or "Möte tis 23 okt 10:00" for an untitled meeting. */
-export function meetingTitle(m: { title: string | null; startedAt: string }, locale: string): string {
-  if (m.title) return m.title;
-  return `${locale.startsWith('sv') ? 'Möte' : 'Meeting'} ${formatWhen(m.startedAt, locale)}`;
+export function meetingTitle(m: { title: string | null; startedAt: string }, t: TFunction, locale: string): string {
+  return m.title || t('meetings.untitled', { when: formatWhen(m.startedAt, locale) });
 }
 
 /** "48 min" or "1 h 5 min"; "—" without an end time (a meeting that crashed has none). */
-export function durationLabel(startedAt: string, endedAt: string | null): string {
+export function durationLabel(startedAt: string, endedAt: string | null, t: TFunction): string {
   if (!endedAt) return '—';
   const minutes = Math.max(1, Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / MINUTE));
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  return minutes < 60
+    ? t('meetings.durationMin', { minutes })
+    : t('meetings.durationHours', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
 }
 
 /** "3:07" or "1:02:09" for the running clock. */
@@ -35,4 +37,13 @@ export function elapsedLabel(ms: number): string {
   const m = Math.floor(total / 60) % 60;
   const h = Math.floor(total / 3600);
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+/** Transcript timestamp: "03:07" or "1:02:09" from a segment's start. */
+export function stampLabel(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const s = String(total % 60).padStart(2, '0');
+  const m = Math.floor(total / 60) % 60;
+  const h = Math.floor(total / 3600);
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${String(m).padStart(2, '0')}:${s}`;
 }

@@ -59,3 +59,95 @@ test('shows the model-missing error', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Open model settings' })).toHaveAttribute('href', '/settings#models');
   await expect(page).toHaveURL(/\/meetings/);
 });
+
+const openMeeting = async (page: import('@playwright/test').Page, index: 'first' | 'last') => {
+  await rows(page)[index]().getByRole('link').click();
+  await expect(page).toHaveURL(/\/meeting\?id=/);
+};
+const lines = (page: import('@playwright/test').Page) => page.getByRole('list', { name: 'Transcript' }).getByRole('listitem');
+
+test('renames and deletes a meeting', async ({ page }) => {
+  await openMeeting(page, 'first');
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toContainText('Veckomöte produkt');
+  await expect(page.getByText('48 min')).toBeVisible();
+
+  // Esc cancels, Enter saves.
+  await heading.getByRole('button').click();
+  await page.getByRole('textbox', { name: 'Title' }).fill('Nope');
+  await page.keyboard.press('Escape');
+  await expect(heading).toContainText('Veckomöte produkt');
+  await heading.getByRole('button').click();
+  await page.getByRole('textbox', { name: 'Title' }).fill('Kvartalsmöte');
+  await page.keyboard.press('Enter');
+  await expect(heading).toContainText('Kvartalsmöte');
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Kvartalsmöte');
+
+  // An empty title goes back to the untitled name.
+  await page.getByRole('heading', { level: 1 }).getByRole('button').click();
+  await page.getByRole('textbox', { name: 'Title' }).fill('');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/^Meeting /);
+
+  await page.getByRole('button', { name: 'Delete meeting' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Delete the meeting?');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Delete meeting' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page).toHaveURL(/\/meetings$/);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText('Rough transcript');
+});
+
+test('edits the notes', async ({ page }) => {
+  await openMeeting(page, 'first');
+  const notes = page.getByRole('textbox', { name: 'My notes' });
+  await expect(notes).toHaveValue(/Region Skåne vill ha två prisalternativ/);
+  await notes.fill('Only this');
+  await page.waitForTimeout(900);
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'My notes' })).toHaveValue('Only this');
+});
+
+test('filters the transcript', async ({ page }) => {
+  await openMeeting(page, 'first');
+  await expect(lines(page)).toHaveCount(21);
+  await expect(lines(page).first()).toContainText('00:08');
+  await expect(lines(page).first()).toContainText('Me');
+  await expect(lines(page).nth(8)).toContainText('Anna');
+  await expect(lines(page).nth(10)).toContainText('Speaker 2');
+
+  const filter = page.getByRole('searchbox', { name: 'Filter transcript' });
+  await filter.fill('OFFERT');
+  await expect(lines(page)).toHaveCount(3);
+  await expect(page.locator('mark').first()).toHaveText(/offert/i);
+
+  // The speaker's name counts too.
+  await filter.fill('speaker 2');
+  await expect(lines(page)).toHaveCount(5);
+
+  await filter.fill('zzz');
+  await expect(lines(page)).toHaveCount(0);
+  await expect(page.getByText('No lines match.')).toBeVisible();
+});
+
+test('rough meeting shows the note', async ({ page }) => {
+  await openMeeting(page, 'last');
+  await expect(page.getByText('Rough transcript — the high-accuracy pass failed')).toBeVisible();
+  await expect(lines(page)).toHaveCount(5);
+  await expect(lines(page).nth(1)).toContainText('—');
+  await expect(lines(page).nth(1)).toContainText('Bilderna är klara');
+});
+
+test('?t= scrolls to and marks the line', async ({ page }) => {
+  await openMeeting(page, 'first');
+  await page.goto(`${page.url()}&t=725000`);
+  const line = lines(page).filter({ hasText: 'Jag skickar offerten senast fredag.' });
+  await expect(line).toHaveAttribute('data-highlight', 'true');
+  await expect(line).toBeInViewport();
+  // The mark fades.
+  await expect(line).not.toHaveAttribute('data-highlight', 'true', { timeout: 5000 });
+});

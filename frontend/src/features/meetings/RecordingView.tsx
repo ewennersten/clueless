@@ -53,7 +53,7 @@ export function RecordingView({ detail }: { detail: MeetingDetail }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <PageHeader title={meetingTitle(meeting, i18n.language)}>
+      <PageHeader title={meetingTitle(meeting, t, i18n.language)}>
         <StatusChip status={meeting.status} transcript={meeting.transcript} />
       </PageHeader>
       <div className="mx-auto flex max-w-[720px] flex-col gap-4 px-4 py-4 sm:px-6">

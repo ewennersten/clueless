@@ -306,6 +306,9 @@
     "pending_other": "{{count}} förslag",
     "openModelSettings": "Öppna modellinställningar",
     "notFound": "Mötet finns inte längre.",
+    "untitled": "Möte {{when}}",
+    "durationMin": "{{minutes}} min",
+    "durationHours": "{{hours}} h {{minutes}} min",
     "backToList": "Tillbaka till möten",
     "status": {
       "recording": "Spelar in",
@@ -313,6 +316,25 @@
       "processing": "Bearbetas",
       "ready": "Klart",
       "rough": "Grovt transkript"
+    },
+    "page": {
+      "title": "Titel",
+      "deleteMeeting": "Radera mötet",
+      "deleteTitle": "Radera mötet?",
+      "deleteBody": "Transkript, anteckningar och talare raderas. Uppgifter du har godtagit finns kvar.",
+      "notes": "Mina anteckningar",
+      "notesPlaceholder": "Skriv här…",
+      "rough": "Grovt transkript — den noggranna körningen misslyckades",
+      "waiting": "Väntar på bearbetning…",
+      "processing": "Bearbetar…"
+    },
+    "transcript": {
+      "title": "Transkript",
+      "filter": "Filtrera transkriptet",
+      "noMatches": "Inga rader matchar.",
+      "empty": "Inget transkript.",
+      "speaker": "Talare {{n}}",
+      "noSpeaker": "—"
     },
     "recording": {
       "elapsed": "Förfluten tid",

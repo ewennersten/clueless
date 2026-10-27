@@ -122,12 +122,12 @@ export function MeetingsPage() {
             <li key={m.id}>
               <Link href={`/meeting?id=${m.id}`} className="flex items-center gap-4 px-6 py-2.5 text-fg hover:bg-surface-2">
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-semibold">{meetingTitle(m, i18n.language)}</span>
+                  <span className="truncate font-semibold">{meetingTitle(m, t, i18n.language)}</span>
                   {snippet && <Snippet text={snippet} />}
                 </span>
                 <span className="hidden w-32 shrink-0 text-fg-muted tabular-nums sm:block">{formatWhen(m.startedAt, i18n.language)}</span>
                 <span className="hidden w-20 shrink-0 text-right text-fg-muted tabular-nums sm:block">
-                  {m.status === 'recording' ? '' : durationLabel(m.startedAt, m.endedAt)}
+                  {m.status === 'recording' ? '' : durationLabel(m.startedAt, m.endedAt, t)}
                 </span>
                 <span className="flex w-36 shrink-0 justify-end">
                   <StatusChip status={m.status} transcript={m.transcript} />

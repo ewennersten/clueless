@@ -101,6 +101,15 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
   },
   { name: '12-meetings', go: async (page) => open(page, '/meetings?mock=reset') },
   { name: '13-recording', go: recording },
+  {
+    name: '14-meeting',
+    go: async (page) => {
+      await open(page, '/meetings?mock=reset');
+      await page.getByRole('list', { name: 'Meetings' }).getByRole('link').first().click();
+      await expect(page.getByRole('list', { name: 'Transcript' })).toBeVisible();
+      await page.getByRole('searchbox', { name: 'Filter transcript' }).fill('offert');
+    },
+  },
 ];
 
 async function recording(page: Page) {
