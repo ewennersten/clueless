@@ -235,7 +235,8 @@ impl RecordingManager {
 
         // Set up transcription channel
         let (transcription_sender, transcription_receiver) = mpsc::unbounded_channel::<AudioChunk>();
-        let (recording_sender, recording_receiver) = mpsc::unbounded_channel::<AudioChunk>();
+        // The pipeline no longer produces a mixed stream, so the legacy saver gets no audio.
+        let (_, recording_receiver) = mpsc::unbounded_channel::<AudioChunk>();
 
         // Start recording state first
         self.state.start_recording()?;
@@ -258,19 +259,18 @@ impl RecordingManager {
             ("No System Audio".to_string(), super::device_detection::InputDeviceKind::Unknown)
         };
 
-        // Start the audio processing pipeline with FFmpeg adaptive mixer
-        // Pipeline will: 1) Mix mic+system audio with adaptive buffering, 2) Send mixed to recording_sender,
-        // 3) Apply VAD and send speech segments to transcription
+        // Start the audio processing pipeline: per channel (mic, system) it resamples
+        // to 16 kHz, applies VAD and sends speech segments to transcription
         if let Err(error) = self.pipeline_manager.start(
             self.state.clone(),
             transcription_sender,
             0, // Ignored - using dynamic sizing internally
             48000, // 48kHz sample rate
-            Some(recording_sender), // CRITICAL: Pass recording sender to receive pre-mixed audio
             mic_name,
             mic_kind,
             sys_name,
             sys_kind,
+            None,
         ) {
             self.state.stop_recording();
             return Err(RecordingStartError::TranscriptionRuntime(error));
@@ -285,8 +285,7 @@ impl RecordingManager {
         // Give the pipeline a moment to fully initialize before starting streams
         tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
 
-        // Start audio streams - they send RAW unmixed chunks to pipeline for mixing
-        // Pipeline handles mixing and distribution to both recording and transcription
+        // Start audio streams - they send raw per-device chunks to the pipeline
         self.stream_manager.start_streams(microphone_device.clone(), system_device.clone(), None).await?;
 
         // Start device monitoring to detect disconnects
