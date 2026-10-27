@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use clueless_core::model::{Channel, FineSegment, Meeting};
 use tauri::{AppHandle, Runtime};
 
-use super::queue::Gate;
+use super::queue::Pause;
 use super::{models, prefs, temp_audio};
 
 /// Whisper's window.
@@ -79,13 +79,13 @@ fn spans(regions: &[(i64, i64)], len_ms: i64, max_ms: i64) -> Vec<(i64, i64)> {
 }
 
 /// Fine segments of both channels (`speaker` is set by diarization later). Waits at
-/// `gate` before every piece, so a new recording gets the machine to itself.
+/// `pause` before every piece, so a new recording gets the machine to itself.
 // shortcut: a channel is read whole (~230 MB per hour); stream it if meetings get long.
 pub async fn run(
     transcriber: &dyn FineTranscriber,
     meeting: &Meeting,
     dir: &Path,
-    gate: &mut Gate,
+    pause: &mut Pause<'_>,
 ) -> Result<Vec<FineSegment>, String> {
     let mut segments = Vec::new();
     for channel in [Channel::Mic, Channel::System] {
@@ -94,7 +94,7 @@ pub async fn run(
             continue;
         };
         for piece in split_speech(&samples, MAX_PIECE_MS) {
-            gate.wait_idle().await;
+            pause.wait().await;
             let text = transcriber.transcribe(&piece, &meeting.language).await?;
             let text = text.trim();
             if !text.is_empty() {

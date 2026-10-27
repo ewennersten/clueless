@@ -2,9 +2,11 @@
 //! oldest first, and wait while a recording is running. Temporary audio is deleted
 //! when a meeting's fine pass ends or fails, and at startup for anything a crash left.
 
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use futures_util::FutureExt;
 use clueless_core::model::{Meeting, MeetingStatus, TranscriptQuality};
 use clueless_core::Store;
 use tauri::{AppHandle, Manager, Runtime};
@@ -81,6 +83,28 @@ impl Gate {
         // Err only when the queue is gone; then nothing records either.
         let _ = self.0.wait_for(|recording| !recording).await;
     }
+
+    pub fn is_recording(&self) -> bool {
+        *self.0.borrow()
+    }
+}
+
+/// A pause point inside a job: while a recording runs the meeting shows as waiting.
+pub struct Pause<'a> {
+    worker: &'a Worker,
+    meeting_id: &'a str,
+    gate: &'a mut Gate,
+}
+
+impl Pause<'_> {
+    pub async fn wait(&mut self) {
+        if !self.gate.is_recording() {
+            return;
+        }
+        self.worker.set_state(self.meeting_id, MeetingStatus::Waiting, None).await;
+        self.gate.wait_idle().await;
+        self.worker.set_state(self.meeting_id, MeetingStatus::Processing, None).await;
+    }
 }
 
 pub struct Worker {
@@ -94,7 +118,22 @@ impl Worker {
     /// Jobs in arrival order until the queue is gone.
     pub async fn run(self, mut jobs: mpsc::UnboundedReceiver<Job>, mut gate: Gate) {
         while let Some(job) = jobs.recv().await {
-            self.process(job, &mut gate).await;
+            let id = match &job {
+                Job::Full(id) | Job::AnalysisOnly(id) => id.clone(),
+            };
+            // A panic in one job must not stop the queue or leave its audio behind.
+            let done = AssertUnwindSafe(self.process(job, &mut gate)).catch_unwind().await;
+            if done.is_err() {
+                log::error!("processing of meeting {id} panicked; the live transcript stays");
+                self.delete_audio(&id);
+                if let Ok(detail) = self.store.meeting_get(id.clone()).await {
+                    let rough = (detail.meeting.transcript != TranscriptQuality::Fine)
+                        .then_some(TranscriptQuality::Rough);
+                    if let Some(meeting) = self.set_state(&id, MeetingStatus::Ready, rough).await {
+                        (self.notify)(Notice::Ready(meeting));
+                    }
+                }
+            }
             if jobs.is_empty() {
                 self.transcriber.release().await;
             }
@@ -108,6 +147,7 @@ impl Worker {
             Job::Full(id) => (id, true),
             Job::AnalysisOnly(id) => (id, false),
         };
+        // The meeting is already `waiting` here.
         gate.wait_idle().await;
         let detail = match self.store.meeting_get(id.clone()).await {
             Ok(detail) => detail,
@@ -118,10 +158,11 @@ impl Worker {
             }
         };
         self.set_state(&id, MeetingStatus::Processing, None).await;
+        let mut pause = Pause { worker: self, meeting_id: &id, gate };
 
         let live_text = !detail.segments.is_empty();
         let pass = if fine {
-            Some(self.fine_pass(&detail.meeting, live_text, gate).await)
+            Some(self.fine_pass(&detail.meeting, live_text, &mut pause).await)
         } else {
             None
         };
@@ -131,14 +172,16 @@ impl Worker {
             Some(Err(e)) => {
                 log::warn!("fine pass of {id} failed, the live transcript stays: {e}");
                 let rough = Some(TranscriptQuality::Rough);
-                self.set_state(&id, MeetingStatus::Processing, rough).await;
+                if self.set_state(&id, MeetingStatus::Processing, rough).await.is_none() {
+                    return; // deleted meanwhile: nothing to analyse
+                }
                 live_text
             }
             None => live_text,
         };
 
         if has_text {
-            gate.wait_idle().await;
+            pause.wait().await;
             after_transcript(self, &id).await;
         }
         if let Some(meeting) = self.set_state(&id, MeetingStatus::Ready, None).await {
@@ -148,9 +191,9 @@ impl Worker {
 
     /// Replaces the transcript; `Ok(true)` when it has text. No text at all while the
     /// live transcript had some counts as a failure (the live one is kept).
-    async fn fine_pass(&self, meeting: &Meeting, live_text: bool, gate: &mut Gate) -> Result<bool, String> {
+    async fn fine_pass(&self, meeting: &Meeting, live_text: bool, pause: &mut Pause<'_>) -> Result<bool, String> {
         let dir = temp_audio::meeting_dir(&self.audio_root, &meeting.id).map_err(|e| e.to_string())?;
-        let segments = fine_pass::run(&*self.transcriber, meeting, &dir, gate).await?;
+        let segments = fine_pass::run(&*self.transcriber, meeting, &dir, pause).await?;
         if segments.is_empty() && live_text {
             return Err("the fine pass found no speech".into());
         }
@@ -225,10 +268,19 @@ mod tests {
     use std::time::Duration;
     use temp_audio::ChannelWriter;
 
-    /// Answers "fint" (or fails) and records the language of every piece it saw.
+    /// Something the fake does on its first piece.
+    enum Hook {
+        StartRecording(Arc<ProcessingQueue>),
+        DeleteMeeting(Store, String),
+    }
+
+    /// Answers "fint" (or fails, or hears nothing; panics for German) and records the
+    /// language of every piece it saw.
     #[derive(Default)]
     struct Fake {
         fail: bool,
+        silent: bool,
+        hook: Mutex<Option<Hook>>,
         seen: Mutex<Vec<String>>,
     }
 
@@ -236,12 +288,34 @@ mod tests {
     impl FineTranscriber for Arc<Fake> {
         async fn transcribe(&self, _piece: &Piece, language: &str) -> Result<String, String> {
             self.seen.lock().unwrap().push(language.into());
-            if self.fail {
-                Err("model failed".into())
-            } else {
-                Ok(" fint ".into())
+            let hook = self.hook.lock().unwrap().take();
+            match hook {
+                Some(Hook::StartRecording(queue)) => queue.set_recording(true),
+                Some(Hook::DeleteMeeting(store, id)) => store.meeting_delete(id).await.unwrap(),
+                None => {}
+            }
+            assert_ne!(language, "de", "the fake transcriber panics for German");
+            match (self.fail, self.silent) {
+                (true, _) => Err("model failed".into()),
+                (_, true) => Ok("  ".into()),
+                _ => Ok(" fint ".into()),
             }
         }
+    }
+
+    async fn status(store: &Store, id: &str) -> MeetingStatus {
+        store.meeting_get(id.into()).await.unwrap().meeting.status
+    }
+
+    /// Polls until the meeting has `want` (the worker runs in another task).
+    async fn reaches(store: &Store, id: &str, want: MeetingStatus) {
+        for _ in 0..500 {
+            if status(store, id).await == want {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("meeting never became {want:?}");
     }
 
     struct Setup {
@@ -254,10 +328,14 @@ mod tests {
     }
 
     async fn setup(fail: bool) -> Setup {
+        setup_with(Fake { fail, ..Fake::default() }).await
+    }
+
+    async fn setup_with(fake: Fake) -> Setup {
         let tmp = tempfile::tempdir().unwrap();
         let root = temp_audio::root(tmp.path());
         let store = Store::new(clueless_core::db::in_memory().await.unwrap());
-        let fake = Arc::new(Fake { fail, ..Fake::default() });
+        let fake = Arc::new(fake);
         let notices = Arc::new(Mutex::new(Vec::new()));
         let seen = notices.clone();
         let notify: Notify = Arc::new(move |notice| {
@@ -454,5 +532,98 @@ mod tests {
         assert_eq!(jobs.try_recv().unwrap(), Job::AnalysisOnly(crashed));
         assert_eq!(jobs.try_recv().unwrap(), Job::AnalysisOnly(fine));
         assert!(jobs.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn paused_job_shows_waiting_then_finishes() {
+        let s = setup(false).await;
+        let id = meeting(&s, "sv", &speech(6.0), true).await;
+        let queue = Arc::new(ProcessingQueue::new().0);
+        // A second recording starts during the first piece; the next piece waits for it.
+        *s.fake.hook.lock().unwrap() = Some(Hook::StartRecording(queue.clone()));
+        queue.set_recording(true);
+        let mut gate = queue.gate();
+        let Setup { worker, fake, store, .. } = s;
+        let task = tokio::spawn({
+            let id = id.clone();
+            async move { worker.process(Job::Full(id), &mut gate).await }
+        });
+
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(status(&store, &id).await, MeetingStatus::Waiting);
+        assert!(fake.seen.lock().unwrap().is_empty(), "nothing runs while recording");
+
+        queue.set_recording(false);
+        let mut paused = false;
+        for _ in 0..500 {
+            let seen = fake.seen.lock().unwrap().len();
+            if seen == 1 && status(&store, &id).await == MeetingStatus::Waiting {
+                paused = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(paused, "a pause between pieces shows the meeting as waiting");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(fake.seen.lock().unwrap().len(), 1);
+
+        queue.set_recording(false);
+        task.await.unwrap();
+        reaches(&store, &id, MeetingStatus::Ready).await;
+        let meeting = store.meeting_get(id).await.unwrap().meeting;
+        assert_eq!(meeting.transcript, TranscriptQuality::Fine);
+        assert!(fake.seen.lock().unwrap().len() >= 2);
+    }
+
+    #[tokio::test]
+    async fn panicking_job_cleans_up_and_worker_continues() {
+        let s = setup(false).await;
+        let a = meeting(&s, "de", &speech(6.0), true).await;
+        let b = meeting(&s, "sv", &speech(6.0), true).await;
+        let (queue, jobs) = ProcessingQueue::new();
+        let gate = queue.gate();
+        queue.enqueue(Job::Full(a.clone()));
+        queue.enqueue(Job::Full(b.clone()));
+        drop(queue);
+        let Setup { worker, store, root, .. } = s;
+        worker.run(jobs, gate).await;
+
+        let a_meeting = store.meeting_get(a.clone()).await.unwrap().meeting;
+        assert_eq!(a_meeting.status, MeetingStatus::Ready);
+        assert_eq!(a_meeting.transcript, TranscriptQuality::Rough);
+        assert!(!audio_exists(&root, &a));
+        let b_meeting = store.meeting_get(b.clone()).await.unwrap().meeting;
+        assert_eq!(b_meeting.status, MeetingStatus::Ready);
+        assert_eq!(b_meeting.transcript, TranscriptQuality::Fine);
+        assert!(!audio_exists(&root, &b));
+    }
+
+    #[tokio::test]
+    async fn meeting_deleted_mid_pass_is_dropped() {
+        let s = setup(false).await;
+        let id = meeting(&s, "sv", &speech(6.0), true).await;
+        *s.fake.hook.lock().unwrap() = Some(Hook::DeleteMeeting(s.store.clone(), id.clone()));
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id.clone()), &mut gate).await;
+
+        assert!(s.store.meeting_get(id.clone()).await.is_err());
+        assert!(!audio_exists(&s.root, &id));
+        assert!(!s.notices.lock().unwrap().contains(&format!("ready {id}")));
+    }
+
+    #[tokio::test]
+    async fn silent_fine_pass_keeps_the_live_transcript_as_rough() {
+        let s = setup_with(Fake { silent: true, ..Fake::default() }).await;
+        let id = meeting(&s, "sv", &speech(6.0), true).await;
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id.clone()), &mut gate).await;
+
+        let detail = s.store.meeting_get(id.clone()).await.unwrap();
+        assert!(!s.fake.seen.lock().unwrap().is_empty());
+        assert_eq!(detail.meeting.status, MeetingStatus::Ready);
+        assert_eq!(detail.meeting.transcript, TranscriptQuality::Rough);
+        assert_eq!(detail.segments.len(), 1);
+        assert_eq!(detail.segments[0].text, "grovt");
+        assert!(!audio_exists(&s.root, &id));
     }
 }
