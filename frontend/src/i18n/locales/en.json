@@ -363,6 +363,7 @@
     "language": "Language",
     "languageHint": "The language of the app's interface.",
     "saveFailed": "Couldn't save that. Try again.",
+    "loadFailed": "Couldn't load the settings.",
     "recording": {
       "title": "Recording",
       "hint": "How meetings are recorded.",
@@ -372,6 +373,8 @@
       "systemAudio": "System audio",
       "systemDefault": "System default",
       "devicesFailed": "Couldn't list the audio devices.",
+      "notifyReady": "Notify when a meeting is ready",
+      "notifyReadyHint": "Shows a notification once the transcript and summary are done. Do Not Disturb is respected by macOS.",
       "neverKeepAudio": "Never keep audio",
       "neverKeepAudioHint": "Nothing is written to disk. The high-accuracy pass then can't run, so transcripts stay as rough as the live pass left them."
     },
@@ -386,11 +389,13 @@
       "speakers": "Speaker recognition",
       "speakersRole": "Tells speakers apart",
       "attribution": "Pianissimo by Klang AI; ONNX by moonhouse (CC BY 4.0)",
-      "licenseText": "License text"
+      "licenseText": "License text",
+      "licenseFailed": "Couldn't load the license text."
     },
     "download": {
       "start": "Download",
       "done": "Downloaded",
+      "starting": "Starting…",
       "progress": "Download progress",
       "percent": "{{percent}}%",
       "failed": "The download failed."

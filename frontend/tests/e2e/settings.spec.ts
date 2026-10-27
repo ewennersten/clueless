@@ -56,7 +56,29 @@ test('downloads a model', async ({ page }) => {
   await expect(row.getByRole('progressbar')).toHaveCount(0);
 
   await expect(models.getByText('Pianissimo by Klang AI; ONNX by moonhouse (CC BY 4.0)')).toBeVisible();
-  await expect(models.getByRole('link', { name: 'License text' })).toHaveAttribute('href', '/licenses/CC-BY-4.0-Models.txt');
+});
+
+test('shows the license text of the models and closes it with Esc', async ({ page }) => {
+  await page.getByRole('button', { name: 'License text' }).click();
+  const dialog = page.getByRole('dialog', { name: 'License text' });
+  await expect(dialog).toContainText('Creative Commons Attribution 4.0 (CC BY 4.0)');
+  await expect(dialog).toContainText('Pianissimo by Klang AI');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('the ready notification can be turned off and stays off', async ({ page }) => {
+  const recording = page.getByRole('region', { name: 'Recording', exact: true });
+  const notify = recording.getByRole('checkbox', { name: 'Notify when a meeting is ready' });
+  await expect(notify).toBeChecked();
+  await notify.click();
+  await expect(notify).not.toBeChecked();
+
+  // Leave the page and come back: the saved preference is read again.
+  await page.getByRole('link', { name: 'Meetings', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Meetings' })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(recording.getByRole('checkbox', { name: 'Notify when a meeting is ready' })).not.toBeChecked();
 });
 
 test('warns about a non-local Ollama endpoint', async ({ page }) => {

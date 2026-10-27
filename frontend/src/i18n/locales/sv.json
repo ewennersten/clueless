@@ -363,6 +363,7 @@
     "language": "Språk",
     "languageHint": "Språket i appens gränssnitt.",
     "saveFailed": "Det gick inte att spara. Försök igen.",
+    "loadFailed": "Det gick inte att läsa inställningarna.",
     "recording": {
       "title": "Inspelning",
       "hint": "Hur möten spelas in.",
@@ -372,6 +373,8 @@
       "systemAudio": "Systemljud",
       "systemDefault": "Systemets standard",
       "devicesFailed": "Det gick inte att lista ljudenheterna.",
+      "notifyReady": "Meddela när ett möte är klart",
+      "notifyReadyHint": "Visar en avisering när transkript och sammanfattning är klara. Stör ej respekteras av macOS.",
       "neverKeepAudio": "Spara aldrig ljud",
       "neverKeepAudioHint": "Inget skrivs till disk. Då kan passet med hög noggrannhet inte köras, så transkriptet blir lika grovt som efter livepasset."
     },
@@ -386,11 +389,13 @@
       "speakers": "Talaridentifiering",
       "speakersRole": "Skiljer talare åt",
       "attribution": "Pianissimo av Klang AI; ONNX av moonhouse (CC BY 4.0)",
-      "licenseText": "Licenstext"
+      "licenseText": "Licenstext",
+      "licenseFailed": "Det gick inte att läsa licenstexten."
     },
     "download": {
       "start": "Ladda ner",
       "done": "Hämtad",
+      "starting": "Startar…",
       "progress": "Nedladdningens förlopp",
       "percent": "{{percent}} %",
       "failed": "Nedladdningen misslyckades."

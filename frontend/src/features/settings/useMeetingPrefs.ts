@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import type { MeetingPrefs } from '@/bindings/MeetingPrefs';
 import { meetingPrefs } from '@/lib/desktop';
@@ -11,11 +13,15 @@ import { meetingPrefs } from '@/lib/desktop';
  * `update` rejects (with the backend's message) when the change can't be saved.
  */
 export function useMeetingPrefs() {
+  const { t } = useTranslation();
   const [prefs, setPrefs] = useState<MeetingPrefs>();
 
   useEffect(() => {
-    void meetingPrefs.get().then(setPrefs);
-  }, []);
+    meetingPrefs.get().then(setPrefs).catch((e) => {
+      console.error(e);
+      toast.error(t('settings.loadFailed'));
+    });
+  }, [t]);
 
   const update = useCallback(async (change: (current: MeetingPrefs) => MeetingPrefs) => {
     const next = change(await meetingPrefs.get());

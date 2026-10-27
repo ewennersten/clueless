@@ -75,6 +75,19 @@ function DeviceSelects() {
   );
 }
 
+/** A checkbox with a label and a hint. The value is read before `onChange`, which may be async. */
+function CheckRow({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="flex flex-col gap-0.5">
+        <span className="font-semibold">{label}</span>
+        <span className="text-fg-subtle">{hint}</span>
+      </span>
+    </label>
+  );
+}
+
 export function RecordingSettings() {
   const { t } = useTranslation();
   const { prefs, update } = useMeetingPrefs();
@@ -121,21 +134,18 @@ export function RecordingSettings() {
 
           <DeviceSelects />
 
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-brand"
-              checked={prefs.neverKeepAudio}
-              onChange={(e) => {
-                const neverKeepAudio = e.target.checked;
-                void save((p) => ({ ...p, neverKeepAudio }));
-              }}
-            />
-            <span className="flex flex-col gap-0.5">
-              <span className="font-semibold">{t('settings.recording.neverKeepAudio')}</span>
-              <span className="text-fg-subtle">{t('settings.recording.neverKeepAudioHint')}</span>
-            </span>
-          </label>
+          <CheckRow
+            label={t('settings.recording.notifyReady')}
+            hint={t('settings.recording.notifyReadyHint')}
+            checked={prefs.notifyReady}
+            onChange={(notifyReady) => void save((p) => ({ ...p, notifyReady }))}
+          />
+          <CheckRow
+            label={t('settings.recording.neverKeepAudio')}
+            hint={t('settings.recording.neverKeepAudioHint')}
+            checked={prefs.neverKeepAudio}
+            onChange={(neverKeepAudio) => void save((p) => ({ ...p, neverKeepAudio }))}
+          />
 
           {error && <p className="text-sm text-danger">{t('settings.saveFailed')}</p>}
         </div>

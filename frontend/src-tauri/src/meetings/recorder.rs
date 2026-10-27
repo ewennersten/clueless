@@ -420,8 +420,19 @@ pub(crate) fn notifier<R: Runtime>(app: &AppHandle<R>) -> Notify {
             crate::tray::update_tray_menu(&events);
             let _ = events.emit(RECORDING_STATUS_EVENT, &status);
         }
-        Notice::Ready(meeting) => crate::notifications::meeting_ready(&events, meeting.title.as_deref()),
+        Notice::Ready(meeting) => {
+            let prefs = prefs::load(&events);
+            notify_if_ready(&prefs, || crate::notifications::meeting_ready(&events, meeting.title.as_deref()));
+        }
     })
+}
+
+/// Runs `send` unless the user turned "notify when a meeting is ready" off. macOS
+/// Do Not Disturb is left to the system's notification center.
+fn notify_if_ready(prefs: &MeetingPrefs, send: impl FnOnce()) {
+    if prefs.notify_ready {
+        send();
+    }
 }
 
 pub(crate) fn store<R: Runtime>(app: &AppHandle<R>) -> Result<Store, CommandError> {
@@ -632,6 +643,15 @@ mod tests {
         s.recorder.stop(&s.store).await.unwrap();
         assert!(!temp_audio::meeting_dir(&s.root, &id).unwrap().exists());
         assert_eq!(s.jobs.try_recv().unwrap(), Job::AnalysisOnly(id));
+    }
+
+    #[test]
+    fn ready_notification_follows_the_preference() {
+        let mut sent = 0;
+        notify_if_ready(&MeetingPrefs { notify_ready: false, ..MeetingPrefs::default() }, || sent += 1);
+        assert_eq!(sent, 0, "turned off: nothing is sent");
+        notify_if_ready(&MeetingPrefs::default(), || sent += 1);
+        assert_eq!(sent, 1, "on by default");
     }
 
     #[tokio::test]

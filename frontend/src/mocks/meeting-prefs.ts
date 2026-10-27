@@ -6,6 +6,7 @@ export const mockMeetingPrefs: { current: MeetingPrefs } = {
     defaultLanguage: 'sv',
     shortcut: 'Alt+Super+KeyR',
     neverKeepAudio: false,
+    notifyReady: true,
     swedish: { live: 'pianissimo-sv-int8', fine: 'kb-whisper-large-q5_0' },
     other: { live: 'parakeet-tdt-0.6b-v3-int8', fine: 'large-v3-turbo' },
   },

@@ -15,6 +15,10 @@ defaultLanguage: string,
  */
 shortcut: string, neverKeepAudio: boolean, 
 /**
+ * Show a notification when a meeting is ready.
+ */
+notifyReady: boolean, 
+/**
  * Models for Swedish meetings.
  */
 swedish: ModelPair, 

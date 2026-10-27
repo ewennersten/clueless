@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import { Button, Field, Select, TextInput } from '@/features/ui';
 import {
@@ -43,11 +44,17 @@ export function SummarySettings() {
   const endpoint = config?.ollamaEndpoint ?? null;
 
   useEffect(() => {
-    void summaryModel.get().then((saved) => {
-      setConfig(saved);
-      setAddress(saved.ollamaEndpoint ?? '');
-    });
-  }, []);
+    summaryModel
+      .get()
+      .then((saved) => {
+        setConfig(saved);
+        setAddress(saved.ollamaEndpoint ?? '');
+      })
+      .catch((e) => {
+        console.error(e);
+        toast.error(t('settings.loadFailed'));
+      });
+  }, [t]);
 
   const loadBuiltin = useCallback(() => {
     void builtinModels.list().then(setBuiltin).catch((e) => console.error(e));
@@ -77,7 +84,11 @@ export function SummarySettings() {
   useEffect(() => {
     let current = true;
     if (provider === 'ollama' && endpoint) {
-      void ollama.isLocal(endpoint).then((local) => current && setRemote(!local));
+      // If the check fails we can't tell, so warn.
+      ollama
+        .isLocal(endpoint)
+        .then((local) => current && setRemote(!local))
+        .catch(() => current && setRemote(true));
     } else {
       setRemote(false);
     }

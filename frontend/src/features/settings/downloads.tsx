@@ -57,7 +57,12 @@ export function useDownloads(events: readonly DownloadEvents[], reload: () => vo
     return () => stops.forEach((stop) => void stop.then((unlisten) => unlisten()));
   }, [events]);
 
+  const running = useRef(new Set<string>());
+
   const start = useCallback(async (name: string, run: () => Promise<void>) => {
+    // A second click before the first progress event must not start the download again.
+    if (running.current.has(name)) return;
+    running.current.add(name);
     setError(null);
     setProgress((p) => ({ ...p, [name]: 0 }));
     try {
@@ -66,6 +71,7 @@ export function useDownloads(events: readonly DownloadEvents[], reload: () => vo
       console.error(e);
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      running.current.delete(name);
       setProgress((p) => without(p, name));
       reloadRef.current();
     }
@@ -90,7 +96,9 @@ export function DownloadStatus({ downloaded, percent, onDownload }: { downloaded
         >
           <span className="block h-full rounded-full bg-brand" style={{ width: `${percent}%` }} />
         </span>
-        <span className="w-10 text-xs tabular-nums text-fg-muted">{t('settings.download.percent', { percent })}</span>
+        <span className="min-w-10 text-xs tabular-nums text-fg-muted">
+          {percent === 0 ? t('settings.download.starting') : t('settings.download.percent', { percent })}
+        </span>
       </span>
     );
   }

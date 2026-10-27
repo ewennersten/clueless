@@ -955,6 +955,8 @@ pub struct MeetingPrefs {
     /// Global shortcut that starts or stops a recording.
     pub shortcut: String,
     pub never_keep_audio: bool,
+    /// Show a notification when a meeting is ready.
+    pub notify_ready: bool,
     /// Models for Swedish meetings.
     #[serde(deserialize_with = "swedish_pair")]
     pub swedish: ModelPair,
@@ -969,6 +971,7 @@ impl Default for MeetingPrefs {
             default_language: "sv".into(),
             shortcut: "Alt+Super+KeyR".into(),
             never_keep_audio: false,
+            notify_ready: true,
             swedish: ModelPair::swedish(),
             other: ModelPair::other(),
         }
@@ -1022,6 +1025,14 @@ mod tests {
         assert_eq!(prefs.swedish.fine, defaults.swedish.fine);
         assert_eq!(prefs.other.live, defaults.other.live);
         assert_eq!(prefs.other.fine, "y");
+    }
+
+    #[test]
+    fn preferences_saved_before_notify_ready_still_notify() {
+        let prefs: MeetingPrefs = serde_json::from_str(r#"{"neverKeepAudio":true}"#).unwrap();
+        assert!(prefs.notify_ready);
+        let off: MeetingPrefs = serde_json::from_str(r#"{"notifyReady":false}"#).unwrap();
+        assert!(!off.notify_ready);
     }
 
     #[test]
