@@ -49,6 +49,7 @@ impl ProcessingQueue {
                     store,
                     audio_root: temp_audio::root(&cache),
                     transcriber: Arc::new(fine_pass::WhisperFine { app: app.clone() }),
+                    diarizer: fine_pass::onnx_diarizer(app.clone()),
                     notify: super::recorder::notifier(&app),
                 };
                 tauri::async_runtime::spawn(worker.run(jobs, queue.gate()));
@@ -111,6 +112,7 @@ pub struct Worker {
     pub store: Store,
     pub audio_root: PathBuf,
     pub transcriber: Arc<dyn FineTranscriber>,
+    pub diarizer: fine_pass::DiarizerLoader,
     pub notify: Notify,
 }
 
@@ -193,7 +195,14 @@ impl Worker {
     /// live transcript had some counts as a failure (the live one is kept).
     async fn fine_pass(&self, meeting: &Meeting, live_text: bool, pause: &mut Pause<'_>) -> Result<bool, String> {
         let dir = temp_audio::meeting_dir(&self.audio_root, &meeting.id).map_err(|e| e.to_string())?;
-        let segments = fine_pass::run(&*self.transcriber, meeting, &dir, pause).await?;
+        let diarizer = match (self.diarizer)() {
+            Ok(diarizer) => Some(diarizer),
+            Err(e) => {
+                log::warn!("no speaker separation for meeting {}: {e}", meeting.id);
+                None
+            }
+        };
+        let segments = fine_pass::run(&*self.transcriber, diarizer, meeting, &dir, pause).await?;
         if segments.is_empty() && live_text {
             return Err("the fine pass found no speech".into());
         }
@@ -260,6 +269,7 @@ pub async fn sweep(store: &Store, audio_root: &Path, queue: &ProcessingQueue) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::meetings::diarize::{Diarizer, Turn};
     use crate::meetings::fine_pass::tests::speech;
     use crate::meetings::fine_pass::Piece;
     use async_trait::async_trait;
@@ -349,6 +359,7 @@ mod tests {
             store: store.clone(),
             audio_root: root.clone(),
             transcriber: Arc::new(fake.clone()),
+            diarizer: Arc::new(|| Err("no diarization models in tests".into())),
             notify,
         };
         Setup { worker, fake, store, root, notices, _tmp: tmp }
@@ -428,6 +439,56 @@ mod tests {
         assert!(s.fake.seen.lock().unwrap().iter().all(|l| l == "sv"));
         assert!(!audio_exists(&s.root, &id));
         assert_eq!(s.notices.lock().unwrap().last(), Some(&format!("ready {id}")));
+    }
+
+    struct TwoTurns;
+
+    impl Diarizer for TwoTurns {
+        fn diarize(&self, _samples: &[f32]) -> Result<Vec<Turn>, String> {
+            Ok(vec![
+                // Silero hears speech from about 0.45 s to 1.6 s in `speech()`.
+                Turn { start_ms: 0, end_ms: 800, speaker: 1 },
+                Turn { start_ms: 800, end_ms: 9_000, speaker: 2 },
+            ])
+        }
+    }
+
+    /// The speakers (ordinals) of the transcript's system segments, in order.
+    async fn system_speakers(store: &Store, id: &str) -> Vec<i64> {
+        let detail = store.meeting_get(id.into()).await.unwrap();
+        let ordinal = |speaker_id: &Option<String>| {
+            detail.speakers.iter().find(|s| Some(&s.id) == speaker_id.as_ref()).map(|s| s.ordinal)
+        };
+        let system = detail.segments.iter().filter(|seg| seg.channel == Channel::System);
+        system.map(|seg| ordinal(&seg.speaker_id).expect("a system speaker")).collect()
+    }
+
+    #[tokio::test]
+    async fn fine_pass_labels_system_speakers_and_drops_mic_echo() {
+        let mut s = setup(false).await;
+        s.worker.diarizer = Arc::new(|| Ok(Arc::new(TwoTurns) as Arc<dyn Diarizer>));
+        // Both channels carry the same audio, so the fake hears the same words on both:
+        // the mic line is the system's echo.
+        let id = meeting(&s, "sv", &speech(12.0), true).await;
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id.clone()), &mut gate).await;
+
+        let detail = s.store.meeting_get(id.clone()).await.unwrap();
+        assert_eq!(detail.meeting.transcript, TranscriptQuality::Fine);
+        assert!(detail.segments.iter().all(|seg| seg.channel == Channel::System), "mic echo is gone");
+        assert_eq!(system_speakers(&s.store, &id).await, vec![1, 2]);
+    }
+
+    #[tokio::test]
+    async fn without_diarization_models_the_system_channel_is_talare_1() {
+        let s = setup(false).await;
+        let id = meeting(&s, "sv", &speech(12.0), true).await;
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id.clone()), &mut gate).await;
+
+        assert_eq!(s.store.meeting_get(id.clone()).await.unwrap().meeting.transcript, TranscriptQuality::Fine);
+        let speakers = system_speakers(&s.store, &id).await;
+        assert!(!speakers.is_empty() && speakers.iter().all(|&o| o == 1), "{speakers:?}");
     }
 
     #[tokio::test]

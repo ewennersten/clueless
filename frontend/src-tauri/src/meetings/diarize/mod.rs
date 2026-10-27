@@ -6,6 +6,7 @@ mod cluster;
 mod embedding;
 mod segmentation;
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use ort::session::Session;
@@ -154,6 +155,8 @@ impl OnnxDiarizer {
 
 impl Diarizer for OnnxDiarizer {
     fn diarize(&self, samples: &[f32]) -> Result<Vec<Turn>, String> {
+        // A NaN would reach the embeddings and make every cluster distance incomparable.
+        let samples = &*finite(samples);
         let len = samples.len();
         let mut embeddings = Vec::new();
         // (start, end, embedding index), in samples.
@@ -205,6 +208,15 @@ impl Diarizer for OnnxDiarizer {
             .map(|(from, to, i)| Turn { start_ms: ms(from), end_ms: ms(to), speaker: labels[i] })
             .collect();
         Ok(number_by_first_appearance(merge_turns(raw, MIN_GAP_MS)))
+    }
+}
+
+/// `samples` with NaN and infinite values set to silence (borrowed when there are none).
+fn finite(samples: &[f32]) -> Cow<'_, [f32]> {
+    if samples.iter().all(|s| s.is_finite()) {
+        Cow::Borrowed(samples)
+    } else {
+        Cow::Owned(samples.iter().map(|&s| if s.is_finite() { s } else { 0.0 }).collect())
     }
 }
 
@@ -267,6 +279,14 @@ mod tests {
         let turns = vec![turn(0, 1_000, 3), turn(1_000, 2_000, 1), turn(2_000, 3_000, 3), turn(3_000, 4_000, 2)];
         let speakers: Vec<u32> = number_by_first_appearance(turns).iter().map(|t| t.speaker).collect();
         assert_eq!(speakers, vec![1, 2, 1, 3]);
+    }
+
+    #[test]
+    fn non_finite_samples_do_not_poison_clustering() {
+        let clean = [0.1, -0.2, 0.3];
+        assert!(matches!(finite(&clean), std::borrow::Cow::Borrowed(_)), "clean audio is not copied");
+        let dirty = [0.1, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.2];
+        assert_eq!(finite(&dirty).as_ref(), [0.1, 0.0, 0.0, 0.0, -0.2]);
     }
 
     #[test]

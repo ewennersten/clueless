@@ -3,11 +3,14 @@
 //! model with the language forced to the meeting's language.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use async_trait::async_trait;
+use clueless_core::extract::drop_echo;
 use clueless_core::model::{Channel, FineSegment, Meeting};
 use tauri::{AppHandle, Runtime};
 
+use super::diarize::{self, Diarizer, Turn};
 use super::queue::Pause;
 use super::{models, prefs, temp_audio};
 
@@ -78,11 +81,78 @@ fn spans(regions: &[(i64, i64)], len_ms: i64, max_ms: i64) -> Vec<(i64, i64)> {
     spans
 }
 
-/// Fine segments of both channels (`speaker` is set by diarization later). Waits at
-/// `pause` before every piece, so a new recording gets the machine to itself.
+/// Loads the diarizer for one fine pass; an error means "no speakers this time".
+pub type DiarizerLoader = Arc<dyn Fn() -> Result<Arc<dyn Diarizer>, String> + Send + Sync>;
+
+/// The diarization models on disk, loaded when a fine pass asks for them.
+pub fn onnx_diarizer<R: Runtime>(app: AppHandle<R>) -> DiarizerLoader {
+    Arc::new(move || {
+        let dir = models::models_dir(&app)?;
+        for m in [&diarize::SEGMENTATION, &diarize::EMBEDDING] {
+            if !m.on_disk(&dir) {
+                return Err(format!("the diarization model {} is not downloaded", m.name));
+            }
+        }
+        Ok(Arc::new(diarize::OnnxDiarizer::load(&dir)?) as Arc<dyn Diarizer>)
+    })
+}
+
+/// The speech of the system channel with a speaker (1..n) per piece. Pieces are the VAD
+/// speech cut at the diarizer's turns. Without a diarizer, or when it fails or finds
+/// nobody, the channel is one speaker, `Talare 1`: diarization never fails a fine pass.
+async fn system_pieces(samples: Arc<Vec<f32>>, diarizer: Option<Arc<dyn Diarizer>>) -> Vec<(Piece, i64)> {
+    let turns = match diarizer {
+        None => Vec::new(),
+        Some(diarizer) => {
+            let audio = samples.clone();
+            // Minutes of CPU on a long meeting: not on the async threads.
+            match tokio::task::spawn_blocking(move || diarizer.diarize(&audio)).await {
+                Ok(Ok(turns)) => turns,
+                Ok(Err(e)) => {
+                    log::warn!("diarization failed ({e}); the system channel is one speaker");
+                    Vec::new()
+                }
+                Err(e) => {
+                    log::warn!("diarization stopped ({e}); the system channel is one speaker");
+                    Vec::new()
+                }
+            }
+        }
+    };
+    let speech = split_speech(&samples, MAX_PIECE_MS);
+    if turns.is_empty() {
+        return speech.into_iter().map(|piece| (piece, 1)).collect();
+    }
+    cut_at_turns(&speech, &turns)
+}
+
+/// The part of each speech piece inside each turn, labelled with the turn's speaker.
+/// Pieces stay within 30 s because they are cut from pieces that are.
+fn cut_at_turns(speech: &[Piece], turns: &[Turn]) -> Vec<(Piece, i64)> {
+    let mut pieces = Vec::new();
+    for turn in turns {
+        for piece in speech {
+            let start = turn.start_ms.max(piece.start_ms);
+            let end = turn.end_ms.min(piece.end_ms);
+            if end > start {
+                let from = ((start - piece.start_ms) * SAMPLES_PER_MS) as usize;
+                let to = ((end - piece.start_ms) * SAMPLES_PER_MS) as usize;
+                let samples = piece.samples[from..to].to_vec();
+                pieces.push((Piece { start_ms: start, end_ms: end, samples }, i64::from(turn.speaker)));
+            }
+        }
+    }
+    pieces.sort_by_key(|(piece, _)| piece.start_ms);
+    pieces
+}
+
+/// Fine segments of both channels: the mic as `speaker: None`, the system channel by
+/// diarized speaker, minus mic lines that only repeat what the system channel said.
+/// Waits at `pause` before every piece, so a new recording gets the machine to itself.
 // shortcut: a channel is read whole (~230 MB per hour); stream it if meetings get long.
 pub async fn run(
     transcriber: &dyn FineTranscriber,
+    diarizer: Option<Arc<dyn Diarizer>>,
     meeting: &Meeting,
     dir: &Path,
     pause: &mut Pause<'_>,
@@ -93,14 +163,22 @@ pub async fn run(
         else {
             continue;
         };
-        for piece in split_speech(&samples, MAX_PIECE_MS) {
+        let pieces = match channel {
+            Channel::Mic => split_speech(&samples, MAX_PIECE_MS).into_iter().map(|p| (p, None)).collect(),
+            Channel::System => system_pieces(Arc::new(samples), diarizer.clone())
+                .await
+                .into_iter()
+                .map(|(p, speaker)| (p, Some(speaker)))
+                .collect::<Vec<_>>(),
+        };
+        for (piece, speaker) in pieces {
             pause.wait().await;
             let text = transcriber.transcribe(&piece, &meeting.language).await?;
             let text = text.trim();
             if !text.is_empty() {
                 segments.push(FineSegment {
                     channel,
-                    speaker: None,
+                    speaker,
                     start_ms: piece.start_ms,
                     end_ms: piece.end_ms,
                     text: text.into(),
@@ -108,7 +186,7 @@ pub async fn run(
             }
         }
     }
-    Ok(segments)
+    Ok(drop_echo(segments))
 }
 
 /// The app's fine model on the Whisper engine. The model follows the meeting's
@@ -192,6 +270,73 @@ pub(crate) mod tests {
         // One region longer than a piece is cut; short ones next to each other merge.
         let spans = spans(&[(0, 70_000), (71_000, 75_000), (76_000, 80_000)], 80_000, MAX_PIECE_MS);
         assert_eq!(spans, vec![(0, 30_000), (30_000, 60_000), (60_000, 80_000)]);
+    }
+
+    struct Fixed(Result<Vec<Turn>, String>);
+
+    impl Diarizer for Fixed {
+        fn diarize(&self, _samples: &[f32]) -> Result<Vec<Turn>, String> {
+            self.0.clone()
+        }
+    }
+
+    fn turn(start_ms: i64, end_ms: i64, speaker: u32) -> Turn {
+        Turn { start_ms, end_ms, speaker }
+    }
+
+    fn labelled(pieces: &[(Piece, i64)]) -> Vec<(i64, i64, i64)> {
+        pieces.iter().map(|(p, speaker)| (p.start_ms, p.end_ms, *speaker)).collect()
+    }
+
+    #[test]
+    fn system_pieces_follow_turns() {
+        // One 9 s stretch of speech, spoken by speaker 1 until 4 s and by speaker 2 after.
+        let samples: Vec<f32> = (0..9_000 * SAMPLES_PER_MS).map(|i| i as f32).collect();
+        let speech = [Piece { start_ms: 0, end_ms: 9_000, samples: samples.clone() }];
+        let pieces = cut_at_turns(&speech, &[turn(0, 4_000, 1), turn(4_000, 9_000, 2)]);
+        assert_eq!(labelled(&pieces), vec![(0, 4_000, 1), (4_000, 9_000, 2)]);
+        // Each piece carries exactly its own audio.
+        assert_eq!(pieces[1].0.samples, samples[4_000 * 16..]);
+
+        // Silence between turns is not transcribed, and turns past the audio are cut.
+        let pieces = cut_at_turns(&speech, &[turn(1_000, 2_000, 1), turn(8_000, 20_000, 2)]);
+        assert_eq!(labelled(&pieces), vec![(1_000, 2_000, 1), (8_000, 9_000, 2)]);
+    }
+
+    #[tokio::test]
+    async fn system_pieces_use_the_diarizer_on_detected_speech() {
+        // Silero hears speech from about 0.45 s to 1.6 s in this signal.
+        let audio = Arc::new(speech(12.0));
+        let turns = Fixed(Ok(vec![turn(0, 1_000, 1), turn(1_000, 9_000, 2)]));
+        let got = labelled(&system_pieces(audio, Some(Arc::new(turns))).await);
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert_eq!((got[0].1, got[0].2), (1_000, 1));
+        assert_eq!((got[1].0, got[1].2), (1_000, 2));
+    }
+
+    #[tokio::test]
+    async fn without_turns_the_system_channel_is_one_speaker() {
+        let audio = Arc::new(speech(12.0));
+        let plain = labelled(&system_pieces(audio.clone(), None).await);
+        assert!(!plain.is_empty() && plain.iter().all(|p| p.2 == 1));
+        let spans: Vec<_> = split_speech(&audio, MAX_PIECE_MS).iter().map(|p| (p.start_ms, p.end_ms)).collect();
+        assert_eq!(plain.iter().map(|p| (p.0, p.1)).collect::<Vec<_>>(), spans);
+
+        // A diarizer that fails or hears nobody changes nothing.
+        for fixed in [Fixed(Err("model broke".into())), Fixed(Ok(vec![]))] {
+            let got = labelled(&system_pieces(audio.clone(), Some(Arc::new(fixed))).await);
+            assert_eq!(got, plain);
+        }
+    }
+
+    #[tokio::test]
+    async fn turns_past_the_audio_or_empty_are_clipped() {
+        let audio = Arc::new(speech(12.0));
+        // Turns reach past the audio, and one is empty.
+        let turns = Fixed(Ok(vec![turn(0, 100_000, 1), turn(50_000, 50_000, 2)]));
+        let got = labelled(&system_pieces(audio, Some(Arc::new(turns))).await);
+        assert!(!got.is_empty());
+        assert!(got.iter().all(|&(a, b, s)| s == 1 && b > a && b - a <= MAX_PIECE_MS && b <= 12_000));
     }
 
     #[test]

@@ -24,8 +24,8 @@ pub fn cluster(embeddings: &[Vec<f32>], threshold: f32) -> Vec<u32> {
     let mut alive = vec![true; n];
     // Cluster of each embedding, named by one of its members.
     let mut of: Vec<usize> = (0..n).collect();
-    // shortcut: O(n³) closest-pair scan, fine for a few hundred embeddings (an hour of
-    // meeting); switch to nearest-neighbour chains if long meetings get slow.
+    // shortcut: O(n³) closest-pair scan; an hour of meeting is n ≈ 700–2 150 embeddings,
+    // seconds in release. Switch to nearest-neighbour chains if long meetings get slow.
     loop {
         let mut best: Option<(usize, usize, f32)> = None;
         for i in (0..n).filter(|&i| alive[i]) {

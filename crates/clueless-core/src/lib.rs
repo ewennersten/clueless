@@ -9,6 +9,7 @@
 pub mod activity;
 pub mod db;
 pub mod error;
+pub mod extract;
 pub mod model;
 pub mod order;
 pub mod repo;

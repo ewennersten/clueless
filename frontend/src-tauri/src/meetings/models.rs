@@ -68,7 +68,7 @@ pub fn validate(prefs: &MeetingPrefs) -> Result<(), String> {
     Ok(())
 }
 
-fn models_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+pub(super) fn models_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
         .map(|dir| dir.join("models"))
