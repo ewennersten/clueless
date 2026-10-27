@@ -36,6 +36,7 @@ import type { Placement } from '@/bindings/Placement';
 import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { PropertyOption } from '@/bindings/PropertyOption';
 import type { PropertyValue } from '@/bindings/PropertyValue';
+import type { RecordingStatus } from '@/bindings/RecordingStatus';
 import type { SearchHit } from '@/bindings/SearchHit';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import type { SetBoardPropertyInput } from '@/bindings/SetBoardPropertyInput';
@@ -118,6 +119,12 @@ export interface CluelessCommands {
   meeting_update: Cmd<Id & { input: UpdateMeetingInput }, Meeting>;
   meeting_delete: Cmd<Id, null>;
   meetings_search: Cmd<{ query: string; limit: number | null }, MeetingHit[]>;
+  // recording (src-tauri/src/meetings/commands.rs); `language: null` uses the default
+  recording_start: Cmd<{ language: string | null }, Meeting>;
+  recording_stop: Cmd<Record<string, never>, null>;
+  recording_pause: Cmd<Record<string, never>, null>;
+  recording_resume: Cmd<Record<string, never>, null>;
+  recording_status: Cmd<Record<string, never>, RecordingStatus>;
   // activity and search
   activity_for_task: Cmd<{ taskId: string; limit: number | null }, ActivityEntry[]>;
   search_tasks: Cmd<{ query: string; limit: number | null }, SearchHit[]>;
@@ -141,6 +148,7 @@ export const COMMAND_NAMES = [
   'comment_add', 'comment_update', 'comment_delete',
   'people_list', 'person_get_me', 'person_create', 'person_update', 'person_delete',
   'meetings_list', 'meeting_get', 'meeting_update', 'meeting_delete', 'meetings_search',
+  'recording_start', 'recording_stop', 'recording_pause', 'recording_resume', 'recording_status',
   'activity_for_task', 'search_tasks',
 ] as const satisfies readonly CommandName[];
 
@@ -247,6 +255,15 @@ export const clueless = {
     update: (id: string, input: UpdateMeetingInput) => call('meeting_update', { id, input }),
     remove: (id: string) => call('meeting_delete', { id }),
     search: (query: string, limit: number | null = null) => call('meetings_search', { query, limit }),
+  },
+  recording: {
+    /** Errors: `already_recording`, `model_missing`, `mic_unavailable`, `recording_failed`. */
+    start: (language: string | null = null) => call('recording_start', { language }),
+    /** Pause, resume and stop fail with `not_recording` when idle. */
+    stop: () => call('recording_stop', {}),
+    pause: () => call('recording_pause', {}),
+    resume: () => call('recording_resume', {}),
+    status: () => call('recording_status', {}),
   },
   activity: {
     forTask: (taskId: string, limit: number | null = null) => call('activity_for_task', { taskId, limit }),

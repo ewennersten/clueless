@@ -41,6 +41,7 @@ import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { PropertyOption } from '@/bindings/PropertyOption';
 import type { PropertyType } from '@/bindings/PropertyType';
 import type { PropertyValue } from '@/bindings/PropertyValue';
+import type { RecordingStatus } from '@/bindings/RecordingStatus';
 import type { SearchHit } from '@/bindings/SearchHit';
 import type { Segment } from '@/bindings/Segment';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
@@ -69,7 +70,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 6;
+export const MOCK_DB_VERSION = 7;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -96,6 +97,8 @@ export interface MockDb {
   cardSettings: Record<string, CardFields>;
   /** task_card_fields: task id → field → shown on its cards (overrides the boards). */
   taskCardFields: Record<string, Record<string, boolean>>;
+  /** Not a table: the recorder's state (lives in the app process, not the database). */
+  recording: RecordingStatus;
 }
 
 /** Built-in list fields and the ones a list can be grouped by (views.rs). */
@@ -164,6 +167,7 @@ export function emptyDb(clock: Clock): MockDb {
     listSettings: {},
     cardSettings: {},
     taskCardFields: {},
+    recording: { meetingId: null, paused: false, startedAt: null },
     people: [
       {
         id: clock.newId(),
@@ -1777,6 +1781,53 @@ export function commands(e: Engine): CommandImpl {
       e.record(null, 'meeting', id, 'deleted', { title: meeting.title });
       return null;
     },
+
+    // --- recording (meetings/recorder.rs; no audio in the browser) ---------
+
+    recording_start: ({ language }) => {
+      if (db.recording.meetingId !== null) fail('already_recording', 'a recording is already running');
+      const meeting = e.seedMeeting({
+        title: null,
+        language: language?.trim() || 'sv',
+        status: 'recording',
+        transcript: 'live',
+        startedAt: e.now(),
+        endedAt: null,
+        notesMd: '',
+        speakers: [],
+        segments: [],
+      });
+      db.recording = { meetingId: meeting.id, paused: false, startedAt: meeting.startedAt };
+      return out(meeting);
+    },
+
+    // Task 9 extends this with the processing that follows.
+    recording_stop: () => {
+      const id = db.recording.meetingId ?? fail('not_recording', 'no recording is running');
+      const meeting = e.meeting(id);
+      const now = e.now();
+      Object.assign(meeting, { endedAt: now, status: 'waiting', updatedAt: now });
+      e.record(null, 'meeting', id, 'ended', {});
+      const changes = new Changes();
+      changes.track('status', 'recording', 'waiting');
+      e.record(null, 'meeting', id, 'state_changed', changes.payload());
+      db.recording = { meetingId: null, paused: false, startedAt: null };
+      return null;
+    },
+
+    recording_pause: () => {
+      if (db.recording.meetingId === null) fail('not_recording', 'no recording is running');
+      db.recording.paused = true;
+      return null;
+    },
+
+    recording_resume: () => {
+      if (db.recording.meetingId === null) fail('not_recording', 'no recording is running');
+      db.recording.paused = false;
+      return null;
+    },
+
+    recording_status: () => out(db.recording),
 
     // --- activity and search ---------------------------------------------
 

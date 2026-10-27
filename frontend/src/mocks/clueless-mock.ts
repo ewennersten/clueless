@@ -156,6 +156,12 @@ export const cluelessMockHandlers: Handlers = {
   meeting_update: (a) => mutate((c) => c.meeting_update(a)),
   meeting_delete: (a) => mutate((c) => c.meeting_delete(a)),
   meetings_search: (a) => query((c) => c.meetings_search(a)),
+  // recording
+  recording_start: (a) => mutate((c) => c.recording_start(a)),
+  recording_stop: (a) => mutate((c) => c.recording_stop(a)),
+  recording_pause: (a) => mutate((c) => c.recording_pause(a)),
+  recording_resume: (a) => mutate((c) => c.recording_resume(a)),
+  recording_status: (a) => query((c) => c.recording_status(a)),
   // activity and search
   activity_for_task: (a) => query((c) => c.activity_for_task(a)),
   search_tasks: (a) => query((c) => c.search_tasks(a)),
@@ -364,6 +370,19 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   check(e.db.activity[e.db.activity.length - 1]?.action === 'deleted', 'deleting a meeting is logged');
   expectCode(() => c.meeting_delete({ id: m.meeting.id }), 'not_found');
   passed.push('meetings');
+
+  // --- recording ----------------------------------------------------------
+  expectCode(() => c.recording_stop({}), 'not_recording');
+  const rec = c.recording_start({ language: null });
+  check(rec.status === 'recording' && rec.language === 'sv', 'start creates a Swedish recording meeting');
+  expectCode(() => c.recording_start({ language: 'en' }), 'already_recording');
+  c.recording_pause({});
+  check(c.recording_status({}).paused, 'pause sets the paused flag');
+  c.recording_stop({});
+  const stopped = c.meeting_get({ id: rec.id }).meeting;
+  check(stopped.status === 'waiting' && stopped.endedAt !== null, 'stop ends the meeting and leaves it waiting');
+  check(c.recording_status({}).meetingId === null, 'stop clears the status');
+  passed.push('recording');
 
   return { ok: true, checks: passed };
 }

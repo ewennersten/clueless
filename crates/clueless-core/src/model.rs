@@ -900,6 +900,50 @@ pub struct ModelPair {
     pub fine: String,
 }
 
+impl ModelPair {
+    fn swedish() -> Self {
+        Self {
+            live: "pianissimo-sv-int8".into(),
+            fine: "kb-whisper-large-q5_0".into(),
+        }
+    }
+
+    fn other() -> Self {
+        Self {
+            live: "parakeet-tdt-0.6b-v3-int8".into(),
+            fine: "large-v3-turbo".into(),
+        }
+    }
+}
+
+/// A stored pair with a missing field keeps that slot's default (which differs per
+/// language group, so `ModelPair` itself has no single default).
+fn pair_or<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+    default: ModelPair,
+) -> std::result::Result<ModelPair, D::Error> {
+    #[derive(Deserialize)]
+    struct Partial {
+        live: Option<String>,
+        fine: Option<String>,
+    }
+    let p = Partial::deserialize(deserializer)?;
+    Ok(ModelPair {
+        live: p.live.unwrap_or(default.live),
+        fine: p.fine.unwrap_or(default.fine),
+    })
+}
+
+fn swedish_pair<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<ModelPair, D::Error> {
+    pair_or(d, ModelPair::swedish())
+}
+
+fn other_pair<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<ModelPair, D::Error> {
+    pair_or(d, ModelPair::other())
+}
+
 /// Meeting preferences, stored by the app in `ui.json` (not in the database).
 /// Missing fields fall back to the defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -912,8 +956,10 @@ pub struct MeetingPrefs {
     pub shortcut: String,
     pub never_keep_audio: bool,
     /// Models for Swedish meetings.
+    #[serde(deserialize_with = "swedish_pair")]
     pub swedish: ModelPair,
     /// Models for every other language.
+    #[serde(deserialize_with = "other_pair")]
     pub other: ModelPair,
 }
 
@@ -923,16 +969,20 @@ impl Default for MeetingPrefs {
             default_language: "sv".into(),
             shortcut: "Alt+Super+KeyR".into(),
             never_keep_audio: false,
-            swedish: ModelPair {
-                live: "pianissimo-sv-int8".into(),
-                fine: "kb-whisper-large-q5_0".into(),
-            },
-            other: ModelPair {
-                live: "parakeet-tdt-0.6b-v3-int8".into(),
-                fine: "large-v3-turbo".into(),
-            },
+            swedish: ModelPair::swedish(),
+            other: ModelPair::other(),
         }
     }
+}
+
+/// The running recording, if any. `started_at` is the meeting's start (ISO-8601).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RecordingStatus {
+    pub meeting_id: Option<String>,
+    pub paused: bool,
+    pub started_at: Option<String>,
 }
 
 /// A downloadable model and whether it is on disk. `kind` is "live", "fine" or "diarization".
@@ -961,6 +1011,17 @@ mod tests {
         assert_eq!(cleared.assignee_person_id, Some(None));
         let set: UpdateTaskInput = serde_json::from_str(r#"{"assigneePersonId":"p1"}"#).unwrap();
         assert_eq!(set.assignee_person_id, Some(Some("p1".into())));
+    }
+
+    #[test]
+    fn a_partial_model_pair_keeps_its_slot_defaults() {
+        let prefs: MeetingPrefs =
+            serde_json::from_str(r#"{"swedish":{"live":"x"},"other":{"fine":"y"}}"#).unwrap();
+        let defaults = MeetingPrefs::default();
+        assert_eq!(prefs.swedish.live, "x");
+        assert_eq!(prefs.swedish.fine, defaults.swedish.fine);
+        assert_eq!(prefs.other.live, defaults.other.live);
+        assert_eq!(prefs.other.fine, "y");
     }
 
     #[test]

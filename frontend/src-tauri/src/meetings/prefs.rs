@@ -31,10 +31,12 @@ pub fn meeting_prefs_get<R: Runtime>(app: AppHandle<R>) -> MeetingPrefs {
     load(&app)
 }
 
-/// Only saves. Re-registering the recording shortcut belongs to the recorder.
+/// Saves, and re-registers a changed recording shortcut first (a shortcut that can't
+/// be registered rejects the whole change).
 #[tauri::command]
 pub fn meeting_prefs_set<R: Runtime>(app: AppHandle<R>, prefs: MeetingPrefs) -> Result<(), String> {
     super::models::validate(&prefs)?;
+    super::replace_shortcut(&app, &load(&app).shortcut, &prefs.shortcut)?;
     save(&app, &prefs)
 }
 

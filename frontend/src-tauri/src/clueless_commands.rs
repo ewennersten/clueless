@@ -116,10 +116,13 @@ mod tests {
         let lib = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs")).unwrap();
         let client = std::fs::read_to_string(format!("{root}/src/lib/api/clueless.ts")).unwrap();
         let mock = std::fs::read_to_string(format!("{root}/src/mocks/clueless-mock.ts")).unwrap();
-        for name in COMMAND_NAMES {
-            assert!(lib.contains(&format!("clueless_commands::{name},")), "{name} not registered in lib.rs");
-            assert!(client.contains(&format!("'{name}'")), "{name} missing from src/lib/api/clueless.ts");
-            assert!(mock.contains(&format!("{name}:")) || mock.contains(&format!("{name}(")), "{name} missing from the browser mock");
+        let modules = [("clueless_commands", COMMAND_NAMES), ("meetings::commands", crate::meetings::commands::COMMAND_NAMES)];
+        for (module, names) in modules {
+            for name in names {
+                assert!(lib.contains(&format!("{module}::{name},")), "{name} not registered in lib.rs");
+                assert!(client.contains(&format!("'{name}'")), "{name} missing from src/lib/api/clueless.ts");
+                assert!(mock.contains(&format!("{name}:")) || mock.contains(&format!("{name}(")), "{name} missing from the browser mock");
+            }
         }
     }
 }

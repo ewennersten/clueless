@@ -17,7 +17,6 @@ export interface OllamaModel {
 export interface StorageLocations {
   database: string;
   models: string;
-  recordings: string;
 }
 
 export interface NotificationSettings {
@@ -326,16 +325,14 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       }
 
       // Load storage locations
-      const [dbDir, modelsDir, recordingsDir] = await Promise.all([
+      const [dbDir, modelsDir] = await Promise.all([
         invoke<string>('get_database_directory'),
         invoke<string>('whisper_get_models_directory'),
-        invoke<string>('get_default_recordings_folder_path')
       ]);
 
       setStorageLocations({
         database: dbDir,
         models: modelsDir,
-        recordings: recordingsDir
       });
 
       // Mark as loaded

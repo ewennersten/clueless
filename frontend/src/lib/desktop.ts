@@ -15,6 +15,10 @@ export function inDesktop(): boolean {
 export const QUICK_ADDED_EVENT = 'clueless://quick-added';
 /** Emitted to the quick add window each time it is shown. */
 export const QUICK_ADD_SHOWN_EVENT = 'clueless://quick-add-shown';
+/** `{ meetingId }` after each stored live segment and every status change of a meeting. */
+export const MEETING_CHANGED_EVENT = 'clueless://meeting-changed';
+/** A `RecordingStatus` on start, pause, resume and stop (from the UI, tray or shortcut). */
+export const RECORDING_STATUS_EVENT = 'clueless://recording-status';
 
 export interface QuickAdded {
   taskId: string;
@@ -44,7 +48,8 @@ export const quickAdd = {
 /** Meeting preferences (ui.json). Settings and the recorder read and write them here. */
 export const meetingPrefs = {
   get: (): Promise<MeetingPrefs> => invoke<MeetingPrefs>('meeting_prefs_get'),
-  /** Saves only; rejects (with a message) when a model cannot fill its slot. */
+  /** Saves and re-registers a changed recording shortcut; rejects (with a message) when a
+   *  model cannot fill its slot or the shortcut can't be registered. */
   set: (prefs: MeetingPrefs): Promise<void> => invoke<void>('meeting_prefs_set', { prefs }),
 };
 

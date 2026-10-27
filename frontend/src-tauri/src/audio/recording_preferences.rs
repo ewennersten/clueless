@@ -1,6 +1,5 @@
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_store::StoreExt;
 
@@ -11,14 +10,11 @@ use log::error;
 #[cfg(target_os = "macos")]
 use crate::audio::capture::AudioCaptureBackend;
 
+/// Audio device preferences. Clueless writes audio only to a meeting's temporary
+/// directory (see meetings::temp_audio), so there is no save folder or format here;
+/// older stored values with those fields still load.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct RecordingPreferences {
-    pub save_folder: PathBuf,
-    /// Whether recordings are written to disk. Off by default: Clueless keeps no audio
-    /// unless the user explicitly opts in.
-    #[serde(default)]
-    pub auto_save: bool,
-    pub file_format: String,
     #[serde(default)]
     pub preferred_mic_device: Option<String>,
     #[serde(default)]
@@ -31,68 +27,12 @@ pub struct RecordingPreferences {
 impl Default for RecordingPreferences {
     fn default() -> Self {
         Self {
-            save_folder: get_default_recordings_folder(),
-            auto_save: false,
-            file_format: "mp4".to_string(),
             preferred_mic_device: None,
             preferred_system_device: None,
             #[cfg(target_os = "macos")]
             system_audio_backend: Some("coreaudio".to_string()),
         }
     }
-}
-
-/// Get the default recordings folder based on platform
-pub fn get_default_recordings_folder() -> PathBuf {
-    #[cfg(target_os = "windows")]
-    {
-        // Windows: %USERPROFILE%\Music\clueless-recordings
-        if let Some(music_dir) = dirs::audio_dir() {
-            music_dir.join("clueless-recordings")
-        } else {
-            // Fallback to Documents if Music folder is not available
-            dirs::document_dir()
-                .unwrap_or_else(|| PathBuf::from("."))
-                .join("clueless-recordings")
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        // macOS: ~/Movies/clueless-recordings
-        if let Some(movies_dir) = dirs::video_dir() {
-            movies_dir.join("clueless-recordings")
-        } else {
-            // Fallback to Documents if Movies folder is not available
-            dirs::document_dir()
-                .unwrap_or_else(|| PathBuf::from("."))
-                .join("clueless-recordings")
-        }
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    {
-        // Linux/Others: ~/Documents/clueless-recordings
-        dirs::document_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("clueless-recordings")
-    }
-}
-
-/// Ensure the recordings directory exists
-pub fn ensure_recordings_directory(path: &PathBuf) -> Result<()> {
-    if !path.exists() {
-        std::fs::create_dir_all(path)?;
-        info!("Created recordings directory: {:?}", path);
-    }
-    Ok(())
-}
-
-/// Generate a unique filename for a recording
-pub fn generate_recording_filename(format: &str) -> String {
-    let now = chrono::Utc::now();
-    let timestamp = now.format("%Y%m%d_%H%M%S");
-    format!("recording_{}.{}", timestamp, format)
 }
 
 /// Load recording preferences from store
@@ -131,8 +71,7 @@ pub async fn load_recording_preferences<R: Runtime>(
         RecordingPreferences::default()
     };
 
-    info!("Loaded recording preferences: save_folder={:?}, auto_save={}, format={}, mic={:?}, system={:?}",
-          prefs.save_folder, prefs.auto_save, prefs.file_format,
+    info!("Loaded recording preferences: mic={:?}, system={:?}",
           prefs.preferred_mic_device, prefs.preferred_system_device);
     Ok(prefs)
 }
@@ -142,8 +81,7 @@ pub async fn save_recording_preferences<R: Runtime>(
     app: &AppHandle<R>,
     preferences: &RecordingPreferences,
 ) -> Result<()> {
-    info!("Saving recording preferences: save_folder={:?}, auto_save={}, format={}, mic={:?}, system={:?}",
-          preferences.save_folder, preferences.auto_save, preferences.file_format,
+    info!("Saving recording preferences: mic={:?}, system={:?}",
           preferences.preferred_mic_device, preferences.preferred_system_device);
 
     // Get or create store
@@ -174,9 +112,6 @@ pub async fn save_recording_preferences<R: Runtime>(
         }
     }
 
-    // Ensure the directory exists
-    ensure_recordings_directory(&preferences.save_folder)?;
-
     Ok(())
 }
 
@@ -198,63 +133,6 @@ pub async fn set_recording_preferences<R: Runtime>(
     save_recording_preferences(&app, &preferences)
         .await
         .map_err(|e| format!("Failed to save recording preferences: {}", e))
-}
-
-#[tauri::command]
-pub async fn get_default_recordings_folder_path() -> Result<String, String> {
-    let path = get_default_recordings_folder();
-    Ok(path.to_string_lossy().to_string())
-}
-
-#[tauri::command]
-pub async fn open_recordings_folder<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    let preferences = load_recording_preferences(&app)
-        .await
-        .map_err(|e| format!("Failed to load preferences: {}", e))?;
-
-    // Ensure directory exists before trying to open it
-    ensure_recordings_directory(&preferences.save_folder)
-        .map_err(|e| format!("Failed to create directory: {}", e))?;
-
-    let folder_path = preferences.save_folder.to_string_lossy().to_string();
-
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("explorer")
-            .arg(&folder_path)
-            .spawn()
-            .map_err(|e| format!("Failed to open folder: {}", e))?;
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(&folder_path)
-            .spawn()
-            .map_err(|e| format!("Failed to open folder: {}", e))?;
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    {
-        std::process::Command::new("xdg-open")
-            .arg(&folder_path)
-            .spawn()
-            .map_err(|e| format!("Failed to open folder: {}", e))?;
-    }
-
-    info!("Opened recordings folder: {}", folder_path);
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn select_recording_folder<R: Runtime>(
-    _app: AppHandle<R>,
-) -> Result<Option<String>, String> {
-    // Use Tauri's dialog to select folder
-    // For now, return None - this would need to be implemented with tauri-plugin-dialog
-    // when it's available in the Cargo.toml
-    warn!("Folder selection not yet implemented - using dialog plugin");
-    Ok(None)
 }
 
 // Backend selection commands
@@ -394,14 +272,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn audio_is_not_saved_by_default() {
-        assert!(!RecordingPreferences::default().auto_save);
-    }
-
-    #[test]
-    fn missing_auto_save_field_means_not_saved() {
-        let prefs: RecordingPreferences =
-            serde_json::from_str(r#"{"save_folder":"/tmp","file_format":"mp4"}"#).unwrap();
-        assert!(!prefs.auto_save);
+    fn older_preferences_with_a_save_folder_keep_their_devices() {
+        let prefs: RecordingPreferences = serde_json::from_str(
+            r#"{"save_folder":"/tmp","auto_save":true,"file_format":"mp4","preferred_mic_device":"Mic"}"#,
+        )
+        .unwrap();
+        assert_eq!(prefs.preferred_mic_device.as_deref(), Some("Mic"));
     }
 }

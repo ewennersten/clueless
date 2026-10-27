@@ -21,14 +21,6 @@ type Stub = (args: Args) => unknown;
 
 const DEMO_DIR = '/Users/demo/Library/Application Support/com.clueless.app';
 
-const IDLE_RECORDING = {
-  is_recording: false,
-  is_paused: false,
-  is_active: false,
-  recording_duration: null,
-  active_duration: null,
-};
-
 /** Mirrors `MeetingPrefs::default()` in clueless-core. */
 let meetingPrefs: MeetingPrefs = {
   defaultLanguage: 'sv',
@@ -79,7 +71,6 @@ const LEGACY: Record<string, Stub> = {
   hide_console: () => null,
   show_console: () => null,
   toggle_console: () => false,
-  get_meeting_folder_path: () => null,
   api_list_templates: () => [],
   api_get_auto_generate_setting: () => false,
   // model and transcript config
@@ -128,35 +119,12 @@ const LEGACY: Record<string, Stub> = {
   parakeet_transcribe_audio: () => '',
   open_models_folder: () => null,
   open_parakeet_models_folder: () => null,
-  // recording
-  get_recording_state: () => IDLE_RECORDING,
-  is_recording: () => false,
-  get_recording_meeting_name: () => null,
-  get_transcript_history: () => [],
-  get_transcription_status: () => ({ chunks_in_queue: 0, is_processing: false, last_activity_ms: 0 }),
+  // recording devices (recording itself is a Clueless command, see clueless-mock.ts)
   get_recording_preferences: () => ({
-    save_folder: `${DEMO_DIR}/recordings`,
-    auto_save: false,
-    file_format: 'mp4',
     preferred_mic_device: null,
     preferred_system_device: null,
   }),
   set_recording_preferences: () => null,
-  get_default_recordings_folder_path: () => `${DEMO_DIR}/recordings`,
-  open_recordings_folder: () => null,
-  start_recording: () => null,
-  start_recording_with_devices_and_meeting: () => null,
-  stop_recording: () => null,
-  pause_recording: () => null,
-  resume_recording: () => null,
-  has_audio_checkpoints: () => false,
-  cleanup_checkpoints: () => null,
-  recover_audio_from_checkpoints: () => ({
-    status: 'none',
-    chunk_count: 0,
-    estimated_duration_seconds: 0,
-    message: 'Nothing to recover in the browser mock',
-  }),
   // audio devices and permissions
   get_audio_devices: () => [],
   get_audio_backend_info: () => [],

@@ -1,5 +1,4 @@
 use tauri::{
-    Emitter,
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Manager, Runtime,
@@ -17,8 +16,7 @@ pub enum RecordingState {
 }
 
 pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    // Start with default menu, will update with actual state after initialization
-    let menu = build_menu(app, RecordingState::Stopped, false)?;
+    let menu = build_menu(app, RecordingState::Stopped)?;
 
     TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
@@ -35,310 +33,144 @@ pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
 fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, item_id: &str) {
     match item_id {
-        "toggle_recording" => toggle_recording_handler(app),
-        "pause_recording" => pause_recording_handler(app),
-        "resume_recording" => resume_recording_handler(app),
+        "start_recording" => start_recording_handler(app),
+        "pause_recording" => pause_recording_handler(app, true),
+        "resume_recording" => pause_recording_handler(app, false),
         "stop_recording" => stop_recording_handler(app),
         "open_window" => focus_main_window(app),
-        "settings" => {
-            focus_main_window(app);
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.eval("window.location.assign('/settings')");
-            }
-        }
+        "settings" => show_main_window_at(app, "/settings"),
         "quit" => app.exit(0),
         _ => {}
     }
 }
-fn toggle_recording_handler<R: Runtime>(app: &AppHandle<R>) {
-    focus_main_window(app);
-    let app_clone = app.clone();
+
+fn start_recording_handler<R: Runtime>(app: &AppHandle<R>) {
+    set_tray_state(app, RecordingState::Starting);
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if crate::is_recording().await {
-            // Immediately show stopping state
-            set_tray_state(&app_clone, RecordingState::Stopping);
-
-            log::info!("Tray toggle: Stopping recording...");
-
-            // Generate save path (same as RecordingControls.tsx)
-            let data_dir = match app_clone.path().app_data_dir() {
-                Ok(dir) => dir,
-                Err(e) => {
-                    log::error!("Failed to get app data dir: {}", e);
-                    update_tray_menu_async(&app_clone).await;
-                    return;
-                }
-            };
-
-            let timestamp = chrono::Local::now().format("%Y-%m-%dT%H-%M-%S").to_string();
-            let save_path = data_dir.join(format!("recording-{}.wav", timestamp));
-
-            // Call Rust stop_recording command (like pause/resume pattern)
-            let stop_result = crate::audio::recording_commands::stop_recording(
-                app_clone.clone(),
-                crate::audio::recording_commands::RecordingArgs {
-                    save_path: save_path.to_string_lossy().to_string(),
-                },
-            )
-            .await;
-
-            // Handle result
-            match stop_result {
-                Ok(_) => {
-                    log::info!("Tray toggle: Recording stopped successfully");
-
-                    // Trigger frontend post-processing via event (works from any page)
-                    // (SQLite save, navigation, analytics)
-                    if let Err(e) = app_clone.emit("recording-stop-complete", true) {
-                        log::error!("Tray toggle: Failed to emit recording-stop-complete event: {}", e);
-                    }
-                }
-                Err(e) => {
-                    log::error!("Tray toggle: Failed to stop recording: {}", e);
-                    // Revert tray state on error
-                    update_tray_menu_async(&app_clone).await;
-                }
-            }
-        } else {
-            // Starting from the tray returns with the new meetings flow (phase 2, task 7);
-            // until then the start item is disabled and this branch is unreachable.
-            log::warn!("Tray: start recording is not available yet");
-            update_tray_menu_async(&app_clone).await;
-        }
+        crate::meetings::recorder::start_and_show(&app).await;
+        update_tray_menu(&app);
     });
 }
 
-fn pause_recording_handler<R: Runtime>(app: &AppHandle<R>) {
-    // Immediately show pausing state
-    set_tray_state(app, RecordingState::Pausing);
-
-    let app_clone = app.clone();
+fn pause_recording_handler<R: Runtime>(app: &AppHandle<R>, paused: bool) {
+    set_tray_state(app, if paused { RecordingState::Pausing } else { RecordingState::Resuming });
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = crate::audio::recording_commands::pause_recording(app_clone.clone()).await {
-            log::error!("Failed to pause recording from tray: {}", e);
-            // Revert to current state on error
-            update_tray_menu_async(&app_clone).await;
-        } else {
-            log::info!("Recording paused from tray");
-            // The pause_recording function will call update_tray_menu, so no need to call it here
+        if let Err(e) = crate::meetings::recorder::set_paused(&app, paused).await {
+            log::error!("Tray: pause/resume failed: {}", e.message);
         }
-    });
-}
-
-fn resume_recording_handler<R: Runtime>(app: &AppHandle<R>) {
-    // Immediately show resuming state
-    set_tray_state(app, RecordingState::Resuming);
-
-    let app_clone = app.clone();
-    tauri::async_runtime::spawn(async move {
-        if let Err(e) = crate::audio::recording_commands::resume_recording(app_clone.clone()).await
-        {
-            log::error!("Failed to resume recording from tray: {}", e);
-            // Revert to current state on error
-            update_tray_menu_async(&app_clone).await;
-        } else {
-            log::info!("Recording resumed from tray");
-            // The resume_recording function will call update_tray_menu, so no need to call it here
-        }
+        update_tray_menu(&app);
     });
 }
 
 fn stop_recording_handler<R: Runtime>(app: &AppHandle<R>) {
-    // Immediately show stopping state
     set_tray_state(app, RecordingState::Stopping);
-
-    focus_main_window(app);
-    let app_clone = app.clone();
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        log::info!("Tray: Stopping recording...");
-
-        // Generate save path (same as RecordingControls.tsx)
-        let data_dir = match app_clone.path().app_data_dir() {
-            Ok(dir) => dir,
-            Err(e) => {
-                log::error!("Failed to get app data dir: {}", e);
-                update_tray_menu_async(&app_clone).await;
-                return;
-            }
-        };
-
-        let timestamp = chrono::Local::now().format("%Y-%m-%dT%H-%M-%S").to_string();
-        let save_path = data_dir.join(format!("recording-{}.wav", timestamp));
-
-        // Call Rust stop_recording command (like pause/resume pattern)
-        let stop_result = crate::audio::recording_commands::stop_recording(
-            app_clone.clone(),
-            crate::audio::recording_commands::RecordingArgs {
-                save_path: save_path.to_string_lossy().to_string(),
-            },
-        )
-        .await;
-
-        // Handle result
-        match stop_result {
-            Ok(_) => {
-                log::info!("Tray: Recording stopped successfully");
-
-                // Trigger frontend post-processing via event (works from any page)
-                // (SQLite save, navigation, analytics)
-                if let Err(e) = app_clone.emit("recording-stop-complete", true) {
-                    log::error!("Tray: Failed to emit recording-stop-complete event: {}", e);
-                }
-            }
-            Err(e) => {
-                log::error!("Tray: Failed to stop recording: {}", e);
-                // Revert tray state on error
-                update_tray_menu_async(&app_clone).await;
-            }
+        if let Err(e) = crate::meetings::recorder::stop(&app).await {
+            log::error!("Tray: stop failed: {}", e.message);
         }
-    });
-}
-
-pub fn update_tray_menu<R: Runtime>(app: &AppHandle<R>) {
-    // For sync update, spawn async task to get current state
-    let app_clone = app.clone();
-    tauri::async_runtime::spawn(async move {
-        // Small delay to ensure recording state has been updated
-        tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-        update_tray_menu_async(&app_clone).await;
+        update_tray_menu(&app);
     });
 }
 
 pub fn set_tray_state<R: Runtime>(app: &AppHandle<R>, state: RecordingState) {
-    log::info!("Tray: Setting intermediate state: {:?}", state);
-    // During recording state transitions, we assume recording is allowed (we're already recording)
-    if let Ok(menu) = build_menu(app, state, true) {
-        if let Some(tray) = app.tray_by_id("main-tray") {
-            let result = tray.set_menu(Some(menu));
-            log::info!("Tray: Intermediate state menu update result: {:?}", result);
-        } else {
-            log::warn!("Tray: Could not find tray with id 'main-tray'");
+    match build_menu(app, state) {
+        Ok(menu) => {
+            if let Some(tray) = app.tray_by_id("main-tray") {
+                let _ = tray.set_menu(Some(menu));
+            }
         }
-    } else {
-        log::error!("Tray: Failed to build menu for intermediate state");
+        Err(e) => log::error!("Tray: failed to build menu: {}", e),
     }
 }
 
-async fn get_current_recording_state() -> RecordingState {
-    // Check if currently recording
-    let is_recording = crate::audio::recording_commands::is_recording().await;
-    log::info!(
-        "Tray: get_current_recording_state - is_recording: {}",
-        is_recording
-    );
-
-    if !is_recording {
-        log::info!("Tray: Recording state is Stopped");
-        return RecordingState::Stopped;
-    }
-
-    // Check if paused
-    let is_paused = crate::audio::recording_commands::is_recording_paused().await;
-    log::info!("Tray: is_paused: {}", is_paused);
-
-    if is_paused {
-        log::info!("Tray: Recording state is Paused");
-        RecordingState::Paused
-    } else {
-        log::info!("Tray: Recording state is Recording");
-        RecordingState::Recording
+fn current_recording_state<R: Runtime>(app: &AppHandle<R>) -> RecordingState {
+    let status = crate::meetings::recorder::status(app);
+    match (status.meeting_id, status.paused) {
+        (None, _) => RecordingState::Stopped,
+        (Some(_), true) => RecordingState::Paused,
+        (Some(_), false) => RecordingState::Recording,
     }
 }
 
-/// Recording cannot be started from the tray until the new meetings flow lands
-/// (phase 2, task 7), so the start item stays disabled.
-async fn check_can_record<R: Runtime>(_app: &AppHandle<R>) -> bool {
-    false
+/// Rebuild the menu for the recorder's current state.
+pub fn update_tray_menu<R: Runtime>(app: &AppHandle<R>) {
+    set_tray_state(app, current_recording_state(app));
 }
 
-pub async fn update_tray_menu_async<R: Runtime>(app: &AppHandle<R>) {
-    log::info!("Tray: update_tray_menu_async called");
-    // Get the current recording state
-    let recording_state = get_current_recording_state().await;
-    log::info!("Tray: Current recording state: {:?}", recording_state);
-
-    // Determine if recording should be allowed
-    let can_record = check_can_record(app).await;
-    log::info!("Tray: can_record: {}", can_record);
-
-    if let Ok(menu) = build_menu(app, recording_state, can_record) {
-        if let Some(tray) = app.tray_by_id("main-tray") {
-            let result = tray.set_menu(Some(menu));
-            log::info!("Tray: Menu update result: {:?}", result);
-        } else {
-            log::warn!("Tray: Could not find tray with id 'main-tray'");
-        }
+/// Recording icon (template, with a dot) and tooltip while recording; the app icon otherwise.
+pub fn set_recording_indicator<R: Runtime>(app: &AppHandle<R>, recording: bool) {
+    let Some(tray) = app.tray_by_id("main-tray") else { return };
+    let (icon, tooltip) = if recording {
+        (Some(tauri::include_image!("icons/tray-recording.png")), labels(app).recording)
     } else {
-        log::error!("Tray: Failed to build menu");
+        (app.default_window_icon().cloned(), "Clueless")
+    };
+    if let Err(e) = tray.set_icon(icon) {
+        log::error!("Tray: failed to set icon: {}", e);
     }
+    let _ = tray.set_icon_as_template(recording);
+    let _ = tray.set_tooltip(Some(tooltip));
 }
 
 fn build_menu<R: Runtime>(
     app: &AppHandle<R>,
     state: RecordingState,
-    can_record: bool, // False disables the start item
 ) -> tauri::Result<tauri::menu::Menu<R>> {
     let l = labels(app);
     let mut builder = MenuBuilder::new(app);
 
-    // If recording is not allowed, show the start item disabled
-    if !can_record {
-        builder = builder.item(
-            &MenuItemBuilder::new(l.start_recording)
-                .enabled(false)
-                .build(app)?,
-        );
-    } else {
-        match state {
-            RecordingState::Stopped => {
-                builder = builder
-                    .item(&MenuItemBuilder::with_id("toggle_recording", l.start_recording).build(app)?);
-            }
-            RecordingState::Starting => {
-                builder = builder.item(
-                    &MenuItemBuilder::new(l.starting)
+    match state {
+        RecordingState::Stopped => {
+            builder = builder
+                .item(&MenuItemBuilder::with_id("start_recording", l.start_recording).build(app)?);
+        }
+        RecordingState::Starting => {
+            builder = builder.item(
+                &MenuItemBuilder::new(l.starting)
+                    .enabled(false)
+                    .build(app)?,
+            );
+        }
+        RecordingState::Recording => {
+            builder = builder
+                .item(&MenuItemBuilder::with_id("pause_recording", l.pause_recording).build(app)?)
+                .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
+        }
+        RecordingState::Pausing => {
+            builder = builder
+                .item(
+                    &MenuItemBuilder::new(l.pausing)
                         .enabled(false)
                         .build(app)?,
-                );
-            }
-            RecordingState::Recording => {
-                builder = builder
-                    .item(&MenuItemBuilder::with_id("pause_recording", l.pause_recording).build(app)?)
-                    .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
-            }
-            RecordingState::Pausing => {
-                builder = builder
-                    .item(
-                        &MenuItemBuilder::new(l.pausing)
-                            .enabled(false)
-                            .build(app)?,
-                    )
-                    .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
-            }
-            RecordingState::Paused => {
-                builder = builder
-                    .item(
-                        &MenuItemBuilder::with_id("resume_recording", l.resume_recording)
-                            .build(app)?,
-                    )
-                    .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
-            }
-            RecordingState::Resuming => {
-                builder = builder
-                    .item(
-                        &MenuItemBuilder::new(l.resuming)
-                            .enabled(false)
-                            .build(app)?,
-                    )
-                    .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
-            }
-            RecordingState::Stopping => {
-                builder = builder.item(
-                    &MenuItemBuilder::new(l.stopping)
+                )
+                .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
+        }
+        RecordingState::Paused => {
+            builder = builder
+                .item(
+                    &MenuItemBuilder::with_id("resume_recording", l.resume_recording)
+                        .build(app)?,
+                )
+                .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
+        }
+        RecordingState::Resuming => {
+            builder = builder
+                .item(
+                    &MenuItemBuilder::new(l.resuming)
                         .enabled(false)
                         .build(app)?,
-                );
-            }
+                )
+                .item(&MenuItemBuilder::with_id("stop_recording", l.stop_recording).build(app)?);
+        }
+        RecordingState::Stopping => {
+            builder = builder.item(
+                &MenuItemBuilder::new(l.stopping)
+                    .enabled(false)
+                    .build(app)?,
+            );
         }
     }
 
@@ -373,6 +205,17 @@ pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Show the main window on `path` (an app route such as "/meeting?id=…").
+pub(crate) fn show_main_window_at<R: Runtime>(app: &AppHandle<R>, path: &str) {
+    focus_main_window(app);
+    if let Some(window) = app.get_webview_window("main") {
+        let script = format!("window.location.assign({})", serde_json::Value::from(path));
+        if let Err(e) = window.eval(&script) {
+            log::error!("Failed to navigate the main window: {}", e);
+        }
+    }
+}
+
 /// Tray menu texts. The tray follows the UI language saved in `ui.json`
 /// (see frontend/src/i18n), falling back to English.
 struct TrayLabels {
@@ -387,6 +230,8 @@ struct TrayLabels {
     open_window: &'static str,
     settings: &'static str,
     quit: &'static str,
+    /// Tooltip while recording.
+    recording: &'static str,
 }
 
 const LABELS_EN: TrayLabels = TrayLabels {
@@ -401,6 +246,7 @@ const LABELS_EN: TrayLabels = TrayLabels {
     open_window: "Open Clueless",
     settings: "Settings",
     quit: "Quit",
+    recording: "Recording…",
 };
 
 const LABELS_SV: TrayLabels = TrayLabels {
@@ -415,6 +261,7 @@ const LABELS_SV: TrayLabels = TrayLabels {
     open_window: "Öppna Clueless",
     settings: "Inställningar",
     quit: "Avsluta",
+    recording: "Spelar in…",
 };
 
 fn labels<R: Runtime>(app: &AppHandle<R>) -> &'static TrayLabels {

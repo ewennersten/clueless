@@ -485,6 +485,11 @@ test('people and the Me person', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Remove alias TT' })).toBeVisible();
 });
 
+test('the browser mock passes its self-test', async ({ page }) => {
+  const result = await page.evaluate(() => window.__cluelessMock?.selfTest());
+  expect(result?.checks).toContain('recording');
+});
+
 test('the meetings area is a placeholder while it is rebuilt', async ({ page }) => {
   await page.getByRole('link', { name: 'Meetings' }).click();
   await expect(page.getByRole('heading', { name: 'Meetings' })).toBeVisible();

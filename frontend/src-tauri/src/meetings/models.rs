@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use crate::config::WHISPER_MODEL_CATALOG;
 use crate::parakeet_engine::parakeet_engine::catalog_entry;
+use crate::whisper_engine::whisper_engine::WHISPER_DOWNLOADS;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Engine {
@@ -70,18 +71,23 @@ fn models_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Size in MB and presence on disk. Presence is a file check (exact sizes for Parakeet,
-/// at least 90% of the catalog size for Whisper), never a hash, so it stays cheap.
+/// True when `name` runs on the Whisper engine (otherwise Parakeet).
+pub fn uses_whisper(name: &str) -> bool {
+    entry(name).is_some_and(|e| e.engine == Engine::Whisper)
+}
+
+/// Size in MB and presence on disk. Presence is a file check at the exact pinned size
+/// (downloads land under their real name only after the SHA-256 check), never a hash,
+/// so it stays cheap.
 fn on_disk(models_dir: &Path, e: &Entry) -> Option<(u32, bool)> {
     match e.engine {
         Engine::Parakeet => catalog_entry(&models_dir.join("parakeet"), e.name),
         Engine::Whisper => {
             let &(_, filename, size_mb, ..) =
                 WHISPER_MODEL_CATALOG.iter().find(|m| m.0 == e.name)?;
-            let min_bytes = (size_mb as u64) * 1024 * 1024 / 10 * 9;
+            let &(.., bytes) = WHISPER_DOWNLOADS.iter().find(|d| d.0 == e.name)?;
             let present = std::fs::metadata(models_dir.join(filename))
-                .map(|m| m.len() >= min_bytes)
-                .unwrap_or(false);
+                .is_ok_and(|m| m.len() == bytes);
             Some((size_mb, present))
         }
     }
@@ -183,15 +189,35 @@ mod tests {
             vec!["pianissimo-sv-int8", "kb-whisper-large-q5_0"]
         );
 
-        // A Whisper file of the catalog size counts as downloaded (sparse, no real data).
+        // A Whisper file of the pinned size counts as downloaded (sparse, no real data).
         let file = std::fs::File::create(dir.path().join("ggml-kb-whisper-large-q5_0.bin")).unwrap();
-        file.set_len(1031 * 1024 * 1024).unwrap();
+        file.set_len(1_081_140_203).unwrap();
         assert_eq!(missing_in(dir.path(), &sv), vec!["pianissimo-sv-int8"]);
 
         assert_eq!(
             missing_in(dir.path(), &pair("nope", "large-v3-turbo")),
             vec!["nope", "large-v3-turbo"]
         );
+    }
+
+    #[test]
+    fn a_whisper_file_off_by_one_byte_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = std::fs::File::create(dir.path().join("ggml-large-v3-turbo.bin")).unwrap();
+        let turbo = pair("parakeet-tdt-0.6b-v3-int8", "large-v3-turbo");
+        for len in [1_624_555_274, 1_624_555_276] {
+            file.set_len(len).unwrap();
+            assert!(missing_in(dir.path(), &turbo).contains(&"large-v3-turbo".to_string()), "{len}");
+        }
+        file.set_len(1_624_555_275).unwrap();
+        assert!(!missing_in(dir.path(), &turbo).contains(&"large-v3-turbo".to_string()));
+        // A finished-looking partial download does not count.
+        std::fs::remove_file(dir.path().join("ggml-large-v3-turbo.bin")).unwrap();
+        std::fs::File::create(dir.path().join("ggml-large-v3-turbo.bin.part"))
+            .unwrap()
+            .set_len(1_624_555_275)
+            .unwrap();
+        assert!(missing_in(dir.path(), &turbo).contains(&"large-v3-turbo".to_string()));
     }
 
     #[test]
