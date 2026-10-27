@@ -13,3 +13,9 @@ Parakeet TDT 0.6B v3 (speech recognition for other languages)
   NVIDIA Parakeet TDT 0.6B v3, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
   ONNX export by istupakov, https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
   (also supplies the nemo128.onnx audio preprocessor used with Pianissimo).
+
+WeSpeaker ResNet34-LM (speaker embeddings for telling meeting participants apart)
+  WeSpeaker project (wenet-e2e), ResNet34 r-vector trained on VoxCeleb2,
+  https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM
+  https://github.com/wenet-e2e/wespeaker
+  Clueless downloads the ONNX file unchanged.

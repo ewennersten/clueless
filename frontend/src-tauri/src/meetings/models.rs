@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use clueless_core::model::{MeetingPrefs, ModelPair, ModelStatus};
 use tauri::{AppHandle, Manager, Runtime};
 
+use super::diarize;
 use crate::config::WHISPER_MODEL_CATALOG;
 use crate::parakeet_engine::parakeet_engine::catalog_entry;
 use crate::whisper_engine::whisper_engine::WHISPER_DOWNLOADS;
@@ -14,11 +15,12 @@ use crate::whisper_engine::whisper_engine::WHISPER_DOWNLOADS;
 enum Engine {
     Parakeet,
     Whisper,
+    Diarization,
 }
 
 struct Entry {
     name: &'static str,
-    /// "live" or "fine" (the slot the model can fill).
+    /// "live" or "fine" (the slot the model can fill), or "diarization".
     kind: &'static str,
     engine: Engine,
     license: &'static str,
@@ -30,6 +32,8 @@ const CATALOG: &[Entry] = &[
     Entry { name: "kb-whisper-large-q5_0", kind: "fine", engine: Engine::Whisper, license: "Apache-2.0" },
     Entry { name: "kb-whisper-medium-q5_0", kind: "fine", engine: Engine::Whisper, license: "Apache-2.0" },
     Entry { name: "large-v3-turbo", kind: "fine", engine: Engine::Whisper, license: "MIT" },
+    Entry { name: "pyannote-segmentation-3.0", kind: "diarization", engine: Engine::Diarization, license: "MIT" },
+    Entry { name: "wespeaker-resnet34-lm", kind: "diarization", engine: Engine::Diarization, license: "CC BY 4.0" },
 ];
 
 fn entry(name: &str) -> Option<&'static Entry> {
@@ -90,6 +94,10 @@ fn on_disk(models_dir: &Path, e: &Entry) -> Option<(u32, bool)> {
                 .is_ok_and(|m| m.len() == bytes);
             Some((size_mb, present))
         }
+        Engine::Diarization => {
+            let m = diarize::model(e.name)?;
+            Some((m.size_mb(), m.on_disk(models_dir)))
+        }
     }
 }
 
@@ -148,6 +156,11 @@ pub async fn meeting_model_download(app: tauri::AppHandle, name: String) -> Resu
             crate::whisper_engine::commands::whisper_init().await?;
             crate::whisper_engine::commands::whisper_download_model(app, name).await
         }
+        // Small files: no progress events, the Settings row shows "starting" until done.
+        Engine::Diarization => match diarize::model(&name) {
+            Some(m) => m.download(&models_dir(&app)?).await,
+            None => Err(format!("unknown model {name:?}")),
+        },
     }
 }
 

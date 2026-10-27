@@ -1,4 +1,5 @@
 pub mod commands;
+pub mod diarize;
 pub mod fine_pass;
 pub mod models;
 pub mod prefs;
