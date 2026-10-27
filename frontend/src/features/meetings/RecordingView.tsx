@@ -13,12 +13,10 @@ import type { MeetingDetail } from '@/bindings/MeetingDetail';
 import { useMutate } from '@/features/data';
 import { Button, Field, PageHeader, Select } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
-import { elapsedLabel, meetingTitle } from './format';
+import { elapsedLabel, MEETING_LANGUAGES, meetingTitle } from './format';
 import { StatusChip } from './MeetingsPage';
 import { useNotesSave } from './useNotesSave';
 import { useRecording } from './useRecording';
-
-const LANGUAGES = ['sv', 'en'];
 
 function useElapsed(startedAt: string) {
   const [now, setNow] = useState(() => Date.now());
@@ -37,7 +35,7 @@ export function RecordingView({ detail }: { detail: MeetingDetail }) {
   const elapsed = useElapsed(meeting.startedAt);
   const notes = useNotesSave(meeting.id, meeting.notesMd);
   const [language, setLanguage] = useState(meeting.language);
-  const languages = LANGUAGES.includes(language) ? LANGUAGES : [...LANGUAGES, language];
+  const languages = MEETING_LANGUAGES.includes(language) ? MEETING_LANGUAGES : [...MEETING_LANGUAGES, language];
   const paused = recording.status.paused;
 
   const changeLanguage = async (next: string) => {

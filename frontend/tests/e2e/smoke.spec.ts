@@ -465,7 +465,7 @@ test('folder tabs switch boards, by click and with the keyboard', async ({ page 
 
 test('switching the language to Swedish', async ({ page }) => {
   await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByRole('combobox', { name: 'Language' }).selectOption('sv');
+  await page.getByRole('combobox', { name: 'Language', exact: true }).selectOption('sv');
   await expect(page.getByRole('link', { name: 'Alla uppgifter' })).toBeVisible();
   await page.getByRole('link', { name: 'Alla uppgifter' }).click();
   await expect(page.getByRole('heading', { name: 'Alla uppgifter' })).toBeVisible();

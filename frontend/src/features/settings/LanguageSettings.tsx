@@ -2,19 +2,16 @@
 
 import { useTranslation } from 'react-i18next';
 
+import { Select } from '@/features/ui';
 import { isLanguage, setLanguage, SUPPORTED_LANGUAGES } from '@/i18n';
+import { Section } from './Section';
 
 export function LanguageSettings() {
   const { t, i18n } = useTranslation();
   return (
-    <section aria-labelledby="language-heading" className="space-y-2">
-      <h3 id="language-heading" className="text-lg font-semibold">
-        {t('settings.language')}
-      </h3>
-      <p className="text-sm text-fg-subtle">{t('settings.languageHint')}</p>
-      <select
+    <Section id="language" title={t('settings.language')} hint={t('settings.languageHint')}>
+      <Select
         aria-label={t('settings.language')}
-        className="rounded border border-line-strong bg-canvas px-2 py-1 text-sm text-fg"
         value={i18n.language}
         onChange={(e) => isLanguage(e.target.value) && void setLanguage(e.target.value)}
       >
@@ -23,7 +20,7 @@ export function LanguageSettings() {
             {t(`languages.${lang}`)}
           </option>
         ))}
-      </select>
-    </section>
+      </Select>
+    </Section>
   );
 }

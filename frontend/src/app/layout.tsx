@@ -8,10 +8,6 @@ import { MotionConfig } from 'framer-motion'
 import { Toaster } from 'sonner'
 import "sonner/dist/styles.css"
 import { useEffect } from 'react'
-import { TooltipProvider } from '@/components/ui/tooltip'
-import { OllamaDownloadProvider } from '@/contexts/OllamaDownloadContext'
-import { ConfigProvider } from '@/contexts/ConfigContext'
-import { DownloadProgressToastProvider } from '@/components/shared/DownloadProgressToast'
 
 // export { metadata } from './metadata'
 
@@ -34,18 +30,9 @@ export default function RootLayout({
       <body className="font-sans antialiased">
         <MotionConfig reducedMotion="user">
         <I18nProvider>
-          <ConfigProvider>
-            <OllamaDownloadProvider>
-              <TooltipProvider>
-                {/* Download progress toast provider - listens for background downloads */}
-                <DownloadProgressToastProvider />
-
-                <AppShell>
-                  <AreaRouter>{children}</AreaRouter>
-                </AppShell>
-              </TooltipProvider>
-            </OllamaDownloadProvider>
-          </ConfigProvider>
+          <AppShell>
+            <AreaRouter>{children}</AreaRouter>
+          </AppShell>
         </I18nProvider>
         </MotionConfig>
 

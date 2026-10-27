@@ -61,6 +61,79 @@ export const meetingModels = {
   download: (name: string): Promise<void> => invoke<void>('meeting_model_download', { name }),
 };
 
+/** Event of the built-in summary model download: `{ model, progress, status }`. */
+export const BUILTIN_DOWNLOAD_EVENT = 'builtin-ai-download-progress';
+
+export type SummaryProvider = 'builtin-ai' | 'ollama';
+
+export interface SummaryModelConfig {
+  provider: SummaryProvider;
+  model: string;
+  whisperModel: string;
+  ollamaEndpoint: string | null;
+}
+
+/** The model the meeting summaries use (the `settings` table). Unknown providers read as built-in. */
+export const summaryModel = {
+  get: async (): Promise<SummaryModelConfig> => {
+    const saved = await invoke<(Omit<SummaryModelConfig, 'provider'> & { provider: string }) | null>('api_get_model_config');
+    if (!saved) return { provider: 'builtin-ai', model: '', whisperModel: '', ollamaEndpoint: null };
+    const known = saved.provider === 'ollama' || saved.provider === 'builtin-ai';
+    return { ...saved, provider: known ? (saved.provider as SummaryProvider) : 'builtin-ai', model: known ? saved.model : '' };
+  },
+  set: (config: SummaryModelConfig): Promise<void> =>
+    invoke<void>('api_save_model_config', {
+      provider: config.provider,
+      model: config.model,
+      whisperModel: config.whisperModel,
+      ollamaEndpoint: config.ollamaEndpoint,
+    }),
+};
+
+export interface BuiltinModel {
+  name: string;
+  display_name: string;
+  status: { type: 'not_downloaded' | 'downloading' | 'available' | 'corrupted' | 'error' };
+  size_mb: number;
+}
+
+/** The built-in summary models (llama.cpp sidecar). Progress arrives on `BUILTIN_DOWNLOAD_EVENT`. */
+export const builtinModels = {
+  list: (): Promise<BuiltinModel[]> => invoke<BuiltinModel[]>('builtin_ai_list_models'),
+  download: (name: string): Promise<void> => invoke<void>('builtin_ai_download_model', { modelName: name }),
+};
+
+export interface OllamaModel {
+  name: string;
+  size: string;
+}
+
+export const ollama = {
+  /** Rejects with a message when Ollama can't be reached or has no models. */
+  models: (endpoint: string | null): Promise<OllamaModel[]> => invoke<OllamaModel[]>('get_ollama_models', { endpoint }),
+  /** False when meeting text would leave this computer. */
+  isLocal: (endpoint: string): Promise<boolean> => invoke<boolean>('ollama_is_local_endpoint', { endpoint }),
+};
+
+export interface AudioDevice {
+  name: string;
+  device_type: 'Input' | 'Output';
+}
+
+/** The chosen devices are stored as "Name (input)" / "Name (output)"; null is the system default. */
+export interface DevicePrefs {
+  preferred_mic_device: string | null;
+  preferred_system_device: string | null;
+  [other: string]: unknown;
+}
+
+export const audioDevices = {
+  list: (): Promise<AudioDevice[]> => invoke<AudioDevice[]>('get_audio_devices'),
+  getPrefs: (): Promise<DevicePrefs> => invoke<DevicePrefs>('get_recording_preferences'),
+  /** Pass the object `getPrefs` returned with the devices changed: other fields are kept as they are. */
+  setPrefs: (preferences: DevicePrefs): Promise<void> => invoke<void>('set_recording_preferences', { preferences }),
+};
+
 /** "Alt+Super+Space" → "⌥⌘Space" for display. */
 export function shortcutLabel(shortcut: string): string {
   const symbols: Record<string, string> = {

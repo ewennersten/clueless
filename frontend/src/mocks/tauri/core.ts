@@ -3,8 +3,7 @@
  *
  * Inside Tauri every call goes to the real `invoke`. In a plain browser, Clueless
  * commands run against the in-memory mock (rejecting with `{ code, message }` like
- * Tauri does), and the legacy Meetily commands get harmless stub answers so the
- * existing screens render.
+ * Tauri does), and the desktop-only commands in `DESKTOP` get stub answers.
  */
 import * as real from 'tauri-real/core';
 import type { InvokeArgs, InvokeOptions } from 'tauri-real/core';
@@ -13,14 +12,13 @@ import type { MeetingPrefs } from '@/bindings/MeetingPrefs';
 import type { ModelStatus } from '@/bindings/ModelStatus';
 import { invokeCluelessMock, isCluelessCommand } from '../clueless-mock';
 import { mockMeetingPrefs } from '../meeting-prefs';
+import { mockEmit } from './event';
 import { inTauri } from './runtime';
 
 export * from 'tauri-real/core';
 
 type Args = Record<string, unknown>;
 type Stub = (args: Args) => unknown;
-
-const DEMO_DIR = '/Users/demo/Library/Application Support/com.clueless.app';
 
 const MEETING_MODELS: ModelStatus[] = [
   { name: 'pianissimo-sv-int8', kind: 'live', sizeMb: 922, downloaded: true, license: 'CC BY 4.0' },
@@ -30,111 +28,88 @@ const MEETING_MODELS: ModelStatus[] = [
   { name: 'large-v3-turbo', kind: 'fine', sizeMb: 1549, downloaded: true, license: 'MIT' },
 ];
 
-/** Legacy (Meetily) commands → sensible empty answers for the browser. */
-const LEGACY: Record<string, Stub> = {
-  // meeting preferences and models (real commands, desktop-only)
+const BUILTIN_MODELS = [
+  { name: 'gemma3:1b', display_name: 'Gemma 3 1B', status: { type: 'available' }, size_mb: 806 },
+  { name: 'gemma3:4b', display_name: 'Gemma 3 4B', status: { type: 'not_downloaded' }, size_mb: 2490 },
+];
+
+let summaryConfig = { provider: 'builtin-ai', model: 'gemma3:1b', whisperModel: '', ollamaEndpoint: null as string | null };
+let devicePrefs = { preferred_mic_device: null as string | null, preferred_system_device: null as string | null };
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** localhost, 127.x.x.x and ::1 are local, as in `is_loopback_endpoint` (Rust). */
+function isLoopback(endpoint: string): boolean {
+  try {
+    const host = new URL(endpoint.trim()).hostname.toLowerCase();
+    return host === 'localhost' || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
+/** Commands that only exist in the desktop app → answers for the browser. */
+const DESKTOP: Record<string, Stub> = {
+  // meeting preferences and models
   meeting_prefs_get: () => mockMeetingPrefs.current,
   meeting_prefs_set: (args) => {
     mockMeetingPrefs.current = args.prefs as MeetingPrefs;
     return null;
   },
   meeting_models_status: () => MEETING_MODELS,
-  meeting_model_download: () => null,
-  // onboarding and app state
-  get_onboarding_status: () => ({
-    version: '1.0',
-    completed: true,
-    current_step: 4,
-    model_status: { parakeet: 'downloaded', summary: 'downloaded' },
-    last_updated: '2026-10-01T00:00:00.000Z',
-  }),
-  check_first_launch: () => false,
-  save_onboarding_status_cmd: () => null,
-  complete_onboarding: () => null,
-  initialize_fresh_database: () => null,
-  set_language_preference: () => null,
-  get_database_directory: () => DEMO_DIR,
-  open_database_folder: () => null,
-  open_external_url: (args) => {
-    if (typeof window !== 'undefined' && typeof args.url === 'string') window.open(args.url, '_blank', 'noopener');
+  meeting_model_download: async (args) => {
+    const model = MEETING_MODELS.find((m) => m.name === args.name);
+    const event = model?.kind === 'fine' ? 'model-download-progress' : 'parakeet-model-download-progress';
+    for (const progress of [30, 70]) {
+      mockEmit(event, { modelName: args.name, progress });
+      await sleep(250);
+    }
+    if (model) model.downloaded = true;
     return null;
   },
-  open_system_settings: () => null,
-  hide_console: () => null,
-  show_console: () => null,
-  toggle_console: () => false,
-  api_list_templates: () => [],
-  api_get_auto_generate_setting: () => false,
-  // model and transcript config
-  api_get_model_config: () => ({ provider: 'builtin-ai', model: '', whisperModel: '', ollamaEndpoint: null }),
-  api_save_model_config: () => null,
-  api_get_transcript_config: () => ({ provider: 'parakeet', model: 'parakeet-tdt-0.6b-v3-int8' }),
-  api_save_transcript_config: () => null,
-  get_ollama_models: () => [],
-  pull_ollama_model: () => null,
-  delete_ollama_model: () => null,
-  // built-in AI
-  builtin_ai_list_models: () => [],
-  builtin_ai_get_recommended_model: () => '',
-  builtin_ai_is_model_ready: () => false,
-  builtin_ai_get_available_summary_model: () => null,
-  builtin_ai_get_model_info: () => null,
-  builtin_ai_get_models_directory: () => `${DEMO_DIR}/models/llm`,
-  builtin_ai_download_model: () => null,
-  builtin_ai_cancel_download: () => null,
-  builtin_ai_delete_model: () => null,
-  // whisper and parakeet
-  whisper_init: () => null,
-  whisper_get_available_models: () => [],
-  whisper_has_available_models: () => false,
-  whisper_get_current_model: () => null,
-  whisper_get_models_directory: () => `${DEMO_DIR}/models/whisper`,
-  whisper_is_model_loaded: () => false,
-  whisper_load_model: () => null,
-  whisper_download_model: () => null,
-  whisper_cancel_download: () => 'cancelled',
-  whisper_delete_corrupted_model: () => '',
-  whisper_validate_model_ready: () => '',
-  whisper_transcribe_audio: () => '',
-  parakeet_init: () => null,
-  parakeet_get_available_models: () => [],
-  parakeet_has_available_models: () => false,
-  parakeet_get_current_model: () => null,
-  parakeet_get_models_directory: () => `${DEMO_DIR}/models/parakeet`,
-  parakeet_is_model_loaded: () => false,
-  parakeet_load_model: () => null,
-  parakeet_download_model: () => null,
-  parakeet_retry_download: () => null,
-  parakeet_cancel_download: () => 'cancelled',
-  parakeet_delete_corrupted_model: () => '',
-  parakeet_validate_model_ready: () => '',
-  parakeet_transcribe_audio: () => '',
-  open_models_folder: () => null,
-  open_parakeet_models_folder: () => null,
+  // summary model
+  api_get_model_config: () => summaryConfig,
+  api_save_model_config: (args) => {
+    summaryConfig = {
+      provider: args.provider as string,
+      model: args.model as string,
+      whisperModel: args.whisperModel as string,
+      ollamaEndpoint: (args.ollamaEndpoint as string | null) ?? null,
+    };
+    return null;
+  },
+  get_ollama_models: () => [
+    { name: 'llama3.2:3b', id: 'a80c4f17acd5', size: '2.0 GB', modified: '2026-09-02' },
+    { name: 'gemma3:4b', id: 'a2af6cc3eb7f', size: '3.3 GB', modified: '2026-09-02' },
+  ],
+  ollama_is_local_endpoint: (args) => isLoopback(String(args.endpoint)),
+  builtin_ai_list_models: () => BUILTIN_MODELS,
+  builtin_ai_download_model: async (args) => {
+    const model = BUILTIN_MODELS.find((m) => m.name === args.modelName);
+    for (const progress of [40, 80]) {
+      mockEmit('builtin-ai-download-progress', { model: args.modelName, progress, status: 'downloading' });
+      await sleep(250);
+    }
+    if (model) model.status = { type: 'available' };
+    mockEmit('builtin-ai-download-progress', { model: args.modelName, progress: 100, status: 'completed' });
+    return null;
+  },
   // recording devices (recording itself is a Clueless command, see clueless-mock.ts)
-  get_recording_preferences: () => ({
-    preferred_mic_device: null,
-    preferred_system_device: null,
-  }),
-  set_recording_preferences: () => null,
-  // audio devices and permissions
-  get_audio_devices: () => [],
-  get_audio_backend_info: () => [],
-  get_current_audio_backend: () => 'coreaudio',
-  set_audio_backend: () => null,
-  get_active_audio_output: () => ({ device_name: 'Browser', is_bluetooth: false, sample_rate: null, device_type: 'Output' }),
-  start_audio_level_monitoring: () => null,
-  stop_audio_level_monitoring: () => null,
-  trigger_microphone_permission: () => false,
-  trigger_system_audio_permission_command: () => false,
-  // notifications
-  get_notification_settings: () => null,
-  set_notification_settings: () => null,
+  get_audio_devices: () => [
+    { name: 'MacBook Pro Microphone', device_type: 'Input' },
+    { name: 'External USB Microphone', device_type: 'Input' },
+    { name: 'MacBook Pro Speakers', device_type: 'Output' },
+  ],
+  get_recording_preferences: () => devicePrefs,
+  set_recording_preferences: (args) => {
+    devicePrefs = args.preferences as typeof devicePrefs;
+    return null;
+  },
 };
 
 async function mockInvoke(cmd: string, args: Args): Promise<unknown> {
   if (isCluelessCommand(cmd)) return invokeCluelessMock(cmd, args);
-  const stub = LEGACY[cmd];
+  const stub = DESKTOP[cmd];
   if (stub) return stub(args);
   if (cmd.startsWith('plugin:')) return null;
   console.debug(`[tauri-mock] no browser stub for command "${cmd}"; returning null`, args);

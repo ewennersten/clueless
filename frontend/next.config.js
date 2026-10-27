@@ -14,8 +14,7 @@ const nextConfig = {
   basePath: '',
   assetPrefix: '/',
 
-  // Lint the Clueless code during builds. Legacy Meetily screens are tracked by the
-  // style ratchet (scripts/check-style.mjs) and rebuilt in later phases.
+  // Lint the Clueless code during builds.
   eslint: {
     dirs: ['src/features', 'src/components/shell', 'src/lib/api', 'src/mocks', 'src/i18n'],
   },

@@ -361,7 +361,55 @@
     "shortcutTaken": "{{shortcut}} can't be used, maybe another app has it. Try another.",
     "desktopOnly": "Available in the desktop app.",
     "language": "Language",
-    "languageHint": "The language of the app's interface."
+    "languageHint": "The language of the app's interface.",
+    "saveFailed": "Couldn't save that. Try again.",
+    "recording": {
+      "title": "Recording",
+      "hint": "How meetings are recorded.",
+      "shortcut": "Start and stop recording",
+      "language": "Default meeting language",
+      "microphone": "Microphone",
+      "systemAudio": "System audio",
+      "systemDefault": "System default",
+      "devicesFailed": "Couldn't list the audio devices.",
+      "neverKeepAudio": "Never keep audio",
+      "neverKeepAudioHint": "Nothing is written to disk. The high-accuracy pass then can't run, so transcripts stay as rough as the live pass left them."
+    },
+    "models": {
+      "title": "Models",
+      "hint": "Transcription models run on this computer. Each one is downloaded once.",
+      "swedishLive": "Swedish: live",
+      "swedishFine": "Swedish: high accuracy",
+      "otherLive": "Other languages: live",
+      "otherFine": "Other languages: high accuracy",
+      "size": "{{mb}} MB",
+      "speakers": "Speaker recognition",
+      "speakersRole": "Tells speakers apart",
+      "attribution": "Pianissimo by Klang AI; ONNX by moonhouse (CC BY 4.0)",
+      "licenseText": "License text"
+    },
+    "download": {
+      "start": "Download",
+      "done": "Downloaded",
+      "progress": "Download progress",
+      "percent": "{{percent}}%",
+      "failed": "The download failed."
+    },
+    "summary": {
+      "title": "Summary model",
+      "hint": "Writes the summary, decisions and suggested tasks from a meeting.",
+      "provider": "Provider",
+      "builtin": "Built-in",
+      "ollama": "Ollama",
+      "model": "Model",
+      "chooseModel": "Choose a model",
+      "address": "Ollama address",
+      "addressHint": "Leave empty to use Ollama on this computer.",
+      "addressInvalid": "Use an address starting with http:// or https://.",
+      "fetchModels": "Fetch models",
+      "ollamaFailed": "Couldn't get models from Ollama.",
+      "remote": "Meeting text is sent to {{host}}"
+    }
   },
   "activity": {
     "generic": "{{entity}} {{action}}",

@@ -3,6 +3,9 @@ import type { TFunction } from 'i18next';
 
 const MINUTE = 60_000;
 
+/** The languages a meeting can be recorded in (the recording view and the default in Settings). */
+export const MEETING_LANGUAGES = ['sv', 'en'];
+
 function tag(locale: string) {
   // en-GB reads "Tue 23 Oct", like the rest of the app; Swedish "tis 23 okt".
   return locale.startsWith('sv') ? 'sv-SE' : 'en-GB';

@@ -110,6 +110,14 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await page.getByRole('searchbox', { name: 'Filter transcript' }).fill('offert');
     },
   },
+  {
+    name: '16-settings',
+    go: async (page) => {
+      await open(page, '/settings?mock=reset');
+      await expect(page.getByRole('heading', { name: 'Summary model' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Microphone' })).toBeVisible();
+    },
+  },
 ];
 
 async function recording(page: Page) {

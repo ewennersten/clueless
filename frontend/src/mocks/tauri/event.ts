@@ -1,4 +1,4 @@
-/** Shim for `@tauri-apps/api/event` (see runtime.ts). In a browser nothing is ever emitted. */
+/** Shim for `@tauri-apps/api/event` (see runtime.ts). In a browser only mocked commands emit (`mockEmit`). */
 import * as real from 'tauri-real/event';
 import type { EventCallback, EventName, EventTarget, Options, UnlistenFn } from 'tauri-real/event';
 
@@ -8,9 +8,21 @@ export * from 'tauri-real/event';
 
 const noop: UnlistenFn = () => {};
 
+/** Browser only: listeners that mocked commands can reach with `mockEmit`. */
+const listeners = new Map<string, Set<EventCallback<never>>>();
+
+export function mockEmit(event: string, payload: unknown): void {
+  listeners.get(event)?.forEach((handler) => (handler as EventCallback<unknown>)({ event, id: 0, payload }));
+}
+
 export async function listen<T>(event: EventName, handler: EventCallback<T>, options?: Options): Promise<UnlistenFn> {
   if (inTauri()) return real.listen<T>(event, handler, options);
-  return noop;
+  const set = listeners.get(event) ?? new Set();
+  set.add(handler as EventCallback<never>);
+  listeners.set(event, set);
+  return () => {
+    set.delete(handler as EventCallback<never>);
+  };
 }
 
 export async function once<T>(event: EventName, handler: EventCallback<T>, options?: Options): Promise<UnlistenFn> {

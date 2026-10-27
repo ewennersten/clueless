@@ -1,0 +1,96 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  (page as unknown as { __errors: string[] }).__errors = errors;
+  await page.goto('/?mock=reset');
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+});
+
+test.afterEach(async ({ page }) => {
+  expect((page as unknown as { __errors: string[] }).__errors, 'uncaught page errors').toEqual([]);
+});
+
+test('changes the recording shortcut', async ({ page }) => {
+  const recording = page.getByRole('region', { name: 'Recording', exact: true });
+  await expect(recording.locator('kbd')).toHaveText('⌥⌘R');
+  await recording.getByRole('button', { name: 'Change shortcut' }).click();
+  await expect(recording.locator('kbd')).toHaveText('Press keys…');
+  await page.keyboard.press('Alt+Meta+K');
+  await expect(recording.locator('kbd')).toHaveText('⌥⌘K');
+
+  // The quick add shortcut is a separate setting.
+  await expect(page.getByRole('region', { name: 'Quick add', exact: true }).locator('kbd')).toHaveText('⌥⌘Space');
+});
+
+test('picks the meeting language and devices, and can keep no audio', async ({ page }) => {
+  const recording = page.getByRole('region', { name: 'Recording', exact: true });
+  await recording.getByRole('combobox', { name: 'Default meeting language' }).selectOption('en');
+  await recording.getByRole('combobox', { name: 'Microphone' }).selectOption({ label: 'MacBook Pro Microphone' });
+  await recording.getByRole('combobox', { name: 'System audio' }).selectOption({ label: 'MacBook Pro Speakers' });
+  const never = recording.getByRole('checkbox', { name: 'Never keep audio' });
+  await expect(never).not.toBeChecked();
+  await expect(recording.getByText("high-accuracy pass then can't run")).toBeVisible();
+  await never.click();
+  await expect(never).toBeChecked();
+  await expect(recording.getByRole('combobox', { name: 'Default meeting language' })).toHaveValue('en');
+  await expect(recording.getByRole('combobox', { name: 'Microphone' })).toHaveValue('MacBook Pro Microphone (input)');
+  await expect(recording.getByRole('combobox', { name: 'System audio' })).toHaveValue('MacBook Pro Speakers (output)');
+});
+
+test('downloads a model', async ({ page }) => {
+  const models = page.getByRole('region', { name: 'Models', exact: true });
+  const row = models.getByRole('group', { name: 'Swedish: high accuracy' });
+  await expect(row.getByText('Downloaded')).toBeVisible();
+
+  // A model that is not on disk yet shows its size and license and can be downloaded.
+  await row.getByRole('combobox').selectOption('kb-whisper-medium-q5_0');
+  await expect(row.getByText('514 MB')).toBeVisible();
+  await expect(row.getByText('Apache-2.0')).toBeVisible();
+  await row.getByRole('button', { name: 'Download' }).click();
+  await expect(row.getByRole('progressbar')).toBeVisible();
+  await expect(row.getByText('Downloaded')).toBeVisible();
+  await expect(row.getByRole('progressbar')).toHaveCount(0);
+
+  await expect(models.getByText('Pianissimo by Klang AI; ONNX by moonhouse (CC BY 4.0)')).toBeVisible();
+  await expect(models.getByRole('link', { name: 'License text' })).toHaveAttribute('href', '/licenses/CC-BY-4.0-Models.txt');
+});
+
+test('warns about a non-local Ollama endpoint', async ({ page }) => {
+  const summary = page.getByRole('region', { name: 'Summary model', exact: true });
+  await summary.getByRole('combobox', { name: 'Provider' }).selectOption('ollama');
+  const address = summary.getByRole('textbox', { name: 'Ollama address' });
+
+  await address.fill('http://localhost:11434');
+  await address.blur();
+  await expect(summary.getByRole('combobox', { name: 'Model' })).toContainText('llama3.2:3b');
+  await expect(summary.getByText(/^Meeting text is sent to/)).toHaveCount(0);
+
+  await address.fill('http://192.168.1.20:11434');
+  await address.blur();
+  await expect(summary.getByText('Meeting text is sent to 192.168.1.20:11434')).toBeVisible();
+
+  // Built-in needs no warning.
+  await summary.getByRole('combobox', { name: 'Provider' }).selectOption('builtin-ai');
+  await expect(summary.getByText(/^Meeting text is sent to/)).toHaveCount(0);
+});
+
+test('downloads a built-in summary model', async ({ page }) => {
+  const summary = page.getByRole('region', { name: 'Summary model', exact: true });
+  await summary.getByRole('combobox', { name: 'Model' }).selectOption('gemma3:4b');
+  await summary.getByRole('button', { name: 'Download' }).click();
+  await expect(summary.getByRole('progressbar')).toBeVisible();
+  await expect(summary.getByText('Downloaded')).toBeVisible();
+});
+
+test('the models link scrolls to the models section', async ({ page }) => {
+  await page.goto('/settings?mock=reset#models');
+  const heading = page.getByRole('heading', { name: 'Models', exact: true });
+  await expect(heading).toBeVisible();
+  await expect(heading).toBeInViewport();
+  // The sections above it are scrolled out of the way.
+  await expect(page.getByRole('heading', { name: 'Language', exact: true })).not.toBeInViewport();
+});

@@ -361,7 +361,55 @@
     "shortcutTaken": "{{shortcut}} kan inte användas, kanske har en annan app det. Prova ett annat.",
     "desktopOnly": "Finns i skrivbordsappen.",
     "language": "Språk",
-    "languageHint": "Språket i appens gränssnitt."
+    "languageHint": "Språket i appens gränssnitt.",
+    "saveFailed": "Det gick inte att spara. Försök igen.",
+    "recording": {
+      "title": "Inspelning",
+      "hint": "Hur möten spelas in.",
+      "shortcut": "Starta och stoppa inspelning",
+      "language": "Standardspråk för möten",
+      "microphone": "Mikrofon",
+      "systemAudio": "Systemljud",
+      "systemDefault": "Systemets standard",
+      "devicesFailed": "Det gick inte att lista ljudenheterna.",
+      "neverKeepAudio": "Spara aldrig ljud",
+      "neverKeepAudioHint": "Inget skrivs till disk. Då kan passet med hög noggrannhet inte köras, så transkriptet blir lika grovt som efter livepasset."
+    },
+    "models": {
+      "title": "Modeller",
+      "hint": "Transkriptionsmodellerna körs på den här datorn. Varje modell laddas ner en gång.",
+      "swedishLive": "Svenska: live",
+      "swedishFine": "Svenska: hög noggrannhet",
+      "otherLive": "Övriga språk: live",
+      "otherFine": "Övriga språk: hög noggrannhet",
+      "size": "{{mb}} MB",
+      "speakers": "Talaridentifiering",
+      "speakersRole": "Skiljer talare åt",
+      "attribution": "Pianissimo av Klang AI; ONNX av moonhouse (CC BY 4.0)",
+      "licenseText": "Licenstext"
+    },
+    "download": {
+      "start": "Ladda ner",
+      "done": "Hämtad",
+      "progress": "Nedladdningens förlopp",
+      "percent": "{{percent}} %",
+      "failed": "Nedladdningen misslyckades."
+    },
+    "summary": {
+      "title": "Sammanfattningsmodell",
+      "hint": "Skriver sammanfattning, beslut och föreslagna uppgifter från ett möte.",
+      "provider": "Leverantör",
+      "builtin": "Inbyggd",
+      "ollama": "Ollama",
+      "model": "Modell",
+      "chooseModel": "Välj en modell",
+      "address": "Ollama-adress",
+      "addressHint": "Lämna tomt för att använda Ollama på den här datorn.",
+      "addressInvalid": "Använd en adress som börjar med http:// eller https://.",
+      "fetchModels": "Hämta modeller",
+      "ollamaFailed": "Det gick inte att hämta modeller från Ollama.",
+      "remote": "Mötestext skickas till {{host}}"
+    }
   },
   "activity": {
     "generic": "{{entity}} {{action}}",

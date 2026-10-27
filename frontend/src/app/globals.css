@@ -170,30 +170,6 @@
     --brand-fg: #121214;
   }
 
-  /* Legacy Meetily screens render light until they are rebuilt (phase 2). */
-  [data-theme='light'] {
-    color-scheme: light;
-    --canvas: #ffffff;
-    --surface-1: #fafafa;
-    --surface-2: #ffffff;
-    --surface-3: #f0f0f0;
-    --surface-4: #e6e6e6;
-    --line: #e4e4e7;
-    --line-strong: #d4d4d8;
-    --line-hover: #a1a1aa;
-    --text: #0a0a0a;
-    --text-muted: #3f3f46;
-    --text-subtle: #71717a;
-    --text-disabled: #a1a1aa;
-    --link: #1d4ed8;
-    --link-hover: #1e40af;
-    --focus: #2563eb;
-    --brand: #171717;
-    --brand-hover: #000000;
-    --brand-pressed: #000000;
-    --brand-fg: #fafafa;
-  }
-
   /* The same in every theme. */
   :root {
     --ink: #121214; /* dark label on light fills */

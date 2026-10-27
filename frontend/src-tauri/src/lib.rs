@@ -41,7 +41,6 @@ pub mod console_utils;
 pub mod database;
 pub mod notifications;
 pub mod ollama;
-pub mod onboarding;
 pub mod parakeet_engine;
 pub mod quick_add;
 pub mod meetings;
@@ -527,18 +526,7 @@ pub fn run() {
             audio::permissions::check_screen_recording_permission_command,
             audio::permissions::request_screen_recording_permission_command,
             audio::permissions::trigger_system_audio_permission_command,
-            // Database import commands
-            database::commands::check_first_launch,
-            database::commands::initialize_fresh_database,
-            // Database and Models path commands
-            database::commands::get_database_directory,
-            database::commands::open_database_folder,
             whisper_engine::commands::open_models_folder,
-            // Onboarding commands
-            onboarding::get_onboarding_status,
-            onboarding::save_onboarding_status_cmd,
-            onboarding::reset_onboarding_status_cmd,
-            onboarding::complete_onboarding,
             // System settings commands
             #[cfg(target_os = "macos")]
             utils::open_system_settings,
