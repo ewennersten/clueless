@@ -1,11 +1,7 @@
-use crate::api::TranscriptSegment;
-use anyhow::Result;
-use log::{debug, info};
+use log::debug;
 use once_cell::sync::Lazy;
-use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
-use uuid::Uuid;
 
 static ENGINE_LIFECYCLE_LOCK: Lazy<Arc<AsyncMutex<()>>> =
     Lazy::new(|| Arc::new(AsyncMutex::new(())));
@@ -14,9 +10,11 @@ pub(crate) async fn acquire_engine_lifecycle_lock() -> OwnedMutexGuard<()> {
     ENGINE_LIFECYCLE_LOCK.clone().lock_owned().await
 }
 
-/// Unload the transcription engine after a batch job (import or retranscription).
+/// Unload the transcription engine after a batch job (the fine pass).
 /// Skips unloading if a live recording is currently in progress, since recording
 /// uses the same global engine instances.
+// Kept for the fine pass (phase 2, task 8); no caller until then.
+#[allow(dead_code)]
 pub(crate) async fn unload_engine_after_batch(use_parakeet: bool) {
     let _engine_lifecycle_guard = acquire_engine_lifecycle_lock().await;
 
@@ -46,67 +44,13 @@ pub(crate) async fn unload_engine_after_batch(use_parakeet: bool) {
     }
 }
 
-/// Create transcript segments from transcription results.
-/// Each tuple is (text, start_ms, end_ms) from VAD timestamps.
-pub(crate) fn create_transcript_segments(transcripts: &[(String, f64, f64)]) -> Vec<TranscriptSegment> {
-    transcripts
-        .iter()
-        .map(|(text, start_ms, end_ms)| {
-            let start_seconds = start_ms / 1000.0;
-            let end_seconds = end_ms / 1000.0;
-            let duration = end_seconds - start_seconds;
-
-            TranscriptSegment {
-                id: format!("transcript-{}", Uuid::new_v4()),
-                text: text.trim().to_string(),
-                timestamp: chrono::Utc::now().to_rfc3339(),
-                audio_start_time: Some(start_seconds),
-                audio_end_time: Some(end_seconds),
-                duration: Some(duration),
-            }
-        })
-        .collect()
-}
-
-/// Write transcripts.json to a meeting folder (atomic write with temp file)
-pub(crate) fn write_transcripts_json(folder: &Path, segments: &[TranscriptSegment]) -> Result<()> {
-    let transcript_path = folder.join("transcripts.json");
-    let temp_path = folder.join(".transcripts.json.tmp");
-
-    let json = serde_json::json!({
-        "version": "1.0",
-        "last_updated": chrono::Utc::now().to_rfc3339(),
-        "total_segments": segments.len(),
-        "segments": segments.iter().enumerate().map(|(i, s)| {
-            serde_json::json!({
-                "id": s.id,
-                "text": s.text,
-                "timestamp": s.timestamp,
-                "audio_start_time": s.audio_start_time,
-                "audio_end_time": s.audio_end_time,
-                "duration": s.duration,
-                "sequence_id": i
-            })
-        }).collect::<Vec<_>>()
-    });
-
-    let json_string = serde_json::to_string_pretty(&json)?;
-    std::fs::write(&temp_path, &json_string)?;
-    std::fs::rename(&temp_path, &transcript_path)?;
-
-    info!(
-        "Wrote transcripts.json with {} segments to {}",
-        segments.len(),
-        transcript_path.display()
-    );
-    Ok(())
-}
-
 /// Split a long speech segment at the lowest-energy (silence) point near the target size.
 ///
 /// Scans for 100ms windows with minimal RMS energy within +/-3 seconds of each target
 /// split point. If no clear silence is found, falls back to a 1-second overlap split
 /// to avoid cutting words at boundaries.
+// Kept for the fine pass (phase 2, task 8); no caller until then.
+#[allow(dead_code)]
 pub(crate) fn split_segment_at_silence(
     segment: &crate::audio::vad::SpeechSegment,
     max_samples: usize,

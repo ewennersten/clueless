@@ -484,3 +484,9 @@ test('people and the Me person', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Remove alias TT' })).toBeVisible();
 });
+
+test('the meetings area is a placeholder while it is rebuilt', async ({ page }) => {
+  await page.getByRole('link', { name: 'Meetings' }).click();
+  await expect(page.getByRole('heading', { name: 'Meetings' })).toBeVisible();
+  await expect(page.getByText('Meetings are being rebuilt.')).toBeVisible();
+});

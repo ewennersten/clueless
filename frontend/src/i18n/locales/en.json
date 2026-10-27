@@ -297,6 +297,9 @@
     "person": "Person",
     "url": "Link"
   },
+  "meetings": {
+    "comingSoon": "Meetings are being rebuilt."
+  },
   "inbox": {
     "title": "Inbox",
     "placeholder": "Tasks suggested from your meetings will appear here."

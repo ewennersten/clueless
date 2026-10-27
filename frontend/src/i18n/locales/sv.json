@@ -297,6 +297,9 @@
     "person": "Person",
     "url": "Länk"
   },
+  "meetings": {
+    "comingSoon": "Mötena byggs om."
+  },
   "inbox": {
     "title": "Inkorg",
     "placeholder": "Uppgifter som föreslås från dina möten hamnar här."

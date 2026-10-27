@@ -19,13 +19,6 @@ type Stub = (args: Args) => unknown;
 
 const DEMO_DIR = '/Users/demo/Library/Application Support/com.clueless.app';
 
-const MEETINGS = [
-  { id: 'meeting-demo-1', title: 'Launch sync', created_at: '2026-10-14T09:00:00.000Z', updated_at: '2026-10-14T09:45:00.000Z' },
-  { id: 'meeting-demo-2', title: 'Veckomöte', created_at: '2026-10-15T13:00:00.000Z', updated_at: '2026-10-15T13:30:00.000Z' },
-];
-
-const meetingById = (args: Args) => MEETINGS.find((m) => m.id === args.meetingId) ?? MEETINGS[0];
-
 const IDLE_RECORDING = {
   is_recording: false,
   is_paused: false,
@@ -59,36 +52,8 @@ const LEGACY: Record<string, Stub> = {
   hide_console: () => null,
   show_console: () => null,
   toggle_console: () => false,
-  // meetings
-  api_get_meetings: () => MEETINGS.map(({ id, title }) => ({ id, title })),
-  api_get_meeting: (args) => ({ ...meetingById(args), transcripts: [] }),
-  api_get_meeting_metadata: (args) => ({ ...meetingById(args), folder_path: `${DEMO_DIR}/meetings` }),
-  api_get_meeting_transcripts: () => ({ transcripts: [], total_count: 0, has_more: false }),
-  api_search_transcripts: () => [],
-  api_delete_meeting: () => null,
-  api_save_meeting_title: () => null,
-  api_save_transcript: () => ({ meeting_id: MEETINGS[0].id }),
   get_meeting_folder_path: () => null,
-  open_meeting_folder: () => null,
-  // summaries
-  api_get_summary: (args) => ({
-    status: 'idle',
-    meetingName: null,
-    meeting_id: typeof args.meetingId === 'string' ? args.meetingId : '',
-    start: null,
-    end: null,
-    data: null,
-    error: null,
-  }),
-  api_process_transcript: () => ({ message: 'Summaries are not available in the browser mock', process_id: 'mock-process' }),
-  api_cancel_summary: (args) => ({ cancelled: true, message: 'cancelled', meeting_id: String(args.meetingId ?? '') }),
-  api_save_meeting_summary: () => null,
   api_list_templates: () => [],
-  api_get_meeting_summary_language: () => null,
-  api_save_meeting_summary_language: () => null,
-  api_get_meeting_detected_summary_language: () => null,
-  api_save_meeting_detected_summary_language: () => null,
-  api_detect_transcript_summary_language: () => ({ language: null, reason: 'empty' }),
   api_get_auto_generate_setting: () => false,
   // model and transcript config
   api_get_model_config: () => ({ provider: 'builtin-ai', model: '', whisperModel: '', ollamaEndpoint: null }),
@@ -178,20 +143,6 @@ const LEGACY: Record<string, Stub> = {
   // notifications
   get_notification_settings: () => null,
   set_notification_settings: () => null,
-  // audio import and retranscription
-  select_and_validate_audio_command: () => null,
-  validate_audio_file_command: (args) => ({
-    path: String(args.path ?? ''),
-    filename: String(args.path ?? '').split('/').pop() ?? '',
-    duration_seconds: 0,
-    size_bytes: 0,
-    format: 'unknown',
-  }),
-  start_import_audio_command: () => null,
-  cancel_import_command: () => null,
-  start_retranscription_command: () => null,
-  cancel_retranscription_command: () => null,
-  read_audio_file: () => [],
 };
 
 async function mockInvoke(cmd: string, args: Args): Promise<unknown> {

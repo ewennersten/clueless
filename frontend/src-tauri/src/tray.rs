@@ -18,8 +18,7 @@ pub enum RecordingState {
 
 pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     // Start with default menu, will update with actual state after initialization
-    // Pass can_record=true initially, will be updated by update_tray_menu immediately
-    let menu = build_menu(app, RecordingState::Stopped, true)?;
+    let menu = build_menu(app, RecordingState::Stopped, false)?;
 
     TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
@@ -101,14 +100,10 @@ fn toggle_recording_handler<R: Runtime>(app: &AppHandle<R>) {
                 }
             }
         } else {
-            // Immediately show starting state
-            set_tray_state(&app_clone, RecordingState::Starting);
-
-            log::info!("Emitting start recording event from tray");
-            if let Some(window) = app_clone.get_webview_window("main") {
-                let _ = window.eval("sessionStorage.setItem('autoStartRecording', 'true')"); // Set the flag to start recording automatically
-                let _ = window.eval("window.location.assign('/meetings')");
-            }
+            // Starting from the tray returns with the new meetings flow (phase 2, task 7);
+            // until then the start item is disabled and this branch is unreachable.
+            log::warn!("Tray: start recording is not available yet");
+            update_tray_menu_async(&app_clone).await;
         }
     });
 }
@@ -250,34 +245,10 @@ async fn get_current_recording_state() -> RecordingState {
     }
 }
 
-/// Check if recording is allowed based on onboarding status and transcription model availability
-/// Returns true if:
-/// - Onboarding is complete (user may prefer Whisper later), OR
-/// - Parakeet transcription model is ready (downloaded)
-async fn check_can_record<R: Runtime>(app: &AppHandle<R>) -> bool {
-    // First check if onboarding is complete
-    let onboarding_complete = match crate::onboarding::load_onboarding_status(app).await {
-        Ok(status) => status.completed,
-        Err(e) => {
-            log::warn!("Tray: Failed to load onboarding status: {}, assuming complete", e);
-            true // Assume complete if we can't check (safe default)
-        }
-    };
-
-    // If onboarding is complete, always allow recording
-    // (user may prefer Whisper or have their own transcription setup)
-    if onboarding_complete {
-        return true;
-    }
-
-    // During onboarding, check if Parakeet transcription model is ready
-    match crate::parakeet_engine::commands::parakeet_has_available_models().await {
-        Ok(has_models) => has_models,
-        Err(e) => {
-            log::warn!("Tray: Failed to check Parakeet models: {}, assuming not ready", e);
-            false
-        }
-    }
+/// Recording cannot be started from the tray until the new meetings flow lands
+/// (phase 2, task 7), so the start item stays disabled.
+async fn check_can_record<R: Runtime>(_app: &AppHandle<R>) -> bool {
+    false
 }
 
 pub async fn update_tray_menu_async<R: Runtime>(app: &AppHandle<R>) {
@@ -287,7 +258,6 @@ pub async fn update_tray_menu_async<R: Runtime>(app: &AppHandle<R>) {
     log::info!("Tray: Current recording state: {:?}", recording_state);
 
     // Determine if recording should be allowed
-    // Only block recording during incomplete onboarding when no transcription model is ready
     let can_record = check_can_record(app).await;
     log::info!("Tray: can_record: {}", can_record);
 
@@ -306,15 +276,15 @@ pub async fn update_tray_menu_async<R: Runtime>(app: &AppHandle<R>) {
 fn build_menu<R: Runtime>(
     app: &AppHandle<R>,
     state: RecordingState,
-    can_record: bool, // True if recording is allowed (onboarding complete OR transcription model ready)
+    can_record: bool, // False disables the start item
 ) -> tauri::Result<tauri::menu::Menu<R>> {
     let l = labels(app);
     let mut builder = MenuBuilder::new(app);
 
-    // If recording is not allowed (during onboarding, no transcription model), show disabled message
+    // If recording is not allowed, show the start item disabled
     if !can_record {
         builder = builder.item(
-            &MenuItemBuilder::new(l.downloading_model)
+            &MenuItemBuilder::new(l.start_recording)
                 .enabled(false)
                 .build(app)?,
         );
@@ -406,7 +376,6 @@ pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
 /// Tray menu texts. The tray follows the UI language saved in `ui.json`
 /// (see frontend/src/i18n), falling back to English.
 struct TrayLabels {
-    downloading_model: &'static str,
     start_recording: &'static str,
     starting: &'static str,
     pause_recording: &'static str,
@@ -421,7 +390,6 @@ struct TrayLabels {
 }
 
 const LABELS_EN: TrayLabels = TrayLabels {
-    downloading_model: "⏳ Downloading transcription model…",
     start_recording: "Start Recording",
     starting: "🔄 Starting Recording…",
     pause_recording: "⏸ Pause Recording",
@@ -436,7 +404,6 @@ const LABELS_EN: TrayLabels = TrayLabels {
 };
 
 const LABELS_SV: TrayLabels = TrayLabels {
-    downloading_model: "⏳ Laddar ned transkriberingsmodell…",
     start_recording: "Starta inspelning",
     starting: "🔄 Startar inspelning…",
     pause_recording: "⏸ Pausa inspelning",
