@@ -93,6 +93,12 @@ commands! {
     person_create(input: PersonInput) -> Person;
     person_update(id: String, input: PersonInput) -> Person;
     person_delete(id: String) -> ();
+    // meetings
+    meetings_list() -> Vec<MeetingSummary>;
+    meeting_get(id: String) -> MeetingDetail;
+    meeting_update(id: String, input: UpdateMeetingInput) -> Meeting;
+    meeting_delete(id: String) -> ();
+    meetings_search(query: String, limit: Option<i64>) -> Vec<MeetingHit>;
     // activity and search
     activity_for_task(task_id: String, limit: Option<i64>) -> Vec<ActivityEntry>;
     search_tasks(query: String, limit: Option<i64>) -> Vec<SearchHit>;

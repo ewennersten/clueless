@@ -150,6 +150,12 @@ export const cluelessMockHandlers: Handlers = {
   person_create: (a) => mutate((c) => c.person_create(a)),
   person_update: (a) => mutate((c) => c.person_update(a)),
   person_delete: (a) => mutate((c) => c.person_delete(a)),
+  // meetings
+  meetings_list: (a) => query((c) => c.meetings_list(a)),
+  meeting_get: (a) => query((c) => c.meeting_get(a)),
+  meeting_update: (a) => mutate((c) => c.meeting_update(a)),
+  meeting_delete: (a) => mutate((c) => c.meeting_delete(a)),
+  meetings_search: (a) => query((c) => c.meetings_search(a)),
   // activity and search
   activity_for_task: (a) => query((c) => c.activity_for_task(a)),
   search_tasks: (a) => query((c) => c.search_tasks(a)),
@@ -191,7 +197,8 @@ function expectCode(run: () => unknown, code: string) {
  * isolated database (the persisted mock data is untouched). Throws on failure.
  */
 export function runMockSelfTest(): { ok: true; checks: string[] } {
-  const c = commands(new Engine(emptyDb(systemClock), systemClock));
+  const e = new Engine(emptyDb(systemClock), systemClock);
+  const c = commands(e);
   const END: Placement = { kind: 'end' };
   const passed: string[] = [];
   const board = (name: string) => {
@@ -306,6 +313,57 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   expectCode(() => c.property_value_set({ taskId: t, propertyId: prio.id, value: high.id }), 'invalid_property_value');
   c.property_value_set({ taskId: t, propertyId: prio.id, value: low.id });
   passed.push('options');
+
+  // --- meetings -----------------------------------------------------------
+  const seg = (channel: 'mic' | 'system', pass: 'live' | 'fine', startMs: number, text: string, speaker?: number) => ({
+    channel,
+    pass,
+    startMs,
+    endMs: startMs + 1000,
+    text,
+    speaker,
+  });
+  const m = c.meeting_get({
+    id: e.seedMeeting({
+      title: 'Veckomöte',
+      language: 'sv',
+      status: 'ready',
+      transcript: 'fine',
+      startedAt: '2026-10-20T08:00:00.000Z',
+      endedAt: null,
+      notesMd: 'Anteckningar om exporten',
+      speakers: [{ ordinal: 1, personId: null }],
+      segments: [
+        seg('system', 'fine', 5000, 'Offerten skickas på fredag', 1),
+        seg('mic', 'fine', 1000, 'Hej allihop'),
+        seg('system', 'live', 0, 'grov text'),
+      ],
+    }).id,
+  });
+  check(m.speakers.map((s) => s.channel).join() === 'mic,system', 'the microphone speaker comes first');
+  check(m.segments.map((s) => s.text).join() === 'Hej allihop,Offerten skickas på fredag', 'a fine transcript shows the fine pass in time order');
+  check(m.segments[1].speakerId === m.speakers[1].id && m.segments[0].speakerId === m.speakers[0].id, 'segments belong to their speaker');
+  check(c.meetings_list({}).length === 1 && c.meetings_list({})[0].pendingSuggestions === 0, 'the list has a summary per meeting');
+  check(c.meetings_search({ query: 'offert skick', limit: null })[0]?.snippet === '[Offerten skickas] på fredag', 'search matches word prefixes with a bracketed snippet');
+  check(c.meetings_search({ query: 'exporten', limit: null })[0]?.title === 'Veckomöte', 'search covers the notes');
+  check(c.meetings_search({ query: 'offert grov', limit: null }).length === 0, 'search needs every word in one row');
+  check(c.meetings_search({ query: '  ', limit: null }).length === 0, 'a blank query finds nothing');
+  expectCode(() => c.meeting_update({ id: m.meeting.id, input: { language: ' ' } }), 'language_required');
+  expectCode(() => c.meeting_get({ id: 'missing' }), 'not_found');
+  const renamed = c.meeting_update({ id: m.meeting.id, input: { title: null, notesMd: 'Nytt' } });
+  check(renamed.title === null && renamed.notesMd === 'Nytt', 'update clears the title and sets the notes');
+  const logged = e.db.activity.length;
+  c.meeting_update({ id: m.meeting.id, input: {} });
+  check(e.db.activity.length === logged, 'an update without changes logs nothing');
+  const from = c.task_create({
+    input: { title: 'Skicka offert', dueHasTime: false, boards: [], source: { meetingId: m.meeting.id, quote: 'Offerten skickas' } },
+  }).task.id;
+  c.meeting_delete({ id: m.meeting.id });
+  check(c.task_get({ id: from }).task.sourceMeetingId === null, 'deleting a meeting unlinks its tasks');
+  check(e.db.segments.length === 0 && e.db.meetingSpeakers.length === 0, 'deleting a meeting removes segments and speakers');
+  check(e.db.activity[e.db.activity.length - 1]?.action === 'deleted', 'deleting a meeting is logged');
+  expectCode(() => c.meeting_delete({ id: m.meeting.id }), 'not_found');
+  passed.push('meetings');
 
   return { ok: true, checks: passed };
 }

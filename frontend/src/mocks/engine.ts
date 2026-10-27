@@ -25,21 +25,30 @@ import type { Column } from '@/bindings/Column';
 import type { CommandError } from '@/bindings/CommandError';
 import type { Comment } from '@/bindings/Comment';
 import type { CreateColumnInput } from '@/bindings/CreateColumnInput';
+import type { Channel } from '@/bindings/Channel';
+import type { Meeting } from '@/bindings/Meeting';
+import type { MeetingDetail } from '@/bindings/MeetingDetail';
+import type { MeetingHit } from '@/bindings/MeetingHit';
+import type { MeetingSpeaker } from '@/bindings/MeetingSpeaker';
+import type { MeetingStatus } from '@/bindings/MeetingStatus';
 import type { Membership } from '@/bindings/Membership';
 import type { NewOptionSpec } from '@/bindings/NewOptionSpec';
 import type { Person } from '@/bindings/Person';
 import type { PersonInput } from '@/bindings/PersonInput';
 import type { Placement } from '@/bindings/Placement';
+import type { Pass } from '@/bindings/Pass';
 import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { PropertyOption } from '@/bindings/PropertyOption';
 import type { PropertyType } from '@/bindings/PropertyType';
 import type { PropertyValue } from '@/bindings/PropertyValue';
 import type { SearchHit } from '@/bindings/SearchHit';
+import type { Segment } from '@/bindings/Segment';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import type { ListSettings } from '@/bindings/ListSettings';
 import type { Task } from '@/bindings/Task';
 import type { TaskDetail } from '@/bindings/TaskDetail';
 import type { TaskSummary } from '@/bindings/TaskSummary';
+import type { TranscriptQuality } from '@/bindings/TranscriptQuality';
 import { COLOR_KEYS } from '@/features/colors';
 import type { ArgsOf, CommandName, ResultOf } from '@/lib/api/clueless';
 
@@ -60,7 +69,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 5;
+export const MOCK_DB_VERSION = 6;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -76,6 +85,10 @@ export interface MockDb {
   checklist: ChecklistItem[];
   comments: Comment[];
   people: Person[];
+  /** Rows in insertion order; `meetingSpeakers[].lines` is always empty (as in Rust). */
+  meetings: Meeting[];
+  meetingSpeakers: Wire<MeetingSpeaker>[];
+  segments: Wire<Segment>[];
   activity: ActivityEntry[];
   /** board_view_settings: board id → saved list settings. */
   listSettings: Record<string, ListSettings>;
@@ -145,6 +158,9 @@ export function emptyDb(clock: Clock): MockDb {
     values: [],
     checklist: [],
     comments: [],
+    meetings: [],
+    meetingSpeakers: [],
+    segments: [],
     listSettings: {},
     cardSettings: {},
     taskCardFields: {},
@@ -396,6 +412,54 @@ function snippet(text: string, tokens: Token[], spans: [number, number][]): stri
   result += text.slice(cursor, to);
   if (to < text.length) result += '…';
   return result;
+}
+
+/** search::fts_query — every word must match, as a prefix; quotes are stripped. */
+function searchPhrases(query: string): string[][] {
+  const phrases = String(query ?? '')
+    .split(/\s+/)
+    .map((word) => word.replace(/"/g, ''))
+    .filter((word) => word.length > 0)
+    .map((word) => tokenize(word).map((t) => t.text));
+  return phrases.some((p) => p.length === 0) ? [] : phrases;
+}
+
+/**
+ * One FTS row: every word must match in some column. Returns the snippet of the best
+ * column and a rough bm25 stand-in (dense hits in short columns rank first, weighted
+ * per column), or null when the row does not match.
+ */
+function rankRow(phrases: string[][], texts: string[], weights: number[]): { snippet: string; score: number } | null {
+  const columns = texts.map((text) => ({ text, tokens: tokenize(text) }));
+  const spans = columns.map(() => [] as [number, number][]);
+  for (const phrase of phrases) {
+    let matched = false;
+    columns.forEach((col, i) => {
+      const found = phraseMatches(col.tokens, phrase);
+      if (found.length) matched = true;
+      spans[i].push(...found);
+    });
+    if (!matched) return null;
+  }
+  const best = spans.reduce((b, s, i) => (s.length > spans[b].length ? i : b), 0);
+  const score = columns.reduce((sum, col, i) => sum + (weights[i] * spans[i].length) / (col.tokens.length + 1), 0);
+  return { snippet: snippet(columns[best].text, columns[best].tokens, spans[best]), score };
+}
+
+/** A meeting to seed the browser mock with; there is no create command in the UI yet. */
+export interface SeedMeeting {
+  title: string | null;
+  language: string;
+  status: MeetingStatus;
+  transcript: TranscriptQuality;
+  startedAt: string;
+  endedAt: string | null;
+  notesMd: string;
+  summary?: string | null;
+  /** System-audio speakers (ordinal 1..n); the microphone speaker (Me) is always added. */
+  speakers: { ordinal: number; personId: string | null }[];
+  /** `speaker` is a system-audio ordinal; microphone segments always use the microphone speaker. */
+  segments: { channel: Channel; speaker?: number; pass: Pass; startMs: number; endMs: number; text: string }[];
 }
 
 // ---------------------------------------------------------------------------
@@ -855,6 +919,73 @@ export class Engine {
       }
     }
     return changed;
+  }
+
+  // --- meetings (meetings.rs) ---------------------------------------------
+
+  meeting(id: string): Meeting {
+    return this.db.meetings.find((m) => m.id === id) ?? notFound('meeting', id);
+  }
+
+  /** The meeting with the segments of its current pass and its speakers, the microphone first. */
+  meetingDetail(id: string): Wire<MeetingDetail> {
+    const meeting = this.meeting(id);
+    const pass: Pass = meeting.transcript === 'fine' ? 'fine' : 'live';
+    const speakers = this.db.meetingSpeakers
+      .filter((s) => s.meetingId === id)
+      .sort((a, b) => Number(b.channel === 'mic') - Number(a.channel === 'mic') || a.ordinal - b.ordinal);
+    const segments = this.db.segments
+      .map((segment, rowid) => ({ segment, rowid }))
+      .filter(({ segment }) => segment.meetingId === id && segment.pass === pass)
+      .sort((a, b) => a.segment.startMs - b.segment.startMs || a.rowid - b.rowid)
+      .map(({ segment }) => segment);
+    return { meeting, speakers, segments };
+  }
+
+  /** Not a command: meetings are created by the recorder. Mirrors meetings::create plus the pipeline's writes. */
+  seedMeeting(input: SeedMeeting): Meeting {
+    const me = this.db.people.find((p) => p.isMe) ?? notFound('person', 'me');
+    const id = this.newId();
+    const now = this.now();
+    const title = input.title?.trim() || null;
+    this.db.meetings.push({
+      id,
+      title,
+      language: required(input.language, 'language_required', 'Language'),
+      status: input.status,
+      transcript: input.transcript,
+      startedAt: input.startedAt,
+      endedAt: input.endedAt,
+      notesMd: input.notesMd,
+      summary: input.summary ?? null,
+      analysisError: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const speakerIds = new Map<string, string>();
+    const speaker = (channel: Channel, ordinal: number, personId: string | null) => {
+      const speakerId = this.newId();
+      speakerIds.set(`${channel}:${ordinal}`, speakerId);
+      this.db.meetingSpeakers.push({ id: speakerId, meetingId: id, channel, ordinal, personId, lines: [] });
+    };
+    speaker('mic', 0, me.id);
+    for (const s of input.speakers) speaker('system', s.ordinal, s.personId);
+    for (const s of input.segments) {
+      const key = s.channel === 'mic' ? 'mic:0' : s.speaker === undefined ? null : `system:${s.speaker}`;
+      const speakerId = key === null ? null : (speakerIds.get(key) ?? fail('invalid_speaker', `unknown speaker ${key}`));
+      this.db.segments.push({
+        id: this.newId(),
+        meetingId: id,
+        speakerId,
+        channel: s.channel,
+        pass: s.pass,
+        startMs: s.startMs,
+        endMs: s.endMs,
+        text: s.text,
+      });
+    }
+    this.record(null, 'meeting', id, 'created', { title, language: input.language });
+    return this.meeting(id);
   }
 
   // --- people (people.rs) -------------------------------------------------
@@ -1600,6 +1731,53 @@ export function commands(e: Engine): CommandImpl {
       return null;
     },
 
+    // --- meetings ---------------------------------------------------------
+
+    // Newest first.
+    meetings_list: () =>
+      out(
+        db.meetings
+          .map((m, rowid) => ({ m, rowid }))
+          .sort((a, b) => cmp(b.m.startedAt, a.m.startedAt) || b.rowid - a.rowid)
+          .map(({ m }) => ({
+            id: m.id,
+            title: m.title,
+            status: m.status,
+            transcript: m.transcript,
+            startedAt: m.startedAt,
+            endedAt: m.endedAt,
+            pendingSuggestions: 0,
+          })),
+      ),
+
+    meeting_get: ({ id }) => out(e.meetingDetail(id)),
+
+    meeting_update: ({ id, input }) => {
+      const before = e.meeting(id);
+      const title = input?.title !== undefined ? (input.title?.trim() || null) : before.title;
+      const language = input?.language != null ? required(input.language, 'language_required', 'Language') : before.language;
+      const notesMd = input?.notesMd ?? before.notesMd;
+      const changes = new Changes();
+      changes.track('title', before.title, title);
+      changes.track('language', before.language, language);
+      changes.track('notesMd', before.notesMd, notesMd);
+      if (changes.isEmpty()) return out(before);
+      Object.assign(before, { title, language, notesMd, updatedAt: e.now() });
+      e.record(null, 'meeting', id, 'updated', changes.payload());
+      return out(before);
+    },
+
+    // Segments and speakers cascade; tasks created from the meeting keep their quote but lose the link.
+    meeting_delete: ({ id }) => {
+      const meeting = e.meeting(id);
+      db.meetings.splice(db.meetings.indexOf(meeting), 1);
+      db.meetingSpeakers = db.meetingSpeakers.filter((s) => s.meetingId !== id);
+      db.segments = db.segments.filter((s) => s.meetingId !== id);
+      for (const task of db.tasks.filter((t) => t.sourceMeetingId === id)) task.sourceMeetingId = null;
+      e.record(null, 'meeting', id, 'deleted', { title: meeting.title });
+      return null;
+    },
+
     // --- activity and search ---------------------------------------------
 
     activity_for_task: ({ taskId, limit }) => {
@@ -1612,36 +1790,32 @@ export function commands(e: Engine): CommandImpl {
     },
 
     search_tasks: ({ query, limit }) => {
-      // Every word must match (as a prefix); quotes are stripped like search::fts_query.
-      const phrases = String(query ?? '')
-        .split(/\s+/)
-        .map((word) => word.replace(/"/g, ''))
-        .filter((word) => word.length > 0)
-        .map((word) => tokenize(word).map((t) => t.text));
-      if (!phrases.length || phrases.some((p) => p.length === 0)) return [];
+      const phrases = searchPhrases(query);
+      if (!phrases.length) return [];
       const hits: { hit: SearchHit; score: number; rowid: number }[] = [];
       db.tasks.forEach((task, rowid) => {
         if (task.archivedAt !== null) return;
-        const columns = [task.title, task.descriptionMd].map((text) => ({ text, tokens: tokenize(text) }));
-        const spans = columns.map(() => [] as [number, number][]);
-        for (const phrase of phrases) {
-          let matched = false;
-          columns.forEach((col, i) => {
-            const found = phraseMatches(col.tokens, phrase);
-            if (found.length) matched = true;
-            spans[i].push(...found);
-          });
-          if (!matched) return;
-        }
-        const best = spans[0].length >= spans[1].length ? 0 : 1;
-        // A rough bm25 stand-in: dense hits in short columns rank first, titles count double.
-        const score =
-          (2 * spans[0].length) / (columns[0].tokens.length + 1) + spans[1].length / (columns[1].tokens.length + 1);
-        hits.push({
-          hit: { taskId: task.id, title: task.title, snippet: snippet(columns[best].text, columns[best].tokens, spans[best]) },
-          score,
-          rowid,
-        });
+        // Titles count double.
+        const ranked = rankRow(phrases, [task.title, task.descriptionMd], [2, 1]);
+        if (ranked) hits.push({ hit: { taskId: task.id, title: task.title, snippet: ranked.snippet }, score: ranked.score, rowid });
+      });
+      hits.sort((a, b) => b.score - a.score || a.rowid - b.rowid);
+      return out(hits.slice(0, Math.max(0, toNum(limit) ?? 50)).map((h) => h.hit));
+    },
+
+    meetings_search: ({ query, limit }) => {
+      const phrases = searchPhrases(query);
+      if (!phrases.length) return [];
+      // One hit per meeting: its best-scoring row (title/notes, or one segment).
+      const hits: { hit: MeetingHit; score: number; rowid: number }[] = [];
+      db.meetings.forEach((meeting, rowid) => {
+        const rows = [
+          rankRow(phrases, [meeting.title ?? '', meeting.notesMd], [2, 1]),
+          ...db.segments.filter((s) => s.meetingId === meeting.id).map((s) => rankRow(phrases, [s.text], [1])),
+        ].filter((r): r is { snippet: string; score: number } => r !== null);
+        if (!rows.length) return;
+        const best = rows.reduce((b, r) => (r.score > b.score ? r : b));
+        hits.push({ hit: { meetingId: meeting.id, title: meeting.title, snippet: best.snippet }, score: best.score, rowid });
       });
       hits.sort((a, b) => b.score - a.score || a.rowid - b.rowid);
       return out(hits.slice(0, Math.max(0, toNum(limit) ?? 50)).map((h) => h.hit));

@@ -526,5 +526,81 @@ export function buildSeedDatabase(today: Date = new Date()): MockDb {
     description: '- Archipelago by kayak\n- Hiking in the mountains\n- Train to the south coast',
   });
 
+  // --- meetings ---------------------------------------------------------------
+  // Created by the recorder in the real app, so they are seeded directly, not by a command.
+  type Line = [at: string, who: 'me' | 1 | 2 | null, text: string];
+  const lines = (pass: 'live' | 'fine', rows: Line[]) =>
+    rows.map(([at, who, text]) => {
+      const [m, s] = at.split(':').map(Number);
+      const startMs = (m * 60 + s) * 1000;
+      return {
+        channel: who === 'me' ? ('mic' as const) : ('system' as const),
+        speaker: who === 'me' || who === null ? undefined : who,
+        pass,
+        startMs,
+        endMs: startMs + text.length * 70,
+        text,
+      };
+    });
+  const endsAfter = (startedAt: string, minutes: number) => new Date(Date.parse(startedAt) + minutes * MINUTE).toISOString();
+
+  const weekly = localDateTime(-2, [10, 0]);
+  engine.seedMeeting({
+    title: 'Veckomöte produkt',
+    language: 'sv',
+    status: 'ready',
+    transcript: 'fine',
+    startedAt: weekly,
+    endedAt: endsAfter(weekly, 48),
+    notesMd: '- Region Skåne vill ha två prisalternativ\n- Releasen flyttas till 4 nov\n- Exporten måste undersökas',
+    summary: 'Genomgång av offerten till Region Skåne, onboarding inför releasen och den långsamma exporten.',
+    speakers: [
+      { ordinal: 1, personId: people.anna },
+      { ordinal: 2, personId: null },
+    ],
+    segments: lines('fine', [
+      ['0:08', 'me', 'Hej allihop, då sätter vi igång. Vi har tre saker idag: offerten till Region Skåne, onboardingen inför releasen och den långsamma exporten.'],
+      ['0:31', 1, 'Hej! Jag börjar gärna med Region Skåne, de har hört av sig igen.'],
+      ['1:15', 'me', 'Ja, kör. Vad var det de ville ha?'],
+      ['2:20', 1, 'De vill ha en reviderad offert innan månadsskiftet.'],
+      ['4:05', 'me', 'Okej. Hur många användare räknar de med?'],
+      ['6:40', 1, 'Ungefär tvåhundra till att börja med, och sedan växer det under året.'],
+      ['8:10', 1, 'Region Skåne vill ha två alternativ.'],
+      ['9:30', 'me', 'Då gör vi ett med fast pris och ett med pris per användare.'],
+      ['12:04', 1, 'Jag skickar offerten senast fredag.'],
+      ['13:50', 'me', 'Bra. Då går vi vidare till onboardingen.'],
+      ['15:20', 2, 'Jag har gått igenom skärmbilderna i onboardingen och två av dem är fortfarande på engelska.'],
+      ['17:05', 'me', 'Kan du lägga in de svenska texterna idag?'],
+      ['18:10', 2, 'Ja, det fixar jag före lunch.'],
+      ['19:30', 'me', 'Då flyttar vi releasen till den fjärde november så att onboardingen hinner bli klar.'],
+      ['22:45', 1, 'Det låter rimligt. Jag meddelar kunderna när datumet är spikat.'],
+      ['27:10', 'me', 'Sist ut är exporten. Det är flera som har klagat.'],
+      ['29:00', 2, 'Exporten är fortfarande seg.'],
+      ['31:25', 2, 'Jag har inte hunnit kolla loggarna.'],
+      ['34:40', 'me', 'Okej, kan du titta på det imorgon? Det räcker med en första bild av var tiden går.'],
+      ['36:15', 2, 'Visst, jag återkommer med resultatet på torsdag.'],
+      ['44:30', 'me', 'Då tackar vi för idag och ses nästa vecka.'],
+    ]),
+  });
+
+  const quick = localDateTime(-5, [14, 0]);
+  engine.seedMeeting({
+    title: null,
+    language: 'sv',
+    status: 'ready',
+    transcript: 'rough',
+    startedAt: quick,
+    endedAt: endsAfter(quick, 11),
+    notesMd: '',
+    speakers: [],
+    segments: lines('live', [
+      ['0:05', 'me', 'Vi tar det kort, jag vill bara stämma av läget på kampanjsidan.'],
+      ['0:22', null, 'Bilderna är klara men texten saknas fortfarande.'],
+      ['0:48', 'me', 'Kan du skriva den i morgon?'],
+      ['1:02', null, 'Ja, det går bra.'],
+      ['1:30', 'me', 'Perfekt, då bokar vi en genomgång på fredag.'],
+    ]),
+  });
+
   return engine.db;
 }

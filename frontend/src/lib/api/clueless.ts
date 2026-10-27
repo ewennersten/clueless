@@ -24,6 +24,10 @@ import type { CreateBoardInput } from '@/bindings/CreateBoardInput';
 import type { CreateColumnInput } from '@/bindings/CreateColumnInput';
 import type { CreatePropertyInput } from '@/bindings/CreatePropertyInput';
 import type { CreateTaskInput } from '@/bindings/CreateTaskInput';
+import type { Meeting } from '@/bindings/Meeting';
+import type { MeetingDetail } from '@/bindings/MeetingDetail';
+import type { MeetingHit } from '@/bindings/MeetingHit';
+import type { MeetingSummary } from '@/bindings/MeetingSummary';
 import type { Membership } from '@/bindings/Membership';
 import type { NewOptionSpec } from '@/bindings/NewOptionSpec';
 import type { Person } from '@/bindings/Person';
@@ -42,6 +46,7 @@ import type { TaskSummary } from '@/bindings/TaskSummary';
 import type { ListSettings } from '@/bindings/ListSettings';
 import type { UpdateBoardInput } from '@/bindings/UpdateBoardInput';
 import type { UpdateColumnInput } from '@/bindings/UpdateColumnInput';
+import type { UpdateMeetingInput } from '@/bindings/UpdateMeetingInput';
 import type { UpdateOptionInput } from '@/bindings/UpdateOptionInput';
 import type { UpdatePropertyInput } from '@/bindings/UpdatePropertyInput';
 import type { UpdateTaskInput } from '@/bindings/UpdateTaskInput';
@@ -107,6 +112,12 @@ export interface CluelessCommands {
   person_create: Cmd<{ input: PersonInput }, Person>;
   person_update: Cmd<Id & { input: PersonInput }, Person>;
   person_delete: Cmd<Id, null>;
+  // meetings
+  meetings_list: Cmd<Record<string, never>, MeetingSummary[]>;
+  meeting_get: Cmd<Id, MeetingDetail>;
+  meeting_update: Cmd<Id & { input: UpdateMeetingInput }, Meeting>;
+  meeting_delete: Cmd<Id, null>;
+  meetings_search: Cmd<{ query: string; limit: number | null }, MeetingHit[]>;
   // activity and search
   activity_for_task: Cmd<{ taskId: string; limit: number | null }, ActivityEntry[]>;
   search_tasks: Cmd<{ query: string; limit: number | null }, SearchHit[]>;
@@ -129,6 +140,7 @@ export const COMMAND_NAMES = [
   'checklist_add', 'checklist_update_text', 'checklist_toggle', 'checklist_move', 'checklist_delete',
   'comment_add', 'comment_update', 'comment_delete',
   'people_list', 'person_get_me', 'person_create', 'person_update', 'person_delete',
+  'meetings_list', 'meeting_get', 'meeting_update', 'meeting_delete', 'meetings_search',
   'activity_for_task', 'search_tasks',
 ] as const satisfies readonly CommandName[];
 
@@ -228,6 +240,13 @@ export const clueless = {
     create: (input: PersonInput) => call('person_create', { input }),
     update: (id: string, input: PersonInput) => call('person_update', { id, input }),
     delete: (id: string) => call('person_delete', { id }),
+  },
+  meetings: {
+    list: () => call('meetings_list', {}),
+    get: (id: string) => call('meeting_get', { id }),
+    update: (id: string, input: UpdateMeetingInput) => call('meeting_update', { id, input }),
+    remove: (id: string) => call('meeting_delete', { id }),
+    search: (query: string, limit: number | null = null) => call('meetings_search', { query, limit }),
   },
   activity: {
     forTask: (taskId: string, limit: number | null = null) => call('activity_for_task', { taskId, limit }),
