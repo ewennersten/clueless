@@ -1811,10 +1811,12 @@ export function commands(e: Engine): CommandImpl {
       const id = db.recording.meetingId ?? fail('not_recording', 'no recording is running');
       const meeting = e.meeting(id);
       const now = e.now();
-      Object.assign(meeting, { endedAt: now, status: 'ready', transcript: 'fine', updatedAt: now });
+      // Test hook: leave the meeting waiting/processing, as when the fine pass is still queued or running.
+      const stopStatus = (globalThis as { __cluelessMockStopStatus?: 'waiting' | 'processing' }).__cluelessMockStopStatus ?? 'ready';
+      Object.assign(meeting, { endedAt: now, status: stopStatus, transcript: stopStatus === 'ready' ? 'fine' : 'live', updatedAt: now });
       e.record(null, 'meeting', id, 'ended', {});
       const changes = new Changes();
-      changes.track('status', 'recording', 'ready');
+      changes.track('status', 'recording', stopStatus);
       e.record(null, 'meeting', id, 'state_changed', changes.payload());
       const mic = db.meetingSpeakers.find((s) => s.meetingId === id && s.channel === 'mic') ?? null;
       const system = { id: e.newId(), meetingId: id, channel: 'system' as const, ordinal: 1, personId: null, lines: [] };

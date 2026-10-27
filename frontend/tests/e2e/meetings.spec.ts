@@ -138,6 +138,8 @@ test('rough meeting shows the note', async ({ page }) => {
   await openMeeting(page, 'last');
   await expect(page.getByText('Rough transcript — the high-accuracy pass failed')).toBeVisible();
   await expect(lines(page)).toHaveCount(5);
+  // Live mic lines are Me; live system lines have no speaker.
+  await expect(lines(page).nth(0)).toContainText('Me');
   await expect(lines(page).nth(1)).toContainText('—');
   await expect(lines(page).nth(1)).toContainText('Bilderna är klara');
 });
@@ -150,4 +152,18 @@ test('?t= scrolls to and marks the line', async ({ page }) => {
   await expect(line).toBeInViewport();
   // The mark fades.
   await expect(line).not.toHaveAttribute('data-highlight', 'true', { timeout: 5000 });
+});
+
+test('a meeting still being processed shows the progress line and keeps the notes editable', async ({ page }) => {
+  await page.evaluate(() => {
+    (window as unknown as { __cluelessMockStopStatus: string }).__cluelessMockStopStatus = 'processing';
+  });
+  await page.getByRole('button', { name: /Record/ }).click();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('status')).toHaveText('Processing…');
+  const notes = page.getByRole('textbox', { name: 'My notes' });
+  await notes.fill('Written while processing');
+  await page.waitForTimeout(900);
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'My notes' })).toHaveValue('Written while processing');
 });

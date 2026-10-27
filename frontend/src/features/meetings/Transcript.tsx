@@ -60,7 +60,13 @@ export const Transcript = forwardRef<
     }
     return map;
   }, [speakers, people, t]);
-  const nameOf = (s: Segment) => (s.speakerId ? (names.get(s.speakerId) ?? t('meetings.transcript.noSpeaker')) : t('meetings.transcript.noSpeaker'));
+  // A live system line has no speaker ("—"); a mic line is always Me, even without a speaker row.
+  const nameOf = (s: Segment) =>
+    s.speakerId
+      ? (names.get(s.speakerId) ?? t('meetings.transcript.noSpeaker'))
+      : s.channel === 'mic'
+        ? t('people.me')
+        : t('meetings.transcript.noSpeaker');
 
   const term = filter.trim();
   const needle = term.toLowerCase();
