@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use clueless_core::extract::eval::{load_fixtures, score, EvalMeeting};
-use clueless_core::extract::{chunks, locate, normalize, postprocess, ChunkExtraction, Dropped};
+use clueless_core::extract::{
+    chunks, locate, normalize, postprocess, ChunkExtraction, Dropped, CHUNK_CHARS, CHUNK_OVERLAP,
+};
 use clueless_core::model::{NewSuggestion, Quote, QuoteSource};
 
 fn fixtures_dir() -> PathBuf {
@@ -147,7 +149,7 @@ fn every_fixture_parses_and_quotes_exist() {
     );
     assert_eq!(fixture("07").language, "en");
     let long = fixture("08");
-    assert!(chunks(&long.context(), 12_000, 3).len() >= 3);
+    assert!(chunks(&long.context(), CHUNK_CHARS, CHUNK_OVERLAP).len() >= 3);
 }
 
 #[test]

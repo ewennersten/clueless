@@ -395,6 +395,33 @@ fn due_weekday_resolves_to_next_occurrence() {
 }
 
 #[test]
+fn swedish_due_words_resolve_in_an_english_meeting() {
+    let tue = date(2026, 10, 20);
+    for (said, want) in [
+        ("på fredag", "2026-10-23"),
+        ("fredag", "2026-10-23"),
+        ("imorgon", "2026-10-21"),
+        ("senast på onsdag", "2026-10-21"),
+    ] {
+        assert_eq!(
+            resolve_due(said, tue, "en").as_deref(),
+            Some(want),
+            "{said}"
+        );
+    }
+    // And the other way round.
+    for (said, want) in [("on Friday", "2026-10-23"), ("tomorrow", "2026-10-21")] {
+        assert_eq!(
+            resolve_due(said, tue, "sv").as_deref(),
+            Some(want),
+            "{said}"
+        );
+    }
+    // Numeric day/month stays Swedish-only.
+    assert_eq!(resolve_due("4/11", tue, "en"), None);
+}
+
+#[test]
 fn due_explicit_date() {
     let tue = date(2026, 10, 20);
     for (said, want) in [
@@ -457,11 +484,8 @@ fn vague_due_is_empty() {
         "31 feb",
         "32 okt",
         "4/13",
-        "fredag",
     ] {
-        // "fredag" is Swedish: no match in an English meeting.
-        let lang = if said == "fredag" { "en" } else { "sv" };
-        assert_eq!(resolve_due(said, tue, lang), None, "{said:?}");
+        assert_eq!(resolve_due(said, tue, "sv"), None, "{said:?}");
     }
     // Numeric day/month is ambiguous in English.
     assert_eq!(resolve_due("11/4", tue, "en"), None);

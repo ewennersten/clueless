@@ -46,7 +46,7 @@ Tasks
 - "title": the work in a few words, in {lang}.
 - "description": "" unless the quote holds details the title lacks.
 - "owner": "speaker" only when the person saying the quote commits themselves ("jag tar det", "jag skickar…"), whatever name their line shows (also "Talare 2"); a name from People only when that person is explicitly given the work by name; otherwise "". Never a speaker label.
-- "due": only a date or weekday as it was said ("på fredag", "4 november"); otherwise "".
+- "due": only a date or weekday, copied as it was said in the meeting, in {lang}{due_examples}; otherwise "".
 - "board": a name from Boards only when the topic clearly matches it; otherwise "".
 
 Decisions: only explicit agreements ("vi bestämmer att…", "då kör vi på…").
@@ -60,7 +60,18 @@ People: {people}
 Boards: {boards}"#,
         people = list(people),
         boards = list(boards),
+        due_examples = due_examples(language),
     )
+}
+
+/// Examples in the meeting's language only: a model shown "4 november" in an English
+/// meeting copies the Swedish form.
+fn due_examples(language: &str) -> &'static str {
+    match language {
+        "sv" => r#" ("på fredag", "den 4 november")"#,
+        "en" => r#" ("on Friday", "by November 4")"#,
+        _ => "",
+    }
 }
 
 /// The summary is the one output without a quote check, so it must not upgrade talk
@@ -101,6 +112,18 @@ mod tests {
         assert!(prompt.contains("Boards: (none)"));
         assert!(prompt.contains("character for character"));
         assert!(summarize("en").contains("in English"));
+    }
+
+    #[test]
+    fn due_examples_are_in_the_meeting_language() {
+        let en = extract("en", &[], &[]);
+        assert!(en.contains(r#"("on Friday", "by November 4")"#));
+        for swedish in ["på fredag", "november\""] {
+            assert!(!en.contains(swedish), "{swedish}");
+        }
+        let sv = extract("sv", &[], &[]);
+        assert!(sv.contains(r#"("på fredag", "den 4 november")"#));
+        assert!(!sv.contains("on Friday"));
     }
 
     #[test]

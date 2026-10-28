@@ -1,6 +1,11 @@
 use super::ExtractContext;
 use crate::model::{Channel, Segment};
 
+/// Characters per chunk the app sends to the model, and transcript lines shared by
+/// consecutive chunks.
+pub const CHUNK_CHARS: usize = 12_000;
+pub const CHUNK_OVERLAP: usize = 3;
+
 /// The transcript as "[mm:ss] Name: text" lines (h:mm:ss from one hour), cut into
 /// chunks of at most `max_chars` characters where consecutive chunks share their last
 /// and first `overlap` lines. Non-empty notes close the last chunk under

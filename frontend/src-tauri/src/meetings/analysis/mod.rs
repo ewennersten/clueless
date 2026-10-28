@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Local};
-use clueless_core::extract::{self, ChunkExtraction, Dropped, ExtractContext, SummaryOutput};
+use clueless_core::extract::{
+    self, ChunkExtraction, Dropped, ExtractContext, SummaryOutput, CHUNK_CHARS, CHUNK_OVERLAP,
+};
 use clueless_core::model::Analysis;
 use clueless_core::{CoreError, Store};
 use futures_util::future::BoxFuture;
@@ -16,10 +18,6 @@ use futures_util::FutureExt;
 use tauri::{AppHandle, Runtime};
 
 pub use llm::{ConfiguredLlm, Llm, Shape};
-
-/// Characters per chunk, and transcript lines shared by consecutive chunks.
-pub(crate) const CHUNK_CHARS: usize = 12_000;
-pub(crate) const CHUNK_OVERLAP: usize = 3;
 
 /// The summary model chosen in settings, loaded when a meeting is analysed (the
 /// choice may change between meetings).

@@ -666,7 +666,8 @@ mod tests {
         s.store.transcript_replace(id.clone(), segments).await.unwrap();
         s.store.meeting_set_state(id.clone(), MeetingStatus::Waiting, None).await.unwrap();
         let ctx = analysis::context(&s.store, &id).await.unwrap().unwrap();
-        let n = clueless_core::extract::chunks(&ctx, analysis::CHUNK_CHARS, analysis::CHUNK_OVERLAP).len();
+        use clueless_core::extract::{chunks, CHUNK_CHARS, CHUNK_OVERLAP};
+        let n = chunks(&ctx, CHUNK_CHARS, CHUNK_OVERLAP).len();
         assert!(n >= 2, "{n} chunks");
 
         let empty = r#"{"summary":"","decisions":[],"questions":[],"tasks":[]}"#;

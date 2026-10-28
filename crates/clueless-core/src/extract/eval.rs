@@ -247,12 +247,15 @@ impl Scores {
     }
 }
 
+/// `owner_accuracy` and `due_accuracy` are over **all matched tasks** (1.0 when none
+/// matched): a task counts as correct only when the prediction equals the label, and
+/// a label without owner/due is correct only when the prediction is empty too, so an
+/// invented assignee or date counts against the model.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Report {
     pub tasks: Scores,
     pub decisions: Scores,
     pub questions: Scores,
-    /// Over the matched tasks: the assignee equals the label (empty only when empty).
     pub owner_accuracy: f64,
     pub due_accuracy: f64,
     pub owner_correct: usize,

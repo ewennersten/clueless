@@ -16,6 +16,8 @@ use clap::{Parser, ValueEnum};
 use clueless_core::extract::eval::{load_fixtures, score, Report};
 
 const GATE: f64 = 0.9;
+/// A model that predicts almost nothing is precise; below this the gate means little.
+const LOW_RECALL: f64 = 0.3;
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Provider {
@@ -87,6 +89,8 @@ async fn main() -> ExitCode {
         }
     };
 
+    println!("P/R = precision/recall (matched/predicted/expected). owner and due: share of matched tasks whose");
+    println!("field equals the label; an unlabelled field is right only when left empty.");
     println!(
         "{:<24} {:<20} {:<20} {:<20} {:>5} {:>5}  dropped q/dup/empty",
         "fixture", "tasks P/R (m/p/e)", "decisions P/R", "questions P/R", "owner", "due"
@@ -133,6 +137,9 @@ async fn main() -> ExitCode {
     let gate = total.tasks.precision >= GATE && total.decisions.precision >= GATE;
     if !gate {
         println!("below the precision gate ({GATE}) for tasks or decisions");
+    }
+    if total.tasks.recall < LOW_RECALL || total.decisions.recall < LOW_RECALL {
+        println!("warning: tasks or decisions recall below {LOW_RECALL}: gate passed vacuously?");
     }
     if gate && !failed {
         ExitCode::SUCCESS

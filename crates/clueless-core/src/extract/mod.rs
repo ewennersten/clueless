@@ -15,7 +15,7 @@ mod raw;
 
 use chrono::NaiveDate;
 
-pub use chunk::chunks;
+pub use chunk::{chunks, CHUNK_CHARS, CHUNK_OVERLAP};
 pub use dates::resolve_due;
 pub use echo::drop_echo;
 pub use merge::{dedupe_items, dedupe_tasks};

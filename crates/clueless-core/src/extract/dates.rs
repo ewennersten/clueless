@@ -49,29 +49,32 @@ const PAST_DAYS: u64 = 30;
 /// Turns a due date as said into `YYYY-MM-DD`, relative to the meeting date: ISO
 /// dates, day + month ("4 nov", "den 4 november", Swedish "4/11"), weekdays (the next
 /// one after the meeting day; the same weekday is a week later) and today, tomorrow,
-/// the day after. Swedish words when `language` is "sv", English otherwise. Anything
-/// vaguer ("nästa vecka", "snart") is `None`: an empty due beats a wrong one.
+/// the day after. Weekdays, relative days and leading fillers are understood in
+/// Swedish and English whatever the meeting's language (a model may answer in the
+/// other one; the words never collide); month names and numeric day/month follow
+/// `language` ("sv" or else English). Anything vaguer ("nästa vecka", "snart") is
+/// `None`: an empty due beats a wrong one.
 pub fn resolve_due(said: &str, meeting_date: NaiveDate, language: &str) -> Option<String> {
     let sv = language == "sv";
     let lower = said.trim().to_lowercase();
-    let filler: &[&str] = if sv { &SV_FILLER } else { &EN_FILLER };
     let mut words: Vec<&str> = lower
         .split_whitespace()
         .map(|w| w.trim_end_matches(['.', ',', '!']))
         .collect();
-    while words.first().is_some_and(|w| filler.contains(w)) {
+    while words
+        .first()
+        .is_some_and(|w| SV_FILLER.contains(w) || EN_FILLER.contains(w))
+    {
         words.remove(0);
     }
     resolve(&words, meeting_date, sv).map(|d| d.to_string())
 }
 
 fn resolve(words: &[&str], meeting: NaiveDate, sv: bool) -> Option<NaiveDate> {
-    let days_ahead = match (sv, words) {
-        (true, ["idag"] | ["i", "dag"]) | (false, ["today"]) => Some(0),
-        (true, ["imorgon"] | ["i", "morgon"]) | (false, ["tomorrow"]) => Some(1),
-        (true, ["övermorgon"] | ["i", "övermorgon"]) | (false, ["day", "after", "tomorrow"]) => {
-            Some(2)
-        }
+    let days_ahead = match words {
+        ["idag"] | ["i", "dag"] | ["today"] => Some(0),
+        ["imorgon"] | ["i", "morgon"] | ["tomorrow"] => Some(1),
+        ["övermorgon"] | ["i", "övermorgon"] | ["day", "after", "tomorrow"] => Some(2),
         _ => None,
     };
     if let Some(n) = days_ahead {
@@ -80,7 +83,7 @@ fn resolve(words: &[&str], meeting: NaiveDate, sv: bool) -> Option<NaiveDate> {
     let month = |w: &str| month(w, sv);
     match *words {
         [w] => iso(w)
-            .or_else(|| weekday(w, meeting, sv))
+            .or_else(|| weekday(w, meeting))
             // Day/month only in Swedish: "11/4" is ambiguous in English.
             .or_else(|| sv.then(|| day_slash_month(w, meeting)).flatten()),
         [d, m] => match (number(d), month(m)) {
@@ -133,9 +136,9 @@ fn day_slash_month(w: &str, meeting: NaiveDate) -> Option<NaiveDate> {
     without_year(number(d)?, number(m)?, meeting)
 }
 
-fn weekday(w: &str, meeting: NaiveDate, sv: bool) -> Option<NaiveDate> {
-    let names = if sv { &SV_WEEKDAYS } else { &EN_WEEKDAYS };
-    let target = names.iter().position(|n| *n == w)? as u64;
+fn weekday(w: &str, meeting: NaiveDate) -> Option<NaiveDate> {
+    let target = (SV_WEEKDAYS.iter().position(|n| *n == w))
+        .or_else(|| EN_WEEKDAYS.iter().position(|n| *n == w))? as u64;
     let today = u64::from(meeting.weekday().num_days_from_monday());
     let ahead = (target + 7 - today) % 7;
     meeting.checked_add_days(Days::new(if ahead == 0 { 7 } else { ahead }))
