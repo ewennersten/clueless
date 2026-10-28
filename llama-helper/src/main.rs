@@ -256,6 +256,9 @@ fn calculate_gpu_layers(
         );
     } else {
         eprintln!("✅ Full offload possible ({} layers)", layers);
+        // `model_layers` is only an estimate; models with more layers than it (Gemma 4
+        // has 48) would otherwise leave the rest on the CPU. llama.cpp caps this.
+        return 999;
     }
 
     layers
