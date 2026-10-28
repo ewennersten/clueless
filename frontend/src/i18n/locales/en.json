@@ -336,6 +336,17 @@
       "speaker": "Speaker {{n}}",
       "noSpeaker": "—"
     },
+    "whoIsWho": {
+      "title": "Who's who?",
+      "hint": "Name the people on the call from what they said.",
+      "quote": "“{{text}}”",
+      "skip": "Skip",
+      "pick": "Choose person…",
+      "pickFor": "Person for {{speaker}}",
+      "newPerson": "New person…",
+      "newPersonName": "Name of the new person",
+      "create": "Add"
+    },
     "recording": {
       "elapsed": "Elapsed time",
       "paused": "Paused",
@@ -474,7 +485,8 @@
     "not_recording": "No meeting is being recorded.",
     "model_missing": "A transcription model has to be downloaded first.",
     "mic_unavailable": "The microphone isn't available. Check the permission in System Settings.",
-    "recording_failed": "The recording could not be started."
+    "recording_failed": "The recording could not be started.",
+    "invalid_speaker": "Only people on the call can be named, not you."
   },
   "firstRun": {
     "title": "Every client gets a folder",

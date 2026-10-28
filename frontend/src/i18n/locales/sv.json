@@ -336,6 +336,17 @@
       "speaker": "Talare {{n}}",
       "noSpeaker": "—"
     },
+    "whoIsWho": {
+      "title": "Vem är vem?",
+      "hint": "Namnge de andra i samtalet utifrån vad de sa.",
+      "quote": "”{{text}}”",
+      "skip": "Hoppa över",
+      "pick": "Välj person…",
+      "pickFor": "Person för {{speaker}}",
+      "newPerson": "Ny person…",
+      "newPersonName": "Den nya personens namn",
+      "create": "Lägg till"
+    },
     "recording": {
       "elapsed": "Förfluten tid",
       "paused": "Pausad",
@@ -474,7 +485,8 @@
     "not_recording": "Inget möte spelas in.",
     "model_missing": "En transkriptionsmodell måste laddas ned först.",
     "mic_unavailable": "Mikrofonen är inte tillgänglig. Kontrollera behörigheten i Systeminställningar.",
-    "recording_failed": "Inspelningen kunde inte startas."
+    "recording_failed": "Inspelningen kunde inte startas.",
+    "invalid_speaker": "Bara de andra i samtalet kan namnges, inte du."
   },
   "firstRun": {
     "title": "Varje kund får en mapp",

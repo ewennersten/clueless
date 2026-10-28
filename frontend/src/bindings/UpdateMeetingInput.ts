@@ -4,4 +4,8 @@ export type UpdateMeetingInput = {
 /**
  * `null` clears the title.
  */
-title?: string | null, language?: string, notesMd?: string, };
+title?: string | null, language?: string, notesMd?: string, 
+/**
+ * "Hoppa över" in "Who's who?".
+ */
+speakersDone?: boolean, };

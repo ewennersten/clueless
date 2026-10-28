@@ -558,6 +558,13 @@ async fn every_mutation_writes_activity() {
             }]
         )
     );
+    let speaker = s.meeting_get(m.id.clone()).await.unwrap().speakers[1].clone();
+    logged!(
+        s,
+        "meeting",
+        "speaker_assign",
+        s.speaker_assign(speaker.id, Some(anna.id.clone()))
+    );
     logged!(
         s,
         "meeting",

@@ -97,6 +97,7 @@ commands! {
     meetings_list() -> Vec<MeetingSummary>;
     meeting_get(id: String) -> MeetingDetail;
     meeting_update(id: String, input: UpdateMeetingInput) -> Meeting;
+    speaker_assign(id: String, person_id: Option<String>) -> MeetingSpeaker;
     meeting_delete(id: String) -> ();
     meetings_search(query: String, limit: Option<i64>) -> Vec<MeetingHit>;
     // activity and search

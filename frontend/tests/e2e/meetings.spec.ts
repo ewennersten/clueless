@@ -134,6 +134,55 @@ test('filters the transcript', async ({ page }) => {
   await expect(page.getByText('No lines match.')).toBeVisible();
 });
 
+const whoIsWho = (page: import('@playwright/test').Page) => page.getByRole('region', { name: "Who's who?" });
+
+test('names a speaker and the transcript shows the name', async ({ page }) => {
+  await openMeeting(page, 'first');
+  const box = whoIsWho(page);
+  await expect(box).toBeVisible();
+  // The unnamed speaker with a couple of their lines; Anna is already Speaker 1.
+  await expect(box).toContainText('Speaker 2');
+  await expect(box).toContainText('“Jag har gått igenom skärmbilderna i onboardingen');
+  await expect(lines(page).nth(10)).toContainText('Speaker 2');
+
+  await box.getByRole('button', { name: 'Person for Speaker 2' }).click();
+  await page.getByRole('option', { name: 'Erik Johansson' }).click();
+
+  // Everyone on the call is named, so the box goes away and the transcript shows the name.
+  await expect(box).toHaveCount(0);
+  await expect(lines(page).nth(10)).toContainText('Erik');
+  await page.reload();
+  await expect(lines(page).nth(10)).toContainText('Erik');
+  await expect(whoIsWho(page)).toHaveCount(0);
+});
+
+test('skip hides the box', async ({ page }) => {
+  await openMeeting(page, 'first');
+  await whoIsWho(page).getByRole('button', { name: 'Skip' }).click();
+  await expect(whoIsWho(page)).toHaveCount(0);
+  await expect(lines(page).nth(10)).toContainText('Speaker 2');
+  await page.reload();
+  await expect(lines(page)).toHaveCount(21);
+  await expect(whoIsWho(page)).toHaveCount(0);
+});
+
+test('creates a new person from the picker', async ({ page }) => {
+  await openMeeting(page, 'first');
+  const box = whoIsWho(page);
+  await box.getByRole('button', { name: 'Person for Speaker 2' }).click();
+  await page.getByRole('option', { name: 'New person…' }).click();
+  await box.getByRole('textbox', { name: 'Name of the new person' }).fill('Sofia Berg');
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveCount(0);
+  await expect(lines(page).nth(10)).toContainText('Sofia Berg');
+});
+
+test('a rough meeting has no Who is who box', async ({ page }) => {
+  await openMeeting(page, 'last');
+  await expect(lines(page)).toHaveCount(5);
+  await expect(whoIsWho(page)).toHaveCount(0);
+});
+
 test('rough meeting shows the note', async ({ page }) => {
   await openMeeting(page, 'last');
   await expect(page.getByText('Rough transcript — the high-accuracy pass failed')).toBeVisible();

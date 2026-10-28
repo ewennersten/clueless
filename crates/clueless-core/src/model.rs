@@ -766,6 +766,8 @@ pub struct Meeting {
     pub notes_md: String,
     pub summary: Option<String>,
     pub analysis_error: Option<String>,
+    /// "Who's who?" is finished or skipped.
+    pub speakers_done: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -796,6 +798,8 @@ pub struct MeetingSpeaker {
     #[ts(type = "number")]
     pub ordinal: i64,
     pub person_id: Option<String>,
+    /// Up to three of the speaker's longest lines (≥ 4 words) of the current pass,
+    /// longest first; filled by `meeting_get`.
     #[sqlx(skip)]
     pub lines: Vec<String>,
 }
@@ -858,6 +862,10 @@ pub struct UpdateMeetingInput {
     #[serde(default)]
     #[ts(optional)]
     pub notes_md: Option<String>,
+    /// "Hoppa över" in "Who's who?".
+    #[serde(default)]
+    #[ts(optional)]
+    pub speakers_done: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]

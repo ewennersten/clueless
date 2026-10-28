@@ -2,4 +2,8 @@
 import type { MeetingStatus } from "./MeetingStatus";
 import type { TranscriptQuality } from "./TranscriptQuality";
 
-export type Meeting = { id: string, title: string | null, language: string, status: MeetingStatus, transcript: TranscriptQuality, startedAt: string, endedAt: string | null, notesMd: string, summary: string | null, analysisError: string | null, createdAt: string, updatedAt: string, };
+export type Meeting = { id: string, title: string | null, language: string, status: MeetingStatus, transcript: TranscriptQuality, startedAt: string, endedAt: string | null, notesMd: string, summary: string | null, analysisError: string | null, 
+/**
+ * "Who's who?" is finished or skipped.
+ */
+speakersDone: boolean, createdAt: string, updatedAt: string, };

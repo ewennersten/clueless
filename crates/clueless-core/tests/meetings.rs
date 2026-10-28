@@ -293,3 +293,164 @@ async fn unfinished_lists_non_ready_oldest_first() {
         .collect();
     assert_eq!(listed, [done.id, second.id, first.id]);
 }
+
+async fn person(s: &Store, name: &str) -> Person {
+    s.person_create(PersonInput {
+        display_name: name.into(),
+        organization: None,
+        email: None,
+        aliases: vec![],
+        notes: None,
+    })
+    .await
+    .unwrap()
+}
+
+/// A meeting with a fine pass: `Talare 1` has four lines, `Talare 2` one, plus the mic.
+async fn diarized(s: &Store) -> (Meeting, MeetingDetail) {
+    let m = new_meeting(s, None).await;
+    s.transcript_replace(
+        m.id.clone(),
+        vec![
+            fine(Channel::Mic, None, 0, "hej allihopa välkomna"),
+            fine(Channel::System, Some(1), 1000, "ett två tre"),
+            fine(
+                Channel::System,
+                Some(1),
+                2000,
+                "vi behöver skicka offerten till kunden",
+            ),
+            fine(Channel::System, Some(1), 3000, "jag tar den här uppgiften"),
+            fine(
+                Channel::System,
+                Some(1),
+                4000,
+                "okej nu kör vi igång med planen",
+            ),
+            fine(Channel::System, Some(1), 5000, "den här är kortare"),
+            fine(
+                Channel::System,
+                Some(2),
+                6000,
+                "precis det jag tänkte också",
+            ),
+        ],
+    )
+    .await
+    .unwrap();
+    let d = s.meeting_get(m.id.clone()).await.unwrap();
+    (m, d)
+}
+
+#[tokio::test]
+async fn assign_sets_person_and_lines_are_longest() {
+    let s = store().await;
+    let (m, d) = diarized(&s).await;
+    let one = d.speakers.iter().find(|x| x.ordinal == 1).unwrap();
+    assert_eq!(
+        one.lines,
+        [
+            "vi behöver skicka offerten till kunden",
+            "okej nu kör vi igång med planen",
+            "jag tar den här uppgiften",
+        ]
+    );
+    let two = d.speakers.iter().find(|x| x.ordinal == 2).unwrap();
+    assert_eq!(two.lines, ["precis det jag tänkte också"]);
+    assert!(!d.meeting.speakers_done);
+
+    let anna = person(&s, "Anna").await;
+    let saved = s
+        .speaker_assign(one.id.clone(), Some(anna.id.clone()))
+        .await
+        .unwrap();
+    assert_eq!(saved.person_id.as_deref(), Some(anna.id.as_str()));
+    let d = s.meeting_get(m.id).await.unwrap();
+    assert!(!d.meeting.speakers_done, "Talare 2 is still unnamed");
+    let one = d.speakers.iter().find(|x| x.ordinal == 1).unwrap();
+    assert_eq!(one.person_id.as_deref(), Some(anna.id.as_str()));
+    let err = s
+        .speaker_assign(one.id.clone(), Some("missing".into()))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "not_found");
+}
+
+#[tokio::test]
+async fn assigning_last_speaker_marks_done() {
+    let s = store().await;
+    let (m, d) = diarized(&s).await;
+    let anna = person(&s, "Anna").await;
+    for x in d.speakers.iter().filter(|x| x.channel == Channel::System) {
+        s.speaker_assign(x.id.clone(), Some(anna.id.clone()))
+            .await
+            .unwrap();
+    }
+    assert!(
+        s.meeting_get(m.id.clone())
+            .await
+            .unwrap()
+            .meeting
+            .speakers_done
+    );
+    // "Hoppa över" sets the flag directly.
+    let (m2, _) = diarized(&s).await;
+    let u = s
+        .meeting_update(
+            m2.id,
+            UpdateMeetingInput {
+                speakers_done: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(u.speakers_done);
+}
+
+#[tokio::test]
+async fn orphan_speakers_are_hidden_and_do_not_block_done() {
+    let s = store().await;
+    let (m, _) = diarized(&s).await;
+    // A second fine pass without Talare 2 leaves it as an orphan row.
+    s.transcript_replace(
+        m.id.clone(),
+        vec![fine(
+            Channel::System,
+            Some(1),
+            1000,
+            "vi behöver skicka offerten till kunden",
+        )],
+    )
+    .await
+    .unwrap();
+    let d = s.meeting_get(m.id.clone()).await.unwrap();
+    let ordinals: Vec<_> = d.speakers.iter().map(|x| x.ordinal).collect();
+    assert_eq!(ordinals, [0, 1]);
+    let anna = person(&s, "Anna").await;
+    let one = d.speakers.iter().find(|x| x.ordinal == 1).unwrap();
+    s.speaker_assign(one.id.clone(), Some(anna.id))
+        .await
+        .unwrap();
+    assert!(s.meeting_get(m.id).await.unwrap().meeting.speakers_done);
+}
+
+#[tokio::test]
+async fn mic_speaker_cannot_be_assigned() {
+    let s = store().await;
+    let (m, d) = diarized(&s).await;
+    let mic = d
+        .speakers
+        .iter()
+        .find(|x| x.channel == Channel::Mic)
+        .unwrap();
+    let anna = person(&s, "Anna").await;
+    let err = s
+        .speaker_assign(mic.id.clone(), Some(anna.id))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid_speaker");
+    let err = s.speaker_assign("nope".into(), None).await.unwrap_err();
+    assert_eq!(err.code(), "not_found");
+    assert!(!s.meeting_get(m.id).await.unwrap().meeting.speakers_done);
+}

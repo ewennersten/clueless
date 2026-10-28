@@ -71,7 +71,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 7;
+export const MOCK_DB_VERSION = 8;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -933,17 +933,33 @@ export class Engine {
   }
 
   /** The meeting with the segments of its current pass and its speakers, the microphone first. */
-  meetingDetail(id: string): Wire<MeetingDetail> {
-    const meeting = this.meeting(id);
+  meetingSegments(meeting: Meeting): Wire<Segment>[] {
     const pass: Pass = meeting.transcript === 'fine' ? 'fine' : 'live';
-    const speakers = this.db.meetingSpeakers
-      .filter((s) => s.meetingId === id)
-      .sort((a, b) => Number(b.channel === 'mic') - Number(a.channel === 'mic') || a.ordinal - b.ordinal);
-    const segments = this.db.segments
+    return this.db.segments
       .map((segment, rowid) => ({ segment, rowid }))
-      .filter(({ segment }) => segment.meetingId === id && segment.pass === pass)
+      .filter(({ segment }) => segment.meetingId === meeting.id && segment.pass === pass)
       .sort((a, b) => a.segment.startMs - b.segment.startMs || a.rowid - b.rowid)
       .map(({ segment }) => segment);
+  }
+
+  /** Up to three of the speaker's longest segments with at least four words. */
+  speakerLines(speakerId: string, segments: Wire<Segment>[]): string[] {
+    return segments
+      .filter((s) => s.speakerId === speakerId)
+      .map((s) => s.text.trim())
+      .filter((t) => t.split(/\s+/).filter(Boolean).length >= 4)
+      .sort((a, b) => [...b].length - [...a].length)
+      .slice(0, 3);
+  }
+
+  /** Speakers without a segment in the pass (left over from an earlier pass) are left out. */
+  meetingDetail(id: string): Wire<MeetingDetail> {
+    const meeting = this.meeting(id);
+    const segments = this.meetingSegments(meeting);
+    const speakers = this.db.meetingSpeakers
+      .filter((s) => s.meetingId === id && (s.channel === 'mic' || segments.some((g) => g.speakerId === s.id)))
+      .sort((a, b) => Number(b.channel === 'mic') - Number(a.channel === 'mic') || a.ordinal - b.ordinal)
+      .map((s) => ({ ...s, lines: this.speakerLines(s.id, segments) }));
     return { meeting, speakers, segments };
   }
 
@@ -964,6 +980,7 @@ export class Engine {
       notesMd: input.notesMd,
       summary: input.summary ?? null,
       analysisError: null,
+      speakersDone: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -1766,10 +1783,30 @@ export function commands(e: Engine): CommandImpl {
       changes.track('title', before.title, title);
       changes.track('language', before.language, language);
       changes.track('notesMd', before.notesMd, notesMd);
+      const speakersDone = input?.speakersDone ?? before.speakersDone;
+      changes.track('speakersDone', before.speakersDone, speakersDone);
       if (changes.isEmpty()) return out(before);
-      Object.assign(before, { title, language, notesMd, updatedAt: e.now() });
+      Object.assign(before, { title, language, notesMd, speakersDone, updatedAt: e.now() });
       e.record(null, 'meeting', id, 'updated', changes.payload());
       return out(before);
+    },
+
+    // Only system speakers can be named; the last one named finishes "Who's who?".
+    speaker_assign: ({ id, personId }) => {
+      const speaker = db.meetingSpeakers.find((s) => s.id === id) ?? notFound('meeting_speaker', id);
+      if (speaker.channel !== 'system') fail('invalid_speaker', 'Only system-audio speakers can be named');
+      if (personId !== null) e.person(personId);
+      speaker.personId = personId;
+      const meeting = e.meeting(speaker.meetingId);
+      const segments = e.meetingSegments(meeting);
+      const done =
+        !meeting.speakersDone &&
+        !db.meetingSpeakers.some(
+          (s) => s.meetingId === meeting.id && s.channel === 'system' && s.personId === null && segments.some((g) => g.speakerId === s.id),
+        );
+      if (done) Object.assign(meeting, { speakersDone: true, updatedAt: e.now() });
+      e.record(null, 'meeting', meeting.id, 'speaker_assigned', { speakerId: id, personId, speakersDone: done });
+      return out({ ...speaker, lines: e.speakerLines(id, segments) });
     },
 
     // Segments and speakers cascade; tasks created from the meeting keep their quote but lose the link.

@@ -111,6 +111,14 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
     },
   },
   {
+    name: '15-who-is-who',
+    go: async (page) => {
+      await open(page, '/meetings?mock=reset');
+      await page.getByRole('list', { name: 'Meetings' }).getByRole('link').first().click();
+      await expect(page.getByRole('region', { name: "Who's who?" })).toBeVisible();
+    },
+  },
+  {
     name: '16-settings',
     go: async (page) => {
       await open(page, '/settings?mock=reset');

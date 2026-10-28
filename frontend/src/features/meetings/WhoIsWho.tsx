@@ -1,0 +1,136 @@
+'use client';
+
+/**
+ * "Who's who?": after a meeting, name the speakers of the call from a few of their lines
+ * (no audio is kept). Each row has a person picker that can also create a person.
+ * Shown until every speaker is named or the user skips.
+ */
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ChevronDown } from 'lucide-react';
+
+import type { Meeting } from '@/bindings/Meeting';
+import type { MeetingSpeaker } from '@/bindings/MeetingSpeaker';
+import type { Person } from '@/bindings/Person';
+import { Picker } from '@/features/boards/ListCells';
+import { useMutate } from '@/features/data';
+import { Avatar } from '@/features/tasks/TaskCard';
+import { Button, TextInput, personName } from '@/features/ui';
+import { clueless } from '@/lib/api/clueless';
+
+const NEW_PERSON = '__new__';
+
+/** Whether the box should show: not finished or skipped, and someone on the call is still unnamed. */
+export function needsWhoIsWho(meeting: Meeting, speakers: MeetingSpeaker[]): boolean {
+  return !meeting.speakersDone && meeting.transcript === 'fine' && speakers.some((s) => s.channel === 'system' && s.personId === null);
+}
+
+function SpeakerRow({ speaker, people }: { speaker: MeetingSpeaker; people: Person[] }) {
+  const { t } = useTranslation();
+  const mutate = useMutate();
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+  const label = t('meetings.transcript.speaker', { n: speaker.ordinal });
+  const person = people.find((p) => p.id === speaker.personId);
+
+  const assign = (personId: string | null) => mutate(() => clueless.meetings.assignSpeaker(speaker.id, personId));
+  const create = async () => {
+    const displayName = name.trim();
+    if (!displayName) return;
+    const saved = await mutate(async () => {
+      const created = await clueless.people.create({ displayName, aliases: [] });
+      return clueless.meetings.assignSpeaker(speaker.id, created.id);
+    });
+    if (saved) {
+      setCreating(false);
+      setName('');
+    }
+  };
+
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-surface-3 px-[7px] text-[11px] font-[650]">{label}</span>
+      <span className="min-w-[12rem] flex-1 italic text-fg-muted">
+        {speaker.lines.map((line) => t('meetings.whoIsWho.quote', { text: line })).join(' · ')}
+      </span>
+      {creating ? (
+        <form
+          className="flex items-center gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create();
+          }}
+        >
+          <TextInput
+            autoFocus
+            aria-label={t('meetings.whoIsWho.newPersonName')}
+            className="h-7 w-44"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setCreating(false)}
+          />
+          <Button type="submit" size="sm" variant="primary" disabled={!name.trim()}>
+            {t('meetings.whoIsWho.create')}
+          </Button>
+        </form>
+      ) : (
+        <Picker
+          label={t('meetings.whoIsWho.pickFor', { speaker: label })}
+          allowNone
+          selected={person ? [person.id] : []}
+          items={[
+            ...people
+              .filter((p) => !p.isMe)
+              .map((p) => ({
+                id: p.id,
+                label: personName(p, t('people.me')),
+                render: (
+                  <span className="flex items-center gap-1.5">
+                    <Avatar person={p} size={18} />
+                    {personName(p, t('people.me'))}
+                  </span>
+                ),
+              })),
+            { id: NEW_PERSON, label: t('meetings.whoIsWho.newPerson') },
+          ]}
+          onPick={([id]) => (id === NEW_PERSON ? setCreating(true) : void assign(id ?? null))}
+          trigger={
+            <button
+              type="button"
+              aria-label={t('meetings.whoIsWho.pickFor', { speaker: label })}
+              className="flex h-7 items-center gap-1.5 rounded-input border border-line-strong bg-surface-2 pl-2 pr-1.5 hover:border-line-hover"
+            >
+              {person ? personName(person, t('people.me')) : <span className="text-fg-subtle">{t('meetings.whoIsWho.pick')}</span>}
+              <ChevronDown aria-hidden className="h-3 w-3" strokeWidth={1.75} />
+            </button>
+          }
+        />
+      )}
+    </li>
+  );
+}
+
+export function WhoIsWho({ meeting, speakers, people }: { meeting: Meeting; speakers: MeetingSpeaker[]; people: Person[] }) {
+  const { t } = useTranslation();
+  const mutate = useMutate();
+  return (
+    <section aria-label={t('meetings.whoIsWho.title')} className="mx-4 mt-3 flex flex-col gap-2.5 rounded-lg bg-surface-1 p-3 sm:mx-6">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-semibold">{t('meetings.whoIsWho.title')}</p>
+          <p className="text-fg-subtle">{t('meetings.whoIsWho.hint')}</p>
+        </div>
+        <Button size="sm" variant="ghost" onClick={() => void mutate(() => clueless.meetings.update(meeting.id, { speakersDone: true }))}>
+          {t('meetings.whoIsWho.skip')}
+        </Button>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {speakers
+          .filter((s) => s.channel === 'system')
+          .map((s) => (
+            <SpeakerRow key={s.id} speaker={s} people={people} />
+          ))}
+      </ul>
+    </section>
+  );
+}

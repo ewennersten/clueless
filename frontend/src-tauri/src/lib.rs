@@ -414,6 +414,7 @@ pub fn run() {
             clueless_commands::meetings_list,
             clueless_commands::meeting_get,
             clueless_commands::meeting_update,
+            clueless_commands::speaker_assign,
             clueless_commands::meeting_delete,
             clueless_commands::meetings_search,
             clueless_commands::activity_for_task,

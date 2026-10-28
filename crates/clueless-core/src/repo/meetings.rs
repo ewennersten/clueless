@@ -36,29 +36,55 @@ pub async fn list(conn: &mut SqliteConnection) -> Result<Vec<MeetingSummary>> {
     .await?)
 }
 
+async fn current_segments(conn: &mut SqliteConnection, meeting: &Meeting) -> Result<Vec<Segment>> {
+    let pass = match meeting.transcript {
+        TranscriptQuality::Fine => Pass::Fine,
+        _ => Pass::Live,
+    };
+    Ok(sqlx::query_as::<_, Segment>(
+        "SELECT * FROM transcript_segments WHERE meeting_id = ? AND pass = ?
+         ORDER BY start_ms, rowid",
+    )
+    .bind(&meeting.id)
+    .bind(pass)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Up to three of the speaker's longest segments with at least four words.
+fn lines_for(speaker_id: &str, segments: &[Segment]) -> Vec<String> {
+    let mut lines: Vec<&str> = segments
+        .iter()
+        .filter(|s| s.speaker_id.as_deref() == Some(speaker_id))
+        .map(|s| s.text.trim())
+        .filter(|t| t.split_whitespace().count() >= 4)
+        .collect();
+    lines.sort_by_key(|t| std::cmp::Reverse(t.chars().count()));
+    lines.into_iter().take(3).map(String::from).collect()
+}
+
 /// The meeting with the segments of its current pass (fine once the fine pass has
-/// replaced the live one) and its speakers, the microphone first.
+/// replaced the live one) and its speakers, the microphone first. System speakers
+/// without a segment in the pass (left over from an earlier pass) are left out.
 pub async fn detail(conn: &mut SqliteConnection, id: &str) -> Result<MeetingDetail> {
     let meeting = get(conn, id).await?;
-    let speakers = sqlx::query_as::<_, MeetingSpeaker>(
+    let mut speakers = sqlx::query_as::<_, MeetingSpeaker>(
         "SELECT * FROM meeting_speakers WHERE meeting_id = ?
          ORDER BY (channel = 'mic') DESC, ordinal",
     )
     .bind(id)
     .fetch_all(&mut *conn)
     .await?;
-    let pass = match meeting.transcript {
-        TranscriptQuality::Fine => Pass::Fine,
-        _ => Pass::Live,
-    };
-    let segments = sqlx::query_as::<_, Segment>(
-        "SELECT * FROM transcript_segments WHERE meeting_id = ? AND pass = ?
-         ORDER BY start_ms, rowid",
-    )
-    .bind(id)
-    .bind(pass)
-    .fetch_all(conn)
-    .await?;
+    let segments = current_segments(conn, &meeting).await?;
+    speakers.retain(|s| {
+        s.channel == Channel::Mic
+            || segments
+                .iter()
+                .any(|g| g.speaker_id.as_deref() == Some(&s.id))
+    });
+    for s in &mut speakers {
+        s.lines = lines_for(&s.id, &segments);
+    }
     Ok(MeetingDetail {
         meeting,
         speakers,
@@ -127,15 +153,18 @@ pub async fn update(
     changes.track("title", &before.title, &title);
     changes.track("language", &before.language, &language);
     changes.track("notesMd", &before.notes_md, &notes_md);
+    let speakers_done = input.speakers_done.unwrap_or(before.speakers_done);
+    changes.track("speakersDone", &before.speakers_done, &speakers_done);
     if changes.is_empty() {
         return Ok(before);
     }
     sqlx::query(
-        "UPDATE meetings SET title = ?, language = ?, notes_md = ?, updated_at = ? WHERE id = ?",
+        "UPDATE meetings SET title = ?, language = ?, notes_md = ?, speakers_done = ?, updated_at = ? WHERE id = ?",
     )
     .bind(&title)
     .bind(&language)
     .bind(&notes_md)
+    .bind(speakers_done)
     .bind(now_iso())
     .bind(id)
     .execute(&mut *conn)
@@ -294,6 +323,67 @@ pub async fn append_segment(
     )
     .await?;
     Ok(saved)
+}
+
+/// Name (or unname) a system speaker. Once every system speaker that speaks in the
+/// current pass has a person, "Who's who?" is done. The microphone is always the user.
+pub async fn assign_speaker(
+    conn: &mut SqliteConnection,
+    id: &str,
+    person_id: Option<&str>,
+) -> Result<MeetingSpeaker> {
+    let mut speaker =
+        sqlx::query_as::<_, MeetingSpeaker>("SELECT * FROM meeting_speakers WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or_else(|| CoreError::not_found("meeting_speaker", id))?;
+    if speaker.channel != Channel::System {
+        return Err(CoreError::invalid(
+            "invalid_speaker",
+            "Only system-audio speakers can be named",
+        ));
+    }
+    if let Some(person_id) = person_id {
+        people::get(conn, person_id).await?;
+    }
+    sqlx::query("UPDATE meeting_speakers SET person_id = ? WHERE id = ?")
+        .bind(person_id)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    let meeting = get(conn, &speaker.meeting_id).await?;
+    let segments = current_segments(conn, &meeting).await?;
+    let unnamed: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM meeting_speakers
+         WHERE meeting_id = ? AND channel = 'system' AND person_id IS NULL",
+    )
+    .bind(&meeting.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let done = !meeting.speakers_done
+        && !unnamed
+            .iter()
+            .any(|u| segments.iter().any(|g| g.speaker_id.as_deref() == Some(u)));
+    if done {
+        sqlx::query("UPDATE meetings SET speakers_done = 1, updated_at = ? WHERE id = ?")
+            .bind(now_iso())
+            .bind(&meeting.id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    activity::record(
+        conn,
+        None,
+        "meeting",
+        &meeting.id,
+        "speaker_assigned",
+        json!({ "speakerId": id, "personId": person_id, "speakersDone": done }),
+    )
+    .await?;
+    speaker.person_id = person_id.map(String::from);
+    speaker.lines = lines_for(id, &segments);
+    Ok(speaker)
 }
 
 /// Swap the transcript for the fine pass: every earlier segment is deleted, system

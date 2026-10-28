@@ -4,4 +4,9 @@ import type { Channel } from "./Channel";
 /**
  * Ordinal 0 is the microphone; system-audio speakers are 1..n ("Talare n").
  */
-export type MeetingSpeaker = { id: string, meetingId: string, channel: Channel, ordinal: number, personId: string | null, lines: Array<string>, };
+export type MeetingSpeaker = { id: string, meetingId: string, channel: Channel, ordinal: number, personId: string | null, 
+/**
+ * Up to three of the speaker's longest lines (≥ 4 words) of the current pass,
+ * longest first; filled by `meeting_get`.
+ */
+lines: Array<string>, };

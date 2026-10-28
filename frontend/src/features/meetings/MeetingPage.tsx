@@ -19,6 +19,7 @@ import { durationLabel, formatWhen, meetingTitle } from './format';
 import { StatusChip } from './MeetingsPage';
 import { NotesEditor } from './NotesEditor';
 import { Transcript } from './Transcript';
+import { needsWhoIsWho, WhoIsWho } from './WhoIsWho';
 
 /** The title as a button; click to edit. Enter/blur saves, Esc cancels, empty clears it. */
 function EditableTitle({ meeting }: { meeting: Meeting }) {
@@ -90,6 +91,7 @@ export function MeetingPage({ detail }: { detail: MeetingDetail }) {
           <Trash2 aria-hidden className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
       </PageHeader>
+      {needsWhoIsWho(meeting, speakers) && <WhoIsWho meeting={meeting} speakers={speakers} people={people ?? []} />}
       <div className="flex flex-col gap-0.5 px-6 pt-3 text-fg-muted">
         <p className="tabular-nums">
           {formatWhen(meeting.startedAt, i18n.language)} · {durationLabel(meeting.startedAt, meeting.endedAt, t)}

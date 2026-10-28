@@ -333,6 +333,18 @@ impl Store {
     pub async fn meeting_update(&self, id: String, input: UpdateMeetingInput) -> Result<Meeting> {
         tx!(self, |c| meetings::update(c, &id, &input).await?)
     }
+    pub async fn speaker_assign(
+        &self,
+        id: String,
+        person_id: Option<String>,
+    ) -> Result<MeetingSpeaker> {
+        tx!(self, |c| meetings::assign_speaker(
+            c,
+            &id,
+            person_id.as_deref()
+        )
+        .await?)
+    }
     pub async fn meeting_delete(&self, id: String) -> Result<()> {
         tx!(self, |c| meetings::delete(c, &id).await?)
     }

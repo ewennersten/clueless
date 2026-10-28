@@ -154,6 +154,7 @@ export const cluelessMockHandlers: Handlers = {
   meetings_list: (a) => query((c) => c.meetings_list(a)),
   meeting_get: (a) => query((c) => c.meeting_get(a)),
   meeting_update: (a) => mutate((c) => c.meeting_update(a)),
+  speaker_assign: (a) => mutate((c) => c.speaker_assign(a)),
   meeting_delete: (a) => mutate((c) => c.meeting_delete(a)),
   meetings_search: (a) => query((c) => c.meetings_search(a)),
   // recording
@@ -354,6 +355,12 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   check(c.meetings_search({ query: 'exporten', limit: null })[0]?.title === 'Veckomöte', 'search covers the notes');
   check(c.meetings_search({ query: 'offert grov', limit: null }).length === 0, 'search needs every word in one row');
   check(c.meetings_search({ query: '  ', limit: null }).length === 0, 'a blank query finds nothing');
+  check(m.speakers[1].lines.join() === 'Offerten skickas på fredag' && m.speakers[0].lines.length === 0, 'speakers carry their lines of four words or more');
+  expectCode(() => c.speaker_assign({ id: m.speakers[0].id, personId: null }), 'invalid_speaker');
+  expectCode(() => c.speaker_assign({ id: m.speakers[1].id, personId: 'missing' }), 'not_found');
+  check(!m.meeting.speakersDone, 'Who is who is open until the speakers are named');
+  c.speaker_assign({ id: m.speakers[1].id, personId: c.person_get_me({}).id });
+  check(c.meeting_get({ id: m.meeting.id }).meeting.speakersDone, 'naming the last speaker finishes Who is who');
   expectCode(() => c.meeting_update({ id: m.meeting.id, input: { language: ' ' } }), 'language_required');
   expectCode(() => c.meeting_get({ id: 'missing' }), 'not_found');
   const renamed = c.meeting_update({ id: m.meeting.id, input: { title: null, notesMd: 'Nytt' } });
