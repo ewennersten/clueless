@@ -32,7 +32,7 @@ const MEETING_MODELS: ModelStatus[] = [
 const BUILTIN_MODELS = [
   { name: 'qwen3.5:9b', display_name: 'Qwen 3.5 9B', status: { type: 'not_downloaded' }, size_mb: 5417 },
   { name: 'gemma4:12b', display_name: 'Gemma 4 12B (Recommended)', status: { type: 'available' }, size_mb: 6653 },
-  { name: 'qwen3.5:4b', display_name: 'Qwen 3.5 4B (High Quality)', status: { type: 'available' }, size_mb: 2614 },
+  { name: 'qwen3.5:4b', display_name: 'Qwen 3.5 4B (small, below the quality gate)', status: { type: 'available' }, size_mb: 2614 },
 ];
 
 let summaryConfig = { provider: 'builtin-ai', model: 'gemma4:12b', whisperModel: '', ollamaEndpoint: null as string | null };

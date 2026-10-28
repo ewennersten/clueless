@@ -64,21 +64,12 @@
             "capabilities": [
                 {
                     "identifier": "main",
-                    "description": "Main window capability with file system and media access",
+                    "description": "Main and quick add windows: app, window, tray, store and notification access (no file system)",
                     "windows": [
                         "main",
                         "quick-add"
                     ],
                     "permissions": [
-                        "fs:default",
-                        "fs:allow-read-file",
-                        "fs:read-all",
-                        "fs:write-all",
-                        "fs:allow-app-read",
-                        "fs:allow-app-write",
-                        "fs:allow-download-write",
-                        "fs:allow-download-read",
-                        "fs:scope-download",
                         "core:path:default",
                         "core:event:default",
                         "core:window:default",
@@ -91,15 +82,7 @@
                         "core:window:allow-hide",
                         "store:default",
                         "notification:default",
-                        "notification:allow-is-permission-granted",
-                        {
-                            "identifier": "fs:scope",
-                            "allow": [
-                                {
-                                    "path": "$APPDATA/*"
-                                }
-                            ]
-                        }
+                        "notification:allow-is-permission-granted"
                     ]
                 }
             ]

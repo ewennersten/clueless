@@ -328,8 +328,8 @@ or rough.
 ## 5. Architecture
 
 ### Stack
-Tauri 2 + a Rust core, Next.js 14 (static export) + React 18 + Tailwind 3 +
-shadcn/ui + Radix.
+Tauri 2 + a Rust core, Next.js 14 (static export) + React 18 + Tailwind 3 + Radix
+primitives (dialog, popover).
 
 ### Persistence
 - **All persistence goes through Rust**, in SQLite via sqlx migrations. The frontend

@@ -10,7 +10,7 @@ gotchas. Replace it at the end of each phase.
   on-device diarization, "Who's who?", structured extraction with the verbatim-quote
   rule, the inbox, the meeting page, Settings, and the default summary model chosen
   with the evaluation harness. The last commit before the docs removed the legacy code
-  nothing used (see "Cleanup").
+  nothing used (see "Cleanup done").
 - **Next:** the maintainer's manual check on a real ~1-hour Swedish meeting (below).
   Its results may change two defaults (fine model, diarization threshold). Phase 3
   doesn't start until the maintainer says go.
@@ -56,27 +56,34 @@ gotchas. Replace it at the end of each phase.
   desktop-only commands are stubbed in `mocks/tauri/core.ts`.
 - **Tray:** recording icon and tooltip, the inbox count, start/pause/resume/stop.
 
-## Cleanup (Task 24, maintainer: "rensa upp allt som inte används")
-Removed after proving nothing calls them (no `invoke` in `frontend/src`, no Rust
-caller): the Whisper/Parakeet query commands (only init and download stay), parallel
-processing and system monitor, the Meetily notification manager (one
-`notifications::meeting_ready` helper stays; on desktop the plugin needs no permission
-call), console utils, level monitoring, system-audio detection and its commands,
-permission commands, audio backend commands, the playback monitor, transcript config
-commands and `transcript_settings` access (the table stays), templates and the summary
-processor, the audio file decoder (and `symphonia`), the post processor, Ollama
-pull/delete/context and its metadata cache, `open_external_url`,
-`set_language_preference`, `utils.rs`, and the uncompiled `audio_v2/`,
-`system_audio_stream.rs` and `_stderr_suppressor.rs`. Unused crates (`bytemuck`,
-`dashmap`, `rand`, `rayon`, `whatlang`, `dasp`, dev-only `criterion`, `infer`,
-`memory-stats`, `strsim`, `futures`, `tracing-subscriber`) and npm packages
-(BlockNote, TipTap, eleven Radix packages, `radix-ui`, form, markdown, date and
-class helpers, `@tauri-apps/plugin-fs`/`-notification`, `react-test-renderer`,
-`concurrently`, `wait-on`, `@types/bun`) are gone, with the ProseMirror overrides and
-aliases. The summary catalog keeps Gemma 4 12B, Qwen 3.5 9B and Qwen 3.5 4B; Qwen 3.5
-2B, Qwen 3.6 35B-A3B and Gemma 3 1B/4B were removed. Model files on disk were **not**
-touched; the list of files that are no longer needed is in the Task 24 report and goes
-to the maintainer.
+## Cleanup done (2026-10-28, maintainer: "rensa upp allt som inte används")
+- **Code:** every command nothing invokes was removed with the modules only it used:
+  the Whisper/Parakeet query commands (init and download stay), parallel processing
+  and system monitor, the Meetily notification manager (`notifications::meeting_ready`
+  stays; on desktop the plugin needs no permission call), console utils, level
+  monitoring, system-audio detection, permission and audio-backend commands, the
+  playback monitor, transcript-config commands (the `transcript_settings` table stays),
+  summary templates and the old summary processor, the audio file decoder, the post
+  processor, Ollama pull/delete/context, `open_external_url`,
+  `set_language_preference`, `utils.rs`, and the never-compiled `audio_v2/`,
+  `system_audio_stream.rs`, `_stderr_suppressor.rs`.
+- **Rust crates:** `symphonia`, `bytemuck`, `dashmap`, `rand`, `rayon`, `whatlang`,
+  `dasp`, `tauri-plugin-fs` (with the `fs:*` capability permissions, never used);
+  dev-only `criterion`, `infer`, `memory-stats`, `strsim`, `futures`,
+  `tracing-subscriber`.
+- **npm:** BlockNote, TipTap (and the ProseMirror overrides/aliases), eleven unused
+  Radix packages, `radix-ui`, form/markdown/date/class helpers,
+  `@tauri-apps/plugin-fs`/`-notification`, `react-test-renderer`, `concurrently`,
+  `wait-on`, `@types/bun`; the orphan `components.json`.
+- **Summary catalog:** keeps Gemma 4 12B, Qwen 3.5 9B and Qwen 3.5 4B; removed Qwen 3.5
+  2B, Qwen 3.6 35B-A3B and Gemma 3 1B/4B.
+- **Model files deleted** (maintainer approved) from
+  `~/Library/Application Support/io.github.ewennersten.clueless/models/summary/`:
+  `Qwen3.8-27B-UD-Q4_K_M.gguf` (15.3 GiB), `Qwen3.6-35B-A3B-UD-Q4_K_M.gguf` (20.6 GiB),
+  `Qwen3.5-9B-Q4_K_M.gguf` (5.3 GiB), `Qwen3.5-4B-Q4_K_M.gguf` (2.6 GiB) — 43.8 GiB.
+  Only `gemma-4-12b-it-qat-q4_0.gguf` remains. The build's scratch copies of models,
+  test audio and harness runs were deleted too.
+
 
 ## Deviations from the design, with the rulings behind them
 - **R5** the recording timer counts wall-clock time, pauses included ("Paused" is shown).
@@ -106,14 +113,17 @@ to the maintainer.
 - Process rulings (R1–R4, R6, R18) only affected how tasks were split and reviewed.
 
 ## Manual checks (maintainer, on a real ~1-hour Swedish meeting)
+**Before you start:** open Settings → Summary model and switch to **Gemma 4 12B**. The
+configured model is still `qwen3.5:4b`, whose file was deleted, so **every analysis
+fails until you switch**.
+
 Already installed in `~/Library/Application Support/io.github.ewennersten.clueless/models/`:
 Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
 
 0. Rebuild and copy the sidecar first (it changed in phase 2, see Gotchas), then
    `pnpm --dir frontend tauri:dev`.
-1. **Settings → Summary model:** switch the model to **Gemma 4 12B** (the DB still has
-   `qwen3.5:4b`, which didn't pass the gate). Check that Settings → Models shows the
-   Swedish live and fine models as downloaded.
+1. Settings → Summary model shows Gemma 4 12B as selected and downloaded; Settings →
+   Models shows the Swedish live and fine models as downloaded.
 2. Use headphones if you can. Record with **⌥⌘R** (or the tray, or "Record" on
    Meetings), write a few notes during the meeting, stop with ⌥⌘R. Note the stop time.
 3. Check:
@@ -141,6 +151,16 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
 
 ## Open items / follow-ups
 - The manual check above; the KB-Whisper style is revisited after it.
+- **Windows was not compiled** after the cleanup (macOS only). The deleted modules had
+  no `cfg(windows)` users left that grep could find, but a Windows build is unverified.
+- Crates kept although no code names them: `tauri-plugin-log` and `objc`,
+  `core-graphics` (macOS target deps from Meetily; possibly needed transitively or by
+  macro use, not checked), and `esaxx-rs` (a direct dependency so the
+  `[patch.crates-io]` fork with the dynamic MSVC link applies on Windows). Worth one
+  careful pass with a Windows build.
+- An install whose saved summary model was removed from the catalog (`gemma3:1b`,
+  `gemma3:4b`, `qwen3.5:2b`, `qwen3.6:35b-a3b`) gets "Unknown model" from the analysis,
+  with no fallback to an available model; the user must pick a model in Settings.
 - Deferred minors worth knowing (the notable ones from the build's review ledger):
   - Ollama: `num_ctx` is not set for the ~12k-character chunks, so a small Ollama
     context may truncate; Ollama's `format` was never tried against a real server.

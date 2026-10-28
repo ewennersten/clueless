@@ -12,7 +12,8 @@ PRs/issues against it.
 
 ## Stack and layout
 
-Tauri 2 + Rust, Next.js 14 (static export) + React 18 + Tailwind 3 + shadcn/ui + Radix.
+Tauri 2 + Rust, Next.js 14 (static export) + React 18 + Tailwind 3 + Radix primitives
+(dialog, popover).
 
 ```
 crates/clueless-core/     Domain model + persistence (no Tauri/audio deps)
@@ -55,7 +56,8 @@ cargo clippy --workspace --all-targets
 cargo fmt -p clueless-core       # not --all: the legacy app crate is unformatted
 ```
 
-pnpm 11 is required (`packageManager`); overrides live in `frontend/pnpm-workspace.yaml`.
+pnpm 11 is required (`packageManager`); pnpm settings (and any overrides) live in
+`frontend/pnpm-workspace.yaml`.
 
 ## Architecture rules
 

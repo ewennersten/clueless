@@ -196,7 +196,7 @@ pub fn get_available_models() -> Vec<ModelDef> {
         },
         ModelDef {
             name: "qwen3.5:4b".to_string(),
-            display_name: "Qwen 3.5 4B (High Quality)".to_string(),
+            display_name: "Qwen 3.5 4B (small, below the quality gate)".to_string(),
             gguf_file: "Qwen3.5-4B-Q4_K_M.gguf".to_string(),
             template: "qwen3.5_nonthinking".to_string(),
             download_url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf".to_string(),
@@ -330,7 +330,7 @@ mod tests {
     #[test]
     fn qwen35_models_are_registered_with_expected_metadata() {
         let qwen_4b = get_model_by_name("qwen3.5:4b").expect("qwen 4b model should exist");
-        assert_eq!(qwen_4b.display_name, "Qwen 3.5 4B (High Quality)");
+        assert_eq!(qwen_4b.display_name, "Qwen 3.5 4B (small, below the quality gate)");
         assert_eq!(qwen_4b.gguf_file, "Qwen3.5-4B-Q4_K_M.gguf");
         assert_eq!(qwen_4b.template, "qwen3.5_nonthinking");
         assert_eq!(

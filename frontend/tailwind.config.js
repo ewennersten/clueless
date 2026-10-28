@@ -18,7 +18,8 @@ module.exports = {
   			display: ['var(--font-display)']
   		},
   		// Every color is a token (CSS variable in src/app/globals.css). Use the
-  		// semantic names in new code; the shadcn names exist for the ui/ components.
+  		// semantic names in new code; the shadcn-style names (background, border, …)
+  		// only back the base styles in globals.css.
   		colors: {
   			canvas: 'var(--canvas)',
   			surface: {
