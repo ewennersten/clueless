@@ -1,6 +1,5 @@
 // src/audio/mod.rs
 pub mod audio_processing;
-pub mod ffmpeg;
 pub mod vad;
 
 // Modularized device management

@@ -15,7 +15,7 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [x] Rebrand to Clueless (product name, bundle id, tray, icons, README, privacy policy, license)
 - [x] Audio is not saved by default (`auto_save = false`; replaced in phase 2 by temporary audio only)
 - [x] Remove unused editor dependencies (Remirror, TipTap extras)
-- [x] ffmpeg from the official source (minimal LGPL build on macOS, pinned BtbN builds elsewhere); no runtime download
+- [x] ffmpeg from the official source (minimal LGPL build on macOS, pinned BtbN builds elsewhere); no runtime download — removed entirely in phase 2, nothing called it
 - [x] Docs: SPEC, ROADMAP, NETWORK, CLAUDE.md
 - [x] `clueless-core` crate: migrations, repositories and services for boards, columns, tasks, board membership, properties and options, property values, checklist, comments, people, activity log
 - [x] FTS5 search over tasks

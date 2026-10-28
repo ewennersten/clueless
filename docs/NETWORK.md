@@ -50,8 +50,6 @@ None. The only link in the app is the model licenses file, which is bundled
 |---|---|
 | `index.crates.io`, `static.crates.io` | Rust crates |
 | `github.com` | Git dependencies: `yury/cidre` (macOS audio), `emotechlab/silero-rs` (VAD) |
-| `ffmpeg.org` | macOS: the official, PGP-signed ffmpeg source release (pinned version and SHA-256), compiled once by `frontend/src-tauri/build/ffmpeg.rs` into a minimal LGPL build and cached in `frontend/src-tauri/binaries/` |
-| `github.com/BtbN/FFmpeg-Builds` | Windows/Linux only: the LGPL ffmpeg builds ffmpeg.org links to, pinned by release and SHA-256. BtbN prunes old dated releases; refresh the pin in `build/ffmpeg.rs` if it 404s |
 | `github.com/microsoft/onnxruntime` | ONNX Runtime DLLs for Windows builds only (`build/onnxruntime.rs`) |
 | `cdn.pyke.io` | Prebuilt ONNX Runtime for the `ort` crate (macOS/Linux) |
 | `registry.npmjs.org` | npm packages (pnpm) |
@@ -60,5 +58,4 @@ None. The only link in the app is the model licenses file, which is bundled
 Fonts are vendored in `frontend/src/app/fonts/` (Bricolage Grotesque and Instrument
 Sans, SIL OFL 1.1), so neither the build nor the app contacts a font host.
 
-ffmpeg is never downloaded at runtime: the app only uses the bundled sidecar, or a
-system ffmpeg already on PATH.
+ffmpeg is not used at all: the build no longer fetches it and the app bundles none.

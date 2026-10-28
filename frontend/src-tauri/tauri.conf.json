@@ -105,8 +105,7 @@
             "icons/icon.ico"
         ],
         "externalBin": [
-            "binaries/llama-helper",
-            "binaries/ffmpeg"
+            "binaries/llama-helper"
         ],
         "macOS": {
             "entitlements": "entitlements.plist",
