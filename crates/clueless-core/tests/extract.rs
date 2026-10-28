@@ -558,9 +558,104 @@ fn other_speaker_label_is_unknown() {
 }
 
 #[test]
-fn named_owner_matches_alias() {
+fn named_owner_needs_a_mention_near_the_quote() {
     let ctx = ctx();
+    // Me says "jag tar det"; nobody near it mentions Kalle.
     let quote = locate("jag tar det", &ctx).unwrap();
+    assert_eq!(resolve_owner("Kalle", &quote, &ctx), Owner::Unknown);
+    // Mentioned two segments after an unattributed line (s7 → s9): accepted.
+    let mut ctx = self::ctx();
+    ctx.segments
+        .push(segment("s9", None, 26_500, 27_000, "Kalle, hör du?"));
+    let quote = locate("tack för idag allihop", &ctx).unwrap();
+    assert_eq!(
+        resolve_owner("Kalle", &quote, &ctx),
+        Owner::Person("p-karl".into())
+    );
+    // Three segments away is too far: s5 → s6, s7, s9.
+    let quote = locate("jag tar det", &ctx).unwrap();
+    assert_eq!(quote.segment_id.as_deref(), Some("s5"));
+    assert_eq!(resolve_owner("Kalle", &quote, &ctx), Owner::Unknown);
+    // A notes quote looks at its own line only.
+    let quote = locate("boka lokal till workshop", &ctx).unwrap();
+    assert_eq!(resolve_owner("Kalle", &quote, &ctx), Owner::Unknown);
+    ctx.notes_md =
+        "# Möte\n- Ring leverantören om priset\n- Boka lokal till workshop (Kalle)".into();
+    let quote = locate("boka lokal till workshop", &ctx).unwrap();
+    assert_eq!(
+        resolve_owner("Kalle", &quote, &ctx),
+        Owner::Person("p-karl".into())
+    );
+}
+
+#[test]
+fn named_owner_other_than_the_certain_speaker_is_unknown() {
+    let mut ctx = ctx();
+    ctx.segments.push(segment(
+        "s9",
+        None,
+        26_500,
+        27_000,
+        "Annie och Kalle, hör ni?",
+    ));
+    // Karl (Talare 1, named) asks; the model names Annie.
+    let quote = locate("vem startar budgetarbetet", &ctx).unwrap();
+    assert_eq!(resolve_owner("Annie", &quote, &ctx), Owner::Unknown);
+    // His own name is fine.
+    assert_eq!(
+        resolve_owner("Kalle", &quote, &ctx),
+        Owner::Person("p-karl".into())
+    );
+    // An unattributed line has no certain speaker: the mention decides.
+    let quote = locate("tack för idag allihop", &ctx).unwrap();
+    assert_eq!(
+        resolve_owner("Annie", &quote, &ctx),
+        Owner::Person("p-anna".into())
+    );
+}
+
+#[test]
+fn named_speaker_keeps_the_speaker_on_the_suggestion() {
+    let (_, tasks, _) = postprocess(
+        &[chunk(vec![
+            task(
+                "Starta budgeten",
+                "speaker",
+                "",
+                "",
+                "vem startar budgetarbetet",
+            ),
+            task("Ta det", "speaker", "", "", "någon måste skicka offerten"),
+        ])],
+        &ctx(),
+    );
+    let owners: Vec<_> = tasks
+        .iter()
+        .map(|t| {
+            (
+                t.assignee_person_id.as_deref(),
+                t.assignee_speaker_id.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        owners,
+        [(Some("p-karl"), Some("sp-1")), (None, Some("sp-2"))]
+    );
+}
+
+#[test]
+fn named_owner_matches_alias() {
+    let mut ctx = ctx();
+    // Everyone is mentioned on a line nobody is certain to have said.
+    ctx.segments.push(segment(
+        "s10",
+        None,
+        40_000,
+        44_000,
+        "Kalle Karl Svensson Annie Anna Lind och Elias Wennersten fixar listan efteråt",
+    ));
+    let quote = locate("fixar listan efteråt", &ctx).unwrap();
     for (name, want) in [
         ("Kalle", "p-karl"),
         ("kalle", "p-karl"),
@@ -755,11 +850,6 @@ fn repeated_phrase_by_two_speakers_gives_unknown_owner() {
     let quote = locate("jag tar det", &ctx).unwrap();
     assert_eq!(quote.segment_id.as_deref(), Some("s5"));
     assert_eq!(resolve_owner("speaker", &quote, &ctx), Owner::Unknown);
-    // A name still resolves.
-    assert_eq!(
-        resolve_owner("Kalle", &quote, &ctx),
-        Owner::Person("p-karl".into())
-    );
 }
 
 #[test]

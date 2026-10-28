@@ -158,7 +158,10 @@ pub async fn update(
     let mut changes = Changes::new();
     changes.track("title", &before.title, &title);
     changes.track("language", &before.language, &language);
-    changes.track("notesMd", &before.notes_md, &notes_md);
+    // Only the length: the notes must not outlive the meeting in the log.
+    if notes_md != before.notes_md {
+        changes.set("notesMd", json!({ "chars": notes_md.chars().count() }));
+    }
     let speakers_done = input.speakers_done.unwrap_or(before.speakers_done);
     changes.track("speakersDone", &before.speakers_done, &speakers_done);
     if changes.is_empty() {
@@ -180,22 +183,24 @@ pub async fn update(
 }
 
 /// Segments, speakers and search rows cascade; tasks created from the meeting keep
-/// their quote but lose the link (FK `SET NULL`).
+/// their quote but lose the link (FK `SET NULL`). The meeting's and its suggestions'
+/// activity rows go too (they hold titles and edits); only a bare "deleted" stays.
 pub async fn delete(conn: &mut SqliteConnection, id: &str) -> Result<()> {
-    let meeting = get(conn, id).await?;
+    get(conn, id).await?;
+    sqlx::query(
+        "DELETE FROM activity_log
+         WHERE (entity_type = 'meeting' AND entity_id = ?1)
+            OR (entity_type = 'suggestion'
+                AND entity_id IN (SELECT id FROM suggestions WHERE meeting_id = ?1))",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
     sqlx::query("DELETE FROM meetings WHERE id = ?")
         .bind(id)
         .execute(&mut *conn)
         .await?;
-    activity::record(
-        conn,
-        None,
-        "meeting",
-        id,
-        "deleted",
-        json!({ "title": meeting.title }),
-    )
-    .await
+    activity::record(conn, None, "meeting", id, "deleted", json!({})).await
 }
 
 pub async fn set_state(
@@ -358,22 +363,18 @@ pub async fn assign_speaker(
         .bind(id)
         .execute(&mut *conn)
         .await?;
-    // Naming a speaker fills the assignee of their pending suggestions; accepted tasks
-    // and assignees picked by hand stay.
-    let filled = match person_id {
-        Some(person_id) => sqlx::query(
-            "UPDATE suggestions SET assignee_person_id = ?, updated_at = ?
-                 WHERE assignee_speaker_id = ? AND assignee_person_id IS NULL
-                   AND status = 'pending'",
-        )
-        .bind(person_id)
-        .bind(now_iso())
-        .bind(id)
-        .execute(&mut *conn)
-        .await?
-        .rows_affected(),
-        None => 0,
-    };
+    // The speaker's pending suggestions follow the name (unnaming clears them again);
+    // accepted tasks and assignees picked by hand (no speaker) stay.
+    let filled = sqlx::query(
+        "UPDATE suggestions SET assignee_person_id = ?, updated_at = ?
+             WHERE assignee_speaker_id = ? AND status = 'pending'",
+    )
+    .bind(person_id)
+    .bind(now_iso())
+    .bind(id)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
     let meeting = get(conn, &speaker.meeting_id).await?;
     let segments = current_segments(conn, &meeting).await?;
     let unnamed: Vec<String> = sqlx::query_scalar(

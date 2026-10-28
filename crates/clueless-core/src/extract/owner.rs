@@ -1,6 +1,6 @@
-use super::quote::speaker_is_certain;
+use super::quote::{speaker_is_certain, surroundings};
 use super::{normalize, ExtractContext};
-use crate::model::{Channel, Quote, QuoteSource};
+use crate::model::{Channel, Person, Quote, QuoteSource};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Owner {
@@ -12,9 +12,11 @@ pub enum Owner {
 
 /// Who a suggested task is for. `"speaker"` (the quote's speaker commits) is the mic
 /// → Me, a named system speaker → that person, an unnamed one → the speaker. A name
-/// must match exactly one person by display name, first name or alias (any case).
-/// Everything else is `Unknown`: a notes quote, and a quote that spans two speakers
-/// or is said again by someone else, have no certain speaker.
+/// must match exactly one person by display name, first name or alias (any case), and
+/// that person must be mentioned near the quote (see [`surroundings`]); a name other
+/// than the quote's own certain, named speaker is a guess too. Everything else is
+/// `Unknown`: a notes quote, and a quote that spans two speakers or is said again by
+/// someone else, have no certain speaker.
 pub fn resolve_owner(owner: &str, quote: &Quote, ctx: &ExtractContext) -> Owner {
     let name = normalize(owner);
     if name.is_empty() {
@@ -44,21 +46,34 @@ pub fn resolve_owner(owner: &str, quote: &Quote, ctx: &ExtractContext) -> Owner 
             None => Owner::Unknown,
         };
     }
-    let matches: Vec<&str> = ctx
+    let names = |p: &Person| {
+        let full = normalize(&p.display_name);
+        let first = full.split(' ').next().unwrap_or_default().to_string();
+        let aliases = p.aliases.iter().map(|a| normalize(a));
+        [full, first].into_iter().chain(aliases).collect::<Vec<_>>()
+    };
+    let matches: Vec<&Person> = ctx
         .people
         .iter()
-        .filter(|p| {
-            let full = normalize(&p.display_name);
-            full == name
-                || full.split(' ').next() == Some(name.as_str())
-                || p.aliases.iter().any(|a| normalize(a) == name)
-        })
-        .map(|p| p.id.as_str())
+        .filter(|p| names(p).contains(&name))
         .collect();
-    match matches[..] {
-        [id] => Owner::Person(id.to_string()),
-        _ => Owner::Unknown,
+    let [person] = matches[..] else {
+        return Owner::Unknown;
+    };
+    let around = format!(" {} ", surroundings(quote, ctx));
+    let mentioned = names(person)
+        .iter()
+        .any(|n| !n.is_empty() && around.contains(&format!(" {n} ")));
+    let speaker_person = speaker.and_then(|s| match s.channel {
+        Channel::Mic => Some(&ctx.me_person_id),
+        Channel::System => s.person_id.as_ref(),
+    });
+    let someone_else_said_it =
+        speaker_person.is_some_and(|p| p != &person.id) && speaker_is_certain(quote, ctx);
+    if !mentioned || someone_else_said_it {
+        return Owner::Unknown;
     }
+    Owner::Person(person.id.clone())
 }
 
 /// The ordinal in a normalized "talare 2" / "speaker 2".

@@ -51,6 +51,11 @@ impl Changes {
         }
     }
 
+    /// Record a change as `value` instead of `{ from, to }` (e.g. without its content).
+    pub fn set(&mut self, field: &str, value: Value) {
+        self.0.insert(field.to_string(), value);
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

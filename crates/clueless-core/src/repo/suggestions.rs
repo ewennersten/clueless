@@ -292,6 +292,16 @@ pub async fn apply_analysis(
         insert_suggestion(conn, meeting_id, &clean, title, &now).await?;
         added += 1;
     }
+    // A speaker named while the analysis ran (its context is a snapshot) still counts.
+    sqlx::query(
+        "UPDATE suggestions SET assignee_person_id =
+             (SELECT person_id FROM meeting_speakers WHERE id = suggestions.assignee_speaker_id)
+         WHERE meeting_id = ? AND status = 'pending'
+           AND assignee_person_id IS NULL AND assignee_speaker_id IS NOT NULL",
+    )
+    .bind(meeting_id)
+    .execute(&mut *conn)
+    .await?;
     activity::record(
         conn,
         None,
@@ -347,6 +357,10 @@ pub async fn update(
     if let Some(Some(person)) = &input.assignee_person_id {
         people::get(conn, person).await?;
     }
+    // Picked by hand: naming the speaker later no longer changes it.
+    let speaker_id = (assignee == before.assignee_person_id)
+        .then(|| before.assignee_speaker_id.clone())
+        .flatten();
     let due_at = input
         .due_at
         .clone()
@@ -369,6 +383,11 @@ pub async fn update(
     changes.track("title", &before.title, &title);
     changes.track("descriptionMd", &before.description_md, &description_md);
     changes.track("assigneePersonId", &before.assignee_person_id, &assignee);
+    changes.track(
+        "assigneeSpeakerId",
+        &before.assignee_speaker_id,
+        &speaker_id,
+    );
     changes.track("dueAt", &before.due_at, &due_at);
     changes.track("boardId", &before.board_id, &board_id);
     if changes.is_empty() {
@@ -376,12 +395,13 @@ pub async fn update(
     }
     sqlx::query(
         "UPDATE suggestions SET title = ?, description_md = ?, assignee_person_id = ?,
-                                due_at = ?, board_id = ?, updated_at = ?
+                                assignee_speaker_id = ?, due_at = ?, board_id = ?, updated_at = ?
          WHERE id = ?",
     )
     .bind(&title)
     .bind(&description_md)
     .bind(&assignee)
+    .bind(&speaker_id)
     .bind(&due_at)
     .bind(&board_id)
     .bind(now_iso())
@@ -453,13 +473,14 @@ pub async fn accept(conn: &mut SqliteConnection, id: &str) -> Result<TaskDetail>
     tasks::detail(conn, &task.id).await
 }
 
-/// Accept every pending suggestion of the meeting that has a usable board; the rest
-/// stay pending.
+/// Accept every pending suggestion of the meeting that has a usable board (not
+/// archived, with a column); the rest stay pending.
 pub async fn accept_all(conn: &mut SqliteConnection, meeting_id: &str) -> Result<Vec<TaskDetail>> {
     meetings::get(conn, meeting_id).await?;
     let ids: Vec<String> = sqlx::query_scalar(
         "SELECT s.id FROM suggestions s JOIN boards b ON b.id = s.board_id
          WHERE s.meeting_id = ? AND s.status = 'pending' AND b.archived_at IS NULL
+           AND EXISTS (SELECT 1 FROM board_columns c WHERE c.board_id = b.id)
          ORDER BY s.quote_start_ms IS NULL, s.quote_start_ms, s.rowid",
     )
     .bind(meeting_id)

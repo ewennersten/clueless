@@ -649,12 +649,18 @@ async fn every_mutation_writes_activity() {
         "suggestions_accept_all",
         s.suggestions_accept_all(m.id.clone())
     );
-    logged!(
-        s,
-        "meeting",
-        "meeting_delete",
-        s.meeting_delete(m.id.clone())
-    );
+    // Deleting a meeting purges its own rows, so the log may shrink: what is left of
+    // the meeting is the one "deleted" row.
+    s.meeting_delete(m.id.clone())
+        .await
+        .expect("meeting_delete");
+    let left: Vec<(String, String)> =
+        sqlx::query_as("SELECT entity_type, action FROM activity_log WHERE entity_id = ?")
+            .bind(&m.id)
+            .fetch_all(s.pool())
+            .await
+            .unwrap();
+    assert_eq!(left, [("meeting".to_string(), "deleted".to_string())]);
 
     // Destructive steps last
     logged!(

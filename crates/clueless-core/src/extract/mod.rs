@@ -25,7 +25,7 @@ pub use quote::locate;
 pub use raw::{ChunkExtraction, RawItem, RawTask, SummaryOutput};
 
 use crate::model::{
-    Board, ItemKind, MeetingSpeaker, NewItem, NewSuggestion, Person, Quote, Segment,
+    Board, Channel, ItemKind, MeetingSpeaker, NewItem, NewSuggestion, Person, Quote, Segment,
 };
 
 /// Everything the rules need about one meeting.
@@ -89,7 +89,16 @@ pub fn postprocess(
             };
             let (assignee_person_id, assignee_speaker_id) =
                 match resolve_owner(&raw.owner, &quote, ctx) {
-                    Owner::Person(id) => (Some(id), None),
+                    // Filled from a named system speaker: the speaker stays, so naming
+                    // them again later moves the assignee along.
+                    Owner::Person(id) => {
+                        let speaker = ctx.speakers.iter().find(|s| {
+                            s.channel == Channel::System
+                                && quote.speaker_id.as_ref() == Some(&s.id)
+                                && s.person_id.as_ref() == Some(&id)
+                        });
+                        (Some(id), speaker.map(|s| s.id.clone()))
+                    }
                     Owner::Speaker(id) => (None, Some(id)),
                     Owner::Unknown => (None, None),
                 };

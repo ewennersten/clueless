@@ -275,9 +275,13 @@ function roundHalfAway(n: number): number {
 
 /** Collects `{ field: { from, to } }` for an `updated` entry (activity::Changes). */
 class Changes {
-  private readonly map: Record<string, { from: unknown; to: unknown }> = {};
+  private readonly map: Record<string, unknown> = {};
   track(field: string, from: unknown, to: unknown) {
     if (!jsonEqual(from, to)) this.map[field] = { from: from ?? null, to: to ?? null };
+  }
+  /** A change recorded as `value` instead of `{ from, to }` (e.g. without its content). */
+  set(field: string, value: unknown) {
+    this.map[field] = value;
   }
   isEmpty() {
     return Object.keys(this.map).length === 0;
@@ -1064,6 +1068,12 @@ export class Engine {
         updatedAt: now,
       });
       added += 1;
+    }
+    // A speaker named while the analysis ran still counts.
+    for (const s of db.suggestions) {
+      if (s.meetingId === meetingId && s.status === 'pending' && s.assigneePersonId === null && s.assigneeSpeakerId !== null) {
+        s.assigneePersonId = db.meetingSpeakers.find((sp) => sp.id === s.assigneeSpeakerId)?.personId ?? null;
+      }
     }
     this.record(null, 'meeting', meetingId, 'analysis_applied', {
       items: analysis.items.length,
@@ -1947,7 +1957,8 @@ export function commands(e: Engine): CommandImpl {
       const changes = new Changes();
       changes.track('title', before.title, title);
       changes.track('language', before.language, language);
-      changes.track('notesMd', before.notesMd, notesMd);
+      // Only the length: the notes must not outlive the meeting in the log.
+      if (notesMd !== before.notesMd) changes.set('notesMd', { chars: [...notesMd].length });
       const speakersDone = input?.speakersDone ?? before.speakersDone;
       changes.track('speakersDone', before.speakersDone, speakersDone);
       if (changes.isEmpty()) return out(before);
@@ -1962,12 +1973,10 @@ export function commands(e: Engine): CommandImpl {
       if (speaker.channel !== 'system') fail('invalid_speaker', 'Only system-audio speakers can be named');
       if (personId !== null) e.person(personId);
       speaker.personId = personId;
-      // Naming a speaker fills the assignee of their pending suggestions; accepted tasks and assignees picked by hand stay.
-      if (personId !== null) {
-        for (const s of db.suggestions) {
-          if (s.assigneeSpeakerId === id && s.assigneePersonId === null && s.status === 'pending') {
-            Object.assign(s, { assigneePersonId: personId, updatedAt: e.now() });
-          }
+      // The speaker's pending suggestions follow the name; accepted tasks and assignees picked by hand (no speaker) stay.
+      for (const s of db.suggestions) {
+        if (s.assigneeSpeakerId === id && s.status === 'pending') {
+          Object.assign(s, { assigneePersonId: personId, updatedAt: e.now() });
         }
       }
       const meeting = e.meeting(speaker.meetingId);
@@ -1985,6 +1994,11 @@ export function commands(e: Engine): CommandImpl {
     // Segments, speakers, decisions and suggestions cascade; tasks created from the meeting keep their quote but lose the link.
     meeting_delete: ({ id }) => {
       const meeting = e.meeting(id);
+      // Its own and its suggestions' activity rows go too; only a bare "deleted" stays.
+      const suggestionIds = new Set(db.suggestions.filter((s) => s.meetingId === id).map((s) => s.id));
+      db.activity = db.activity.filter(
+        (a) => !((a.entityType === 'meeting' && a.entityId === id) || (a.entityType === 'suggestion' && suggestionIds.has(a.entityId))),
+      );
       db.meetings.splice(db.meetings.indexOf(meeting), 1);
       db.meetingSpeakers = db.meetingSpeakers.filter((s) => s.meetingId !== id);
       db.segments = db.segments.filter((s) => s.meetingId !== id);
@@ -1992,7 +2006,7 @@ export function commands(e: Engine): CommandImpl {
       db.suggestions = db.suggestions.filter((s) => s.meetingId !== id);
       delete db.analyses[id];
       for (const task of db.tasks.filter((t) => t.sourceMeetingId === id)) task.sourceMeetingId = null;
-      e.record(null, 'meeting', id, 'deleted', { title: meeting.title });
+      e.record(null, 'meeting', id, 'deleted', {});
       return null;
     },
 
@@ -2136,14 +2150,17 @@ export function commands(e: Engine): CommandImpl {
       if (input?.boardId != null && e.board(input.boardId).archivedAt !== null) {
         fail('board_archived', 'Cannot suggest an archived board');
       }
+      // Picked by hand: naming the speaker later no longer changes it.
+      const speakerId = assignee === before.assigneePersonId ? before.assigneeSpeakerId : null;
       const changes = new Changes();
       changes.track('title', before.title, title);
       changes.track('descriptionMd', before.descriptionMd, descriptionMd);
       changes.track('assigneePersonId', before.assigneePersonId, assignee);
+      changes.track('assigneeSpeakerId', before.assigneeSpeakerId, speakerId);
       changes.track('dueAt', before.dueAt, dueAt);
       changes.track('boardId', before.boardId, boardId);
       if (changes.isEmpty()) return out(before);
-      Object.assign(before, { title, descriptionMd, assigneePersonId: assignee, dueAt, boardId, updatedAt: e.now() });
+      Object.assign(before, { title, descriptionMd, assigneePersonId: assignee, assigneeSpeakerId: speakerId, dueAt, boardId, updatedAt: e.now() });
       e.record(null, 'suggestion', id, 'updated', changes.payload());
       return out(before);
     },
@@ -2165,13 +2182,13 @@ export function commands(e: Engine): CommandImpl {
       return out(suggestion);
     },
 
-    // Every pending suggestion with a usable board; the rest stay pending.
+    // Every pending suggestion with a usable board (not archived, with a column); the rest stay pending.
     suggestions_accept_all: ({ meetingId }) => {
       e.meeting(meetingId);
       const ids = db.suggestions
         .map((s, rowid) => ({ s, rowid }))
         .filter(({ s }) => s.meetingId === meetingId && s.status === 'pending' && s.boardId !== null)
-        .filter(({ s }) => e.board(s.boardId as string).archivedAt === null)
+        .filter(({ s }) => e.board(s.boardId as string).archivedAt === null && e.columnsOf(s.boardId as string).length > 0)
         .sort((a, b) => byQuoteTime(a.s.quote, b.s.quote) || a.rowid - b.rowid)
         .map(({ s }) => s.id);
       return out(ids.map((id) => e.detail(e.acceptSuggestion(id))));

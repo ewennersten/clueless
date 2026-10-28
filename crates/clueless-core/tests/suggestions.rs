@@ -736,3 +736,189 @@ async fn apply_analysis_sanitizes_bad_fields() {
     .unwrap();
     assert!(payload.contains("\"skipped\":2"), "{payload}");
 }
+
+/// A meeting with one system speaker ("Talare 1") and a person to name them.
+async fn meeting_with_speaker(s: &Store) -> (Meeting, MeetingSpeaker, Person) {
+    let m = meeting(s).await;
+    s.transcript_replace(
+        m.id.clone(),
+        vec![FineSegment {
+            channel: Channel::System,
+            speaker: Some(1),
+            start_ms: 0,
+            end_ms: 500,
+            text: "jag tar det".into(),
+        }],
+    )
+    .await
+    .unwrap();
+    let speaker = s.meeting_get(m.id.clone()).await.unwrap().speakers[1].clone();
+    let anna = s
+        .person_create(PersonInput {
+            display_name: "Anna".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    (m, speaker, anna)
+}
+
+#[tokio::test]
+async fn speaker_named_during_the_analysis_is_applied() {
+    let s = store().await;
+    let (m, speaker, anna) = meeting_with_speaker(&s).await;
+    // The analysis read the speaker unnamed; the user names them before it is stored.
+    let mut new = suggestion("Ta det", None, quote("jag tar det", 0));
+    new.assignee_speaker_id = Some(speaker.id.clone());
+    s.speaker_assign(speaker.id.clone(), Some(anna.id.clone()))
+        .await
+        .unwrap();
+    s.meeting_apply_analysis(m.id.clone(), analysis(vec![new]))
+        .await
+        .unwrap();
+    let got = pending(&s, &m.id).await.remove(0);
+    assert_eq!(got.assignee_person_id.as_deref(), Some(anna.id.as_str()));
+    assert_eq!(
+        got.assignee_speaker_id.as_deref(),
+        Some(speaker.id.as_str())
+    );
+}
+
+#[tokio::test]
+async fn renaming_a_speaker_moves_its_suggestions() {
+    let s = store().await;
+    let (m, speaker, anna) = meeting_with_speaker(&s).await;
+    let bertil = s
+        .person_create(PersonInput {
+            display_name: "Bertil".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    // Filled from the named speaker: both the person and the speaker are set.
+    let mut named = suggestion("named", None, quote("jag tar det", 0));
+    named.assignee_person_id = Some(anna.id.clone());
+    named.assignee_speaker_id = Some(speaker.id.clone());
+    let mut picked = suggestion("picked", None, quote("jag fixar det", 1000));
+    picked.assignee_speaker_id = Some(speaker.id.clone());
+    s.meeting_apply_analysis(m.id.clone(), analysis(vec![named, picked]))
+        .await
+        .unwrap();
+    let id_of = |all: &[Suggestion], t: &str| all.iter().find(|x| x.title == t).unwrap().clone();
+    let picked = id_of(&pending(&s, &m.id).await, "picked");
+    let me = s.person_get_me().await.unwrap();
+    let edited = s
+        .suggestion_update(
+            picked.id.clone(),
+            UpdateSuggestionInput {
+                assignee_person_id: Some(Some(me.id.clone())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(edited.assignee_speaker_id, None, "picked by hand");
+
+    let assignee = |all: &[Suggestion], t: &str| id_of(all, t).assignee_person_id;
+    s.speaker_assign(speaker.id.clone(), Some(bertil.id.clone()))
+        .await
+        .unwrap();
+    let all = pending(&s, &m.id).await;
+    assert_eq!(assignee(&all, "named"), Some(bertil.id.clone()));
+    assert_eq!(assignee(&all, "picked"), Some(me.id.clone()));
+    s.speaker_assign(speaker.id.clone(), None).await.unwrap();
+    let all = pending(&s, &m.id).await;
+    assert_eq!(assignee(&all, "named"), None, "unnamed again");
+    assert_eq!(assignee(&all, "picked"), Some(me.id));
+}
+
+#[tokio::test]
+async fn accept_all_skips_boards_without_columns() {
+    let s = store().await;
+    let m = meeting(&s).await;
+    let (b, _) = board(&s, "B").await;
+    let empty = s
+        .board_create(CreateBoardInput {
+            name: "Empty".into(),
+            color_key: "signal".into(),
+            columns: vec![],
+            placement: clueless_core::order::Placement::End,
+        })
+        .await
+        .unwrap();
+    s.meeting_apply_analysis(
+        m.id.clone(),
+        analysis(vec![
+            suggestion("no columns", Some(&empty), quote("första", 1000)),
+            suggestion("fine", Some(&b), quote("andra", 2000)),
+        ]),
+    )
+    .await
+    .unwrap();
+    let tasks = s.suggestions_accept_all(m.id.clone()).await.unwrap();
+    let titles: Vec<_> = tasks.iter().map(|t| t.task.title.as_str()).collect();
+    assert_eq!(titles, ["fine"]);
+    let left = pending(&s, &m.id).await;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].title, "no columns");
+}
+
+#[tokio::test]
+async fn deleted_meeting_leaves_no_text_in_the_activity_log() {
+    let s = store().await;
+    let m = meeting(&s).await;
+    s.meeting_update(
+        m.id.clone(),
+        UpdateMeetingInput {
+            title: Some(Some("Hemligt möte".into())),
+            notes_md: Some("hemliga anteckningar om lönerna".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    s.meeting_apply_analysis(
+        m.id.clone(),
+        analysis(vec![suggestion("Ring kunden", None, quote("q", 0))]),
+    )
+    .await
+    .unwrap();
+    let id = pending(&s, &m.id).await.remove(0).id;
+    s.suggestion_update(
+        id,
+        UpdateSuggestionInput {
+            title: Some("Ring kunden om lönerna".into()),
+            description_md: Some(Some("hemlig beskrivning".into())),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    // Notes edits are logged without their text even before the meeting goes.
+    let payloads = || async {
+        sqlx::query_scalar::<_, String>("SELECT payload_json FROM activity_log")
+            .fetch_all(s.pool())
+            .await
+            .unwrap()
+    };
+    assert!(
+        payloads().await.iter().all(|p| !p.contains("anteckningar")),
+        "{:?}",
+        payloads().await
+    );
+
+    s.meeting_delete(m.id.clone()).await.unwrap();
+    for payload in payloads().await {
+        for text in ["Hemligt", "anteckningar", "lönerna", "hemlig beskrivning"] {
+            assert!(!payload.contains(text), "{text:?} in {payload}");
+        }
+    }
+    let deleted: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM activity_log WHERE entity_id = ? AND action = 'deleted'",
+    )
+    .bind(&m.id)
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    assert_eq!(deleted, 1, "the deletion itself is still logged");
+}

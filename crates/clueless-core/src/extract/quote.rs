@@ -83,6 +83,30 @@ pub fn locate(quote: &str, ctx: &ExtractContext) -> Option<Quote> {
     Some(found)
 }
 
+/// Where a named owner must be mentioned to count: the normalized text of the quote's
+/// segments and two on each side (time order), or its notes line.
+pub(crate) fn surroundings(quote: &Quote, ctx: &ExtractContext) -> String {
+    if quote.source == QuoteSource::Notes {
+        let line =
+            (quote.note_line).and_then(|n| ctx.notes_md.lines().nth(usize::try_from(n - 1).ok()?));
+        return line.map(normalize).unwrap_or_default();
+    }
+    let span = evidence_text(&quote.text)
+        .and_then(|normalized| transcript_matches(&normalized, ctx).into_iter().next());
+    let Some(span) = span else {
+        return String::new();
+    };
+    let mut order: Vec<usize> = (0..ctx.segments.len()).collect();
+    order.sort_by_key(|&i| ctx.segments[i].start_ms);
+    let at = |segment: usize| order.iter().position(|&i| i == segment).unwrap_or(0);
+    let (first, last) = (at(span[0]), at(span[span.len() - 1]));
+    order[first.saturating_sub(2)..(last + 3).min(order.len())]
+        .iter()
+        .map(|&i| normalize(&ctx.segments[i].text))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// A transcript quote is one known speaker's words only if every occurrence of it,
 /// over all the segments it spans, is said by that one speaker. Otherwise "the
 /// speaker" of a commitment is a guess.
