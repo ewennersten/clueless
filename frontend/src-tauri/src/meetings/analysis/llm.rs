@@ -75,7 +75,7 @@ impl ConfiguredLlm {
         Self::new(&setting.provider, &setting.model, setting.ollama_endpoint, app_data_dir)
     }
 
-    fn new(
+    pub(crate) fn new(
         provider: &str,
         model: &str,
         ollama_endpoint: Option<String>,

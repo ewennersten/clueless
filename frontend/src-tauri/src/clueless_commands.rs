@@ -103,9 +103,7 @@ commands! {
     // suggestions
     suggestions_list(meeting_id: Option<String>) -> Vec<Suggestion>;
     suggestion_update(id: String, input: UpdateSuggestionInput) -> Suggestion;
-    suggestion_accept(id: String) -> TaskDetail;
-    suggestion_dismiss(id: String) -> ();
-    suggestions_accept_all(meeting_id: String) -> Vec<TaskDetail>;
+    // accept, dismiss and accept all live in meetings::commands (they refresh the tray)
     inbox_count() -> i64;
     // activity and search
     activity_for_task(task_id: String, limit: Option<i64>) -> Vec<ActivityEntry>;

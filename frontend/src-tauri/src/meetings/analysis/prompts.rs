@@ -1,0 +1,101 @@
+//! Instructions for the summary model: in English, with the answer in the meeting's
+//! language. Swedish meetings are never translated.
+
+use clueless_core::model::{Board, Person};
+
+fn language_name(code: &str) -> String {
+    match code {
+        "sv" => "Swedish".into(),
+        "en" => "English".into(),
+        other => format!("the language with ISO code \"{other}\""),
+    }
+}
+
+/// The system prompt for one chunk of the transcript (`Shape::Chunk`).
+pub fn extract(language: &str, people: &[Person], boards: &[Board]) -> String {
+    let lang = language_name(language);
+    let people: Vec<String> = people
+        .iter()
+        .map(|p| match p.aliases.is_empty() {
+            true => p.display_name.clone(),
+            false => format!("{} (also: {})", p.display_name, p.aliases.join(", ")),
+        })
+        .collect();
+    let boards: Vec<String> = boards
+        .iter()
+        .filter(|b| b.archived_at.is_none())
+        .map(|b| b.name.clone())
+        .collect();
+    let list = |names: Vec<String>| match names.is_empty() {
+        true => "(none)".to_string(),
+        false => names.join("; "),
+    };
+    format!(
+        r#"You extract decisions, open questions and tasks from one part of a meeting. Each transcript line is "[mm:ss] Name: text". Notes the user wrote follow "Anteckningar:".
+
+Answer with JSON only, in the required shape. Write "summary", "text", "title" and "description" in {lang}. Never translate.
+
+Evidence
+- Every decision, question and task has a "quote": words copied character for character from the text of one transcript line (never the time stamp or the name) or from one line of the notes.
+- Never paraphrase, translate, shorten inside or correct the quote. Copy a full clause, typically 6 words or more, long enough to be unique in the meeting.
+- Only what was said or written. If you cannot quote it, leave it out.
+
+Tasks
+- One task per commitment: someone commits to doing something, or is explicitly given the work. Tasks are for everyone in the meeting, not only the user.
+- Vague talk without a commitment gives no task: "vi borde kanske…", "det vore bra om…", "man skulle kunna…".
+- "title": the work in a few words, in {lang}.
+- "description": "" unless the quote holds details the title lacks.
+- "owner": "speaker" only when the person saying the quote commits themselves ("jag tar det", "jag skickar…"), whatever name their line shows (also "Talare 2"); a name from People only when that person is explicitly given the work by name; otherwise "". Never a speaker label.
+- "due": only a date or weekday as it was said ("på fredag", "4 november"); otherwise "".
+- "board": a name from Boards only when the topic clearly matches it; otherwise "".
+
+Decisions: only explicit agreements ("vi bestämmer att…", "då kör vi på…").
+Open questions: only questions asked in the meeting that were left unanswered.
+
+"summary": 2–4 sentences on what this part covered, in {lang}, with nothing that is not in the text.
+
+When nothing qualifies, return empty lists. An empty list is better than a guess.
+
+People: {people}
+Boards: {boards}"#,
+        people = list(people),
+        boards = list(boards),
+    )
+}
+
+/// The system prompt that joins the parts' summaries (`Shape::Summary`).
+pub fn summarize(language: &str) -> String {
+    let lang = language_name(language);
+    format!(
+        r#"You write the summary of a whole meeting from the summaries of its parts, given in order. Write 2–4 sentences in {lang}. Never translate. Use only what the part summaries say: no new facts, names, dates or numbers. Answer with JSON only: {{"summary": "..."}}."#
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn person(name: &str, aliases: &[&str]) -> Person {
+        Person {
+            id: name.into(),
+            display_name: name.into(),
+            organization: None,
+            email: None,
+            aliases: aliases.iter().map(|a| a.to_string()).collect(),
+            notes: None,
+            is_me: false,
+            created_at: String::new(),
+            updated_at: String::new(),
+        }
+    }
+
+    #[test]
+    fn extract_prompt_names_people_boards_and_language() {
+        let prompt = extract("sv", &[person("Anna Berg", &["Annie"]), person("Karl", &[])], &[]);
+        assert!(prompt.contains("in Swedish"));
+        assert!(prompt.contains("People: Anna Berg (also: Annie); Karl"));
+        assert!(prompt.contains("Boards: (none)"));
+        assert!(prompt.contains("character for character"));
+        assert!(summarize("en").contains("in English"));
+    }
+}

@@ -164,6 +164,7 @@ export const cluelessMockHandlers: Handlers = {
   recording_pause: (a) => mutate((c) => c.recording_pause(a)),
   recording_resume: (a) => mutate((c) => c.recording_resume(a)),
   recording_status: (a) => query((c) => c.recording_status(a)),
+  meeting_reanalyze: (a) => mutate((c) => c.meeting_reanalyze(a)),
   // suggestions
   suggestions_list: (a) => query((c) => c.suggestions_list(a)),
   suggestion_update: (a) => mutate((c) => c.suggestion_update(a)),
@@ -482,6 +483,7 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   expectCode(() => c.recording_start({ language: 'en' }), 'already_recording');
   c.recording_pause({});
   check(c.recording_status({}).paused, 'pause sets the paused flag');
+  expectCode(() => c.meeting_reanalyze({ id: rec.id }), 'busy');
   c.recording_stop({});
   const stopped = c.meeting_get({ id: rec.id }).meeting;
   check(stopped.status === 'ready' && stopped.transcript === 'fine' && stopped.endedAt !== null, 'stop ends the meeting with a canned fine transcript');
@@ -491,6 +493,12 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   check(canned.length === 2 && canned.filter((s) => s.boardId !== null).length === 1, 'stop adds two canned suggestions, one with a board');
   check(canned.every((s) => s.assigneeSpeakerId !== null && s.quote.startMs !== null), 'the canned suggestions carry their speaker and a transcript quote');
   check(c.meeting_get({ id: rec.id }).meeting.summary !== null, 'stop adds a canned summary');
+  c.suggestion_dismiss({ id: canned[0].id });
+  c.meeting_reanalyze({ id: rec.id });
+  const rerun = c.suggestions_list({ meetingId: rec.id });
+  check(rerun.length === 1 && rerun[0].title === canned[1].title, 're-analysis applies the canned analysis again; a dismissed suggestion stays gone');
+  check(c.meeting_get({ id: rec.id }).meeting.status === 'ready', 're-analysis in the browser finishes at once');
+  expectCode(() => c.meeting_reanalyze({ id: 'missing' }), 'not_found');
   passed.push('recording');
 
   return { ok: true, checks: passed };

@@ -76,7 +76,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 9;
+export const MOCK_DB_VERSION = 10;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -108,6 +108,8 @@ export interface MockDb {
   taskCardFields: Record<string, Record<string, boolean>>;
   /** Not a table: the recorder's state (lives in the app process, not the database). */
   recording: RecordingStatus;
+  /** Not a table: meeting id → the canned analysis last applied, which meeting_reanalyze applies again. */
+  analyses: Record<string, Analysis>;
 }
 
 /** Built-in list fields and the ones a list can be grouped by (views.rs). */
@@ -179,6 +181,7 @@ export function emptyDb(clock: Clock): MockDb {
     cardSettings: {},
     taskCardFields: {},
     recording: { meetingId: null, paused: false, startedAt: null },
+    analyses: {},
     people: [
       {
         id: clock.newId(),
@@ -1028,6 +1031,7 @@ export class Engine {
   applyAnalysis(meetingId: string, analysis: Analysis) {
     const db = this.db;
     const meeting = this.meeting(meetingId);
+    db.analyses[meetingId] = analysis;
     Object.assign(meeting, { summary: analysis.summary, analysisError: null, updatedAt: this.now() });
     db.meetingItems = db.meetingItems.filter((i) => i.meetingId !== meetingId);
     db.suggestions = db.suggestions.filter((s) => !(s.meetingId === meetingId && s.status === 'pending'));
@@ -1986,6 +1990,7 @@ export function commands(e: Engine): CommandImpl {
       db.segments = db.segments.filter((s) => s.meetingId !== id);
       db.meetingItems = db.meetingItems.filter((i) => i.meetingId !== id);
       db.suggestions = db.suggestions.filter((s) => s.meetingId !== id);
+      delete db.analyses[id];
       for (const task of db.tasks.filter((t) => t.sourceMeetingId === id)) task.sourceMeetingId = null;
       e.record(null, 'meeting', id, 'deleted', { title: meeting.title });
       return null;
@@ -2083,6 +2088,14 @@ export function commands(e: Engine): CommandImpl {
     },
 
     recording_status: () => out(db.recording),
+
+    // The browser has no queue: the canned analysis is applied again at once and the meeting stays ready.
+    meeting_reanalyze: ({ id }) => {
+      if (e.meeting(id).status === 'recording') fail('busy', 'the meeting is recording');
+      const canned = db.analyses[id];
+      if (canned) e.applyAnalysis(id, canned);
+      return null;
+    },
 
     // --- suggestions (the inbox) --------------------------------------------
 

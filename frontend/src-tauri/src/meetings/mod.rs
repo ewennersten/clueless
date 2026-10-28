@@ -34,6 +34,9 @@ pub fn setup(app: &AppHandle) {
         Err(e) => log::error!("no app cache dir, recording is unavailable: {e}"),
     }
 
+    let tray_app = app.clone();
+    tauri::async_runtime::spawn(async move { crate::tray::refresh_inbox(&tray_app).await });
+
     if let Err(e) = register_shortcut(app, &prefs::load(app).shortcut) {
         log::warn!("recording shortcut: {e}");
     }

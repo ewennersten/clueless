@@ -185,17 +185,13 @@ pub async fn generate_with_builtin(
     }
 
     // Prepare generation request with model-specific sampling parameters
-    let sampling = model_def.sampling.sanitize_for_llama_helper();
+    let sampling = sampling_for(&model_def.sampling, grammar.is_some());
     let request = Request::Generate {
         prompt: formatted_prompt,
         max_tokens: Some(models::DEFAULT_MAX_TOKENS),
         context_size: Some(model_def.context_size),
         model_path: Some(model_path.to_string_lossy().to_string()),
-        temperature: Some(if grammar.is_some() {
-            crate::summary::llm_client::STRUCTURED_TEMPERATURE
-        } else {
-            sampling.temperature
-        }),
+        temperature: Some(sampling.temperature),
         top_k: Some(sampling.top_k),
         top_p: Some(sampling.top_p),
         presence_penalty: Some(sampling.presence_penalty),
@@ -253,6 +249,23 @@ pub async fn generate_with_builtin(
             }
         }
         Response::Error { message } => Err(anyhow!("Sidecar error: {}", message)),
+    }
+}
+
+/// The model's sampling for one request. With a grammar: `STRUCTURED_TEMPERATURE` and
+/// no repetition penalties, which would discourage the verbatim copying quotes need.
+fn sampling_for(preset: &models::SamplingParams, grammar: bool) -> models::SamplingParams {
+    let sampling = preset.sanitize_for_llama_helper();
+    if !grammar {
+        return sampling;
+    }
+    models::SamplingParams {
+        temperature: crate::summary::llm_client::STRUCTURED_TEMPERATURE,
+        presence_penalty: 0.0,
+        frequency_penalty: 0.0,
+        repeat_penalty: 1.0,
+        penalty_last_n: 0,
+        ..sampling
     }
 }
 
@@ -341,6 +354,20 @@ mod tests {
         assert!(json.contains("\"frequency_penalty\":0.0"));
         assert!(json.contains("\"repeat_penalty\":1.05"));
         assert!(json.contains("\"penalty_last_n\":256"));
+    }
+
+    #[test]
+    fn grammar_calls_use_neutral_penalties() {
+        let preset = models::SamplingParams::qwen35_summary(vec!["<|im_end|>".into()]);
+        let structured = sampling_for(&preset, true);
+        assert_eq!(structured.temperature, crate::summary::llm_client::STRUCTURED_TEMPERATURE);
+        assert_eq!(
+            (structured.presence_penalty, structured.frequency_penalty, structured.repeat_penalty, structured.penalty_last_n),
+            (0.0, 0.0, 1.0, 0)
+        );
+        assert_eq!((structured.top_k, structured.top_p), (preset.top_k, preset.top_p));
+        assert_eq!(structured.stop_tokens, preset.stop_tokens);
+        assert_eq!(sampling_for(&preset, false), preset.sanitize_for_llama_helper(), "prose keeps the preset");
     }
 
     #[test]

@@ -1,11 +1,46 @@
-//! Recording commands. Errors are `CommandError`s with the codes documented on
-//! [`super::recorder::Recorder`]; the typed client is `frontend/src/lib/api/clueless.ts`.
+//! Recording, re-analysis and the suggestion commands that change the inbox count
+//! (shown in the tray). Errors are `CommandError`s with the codes documented on
+//! [`super::recorder::Recorder`] and the `Store`; the typed client is
+//! `frontend/src/lib/api/clueless.ts`.
 
-use clueless_core::model::{Meeting, RecordingStatus};
+use clueless_core::model::{Meeting, RecordingStatus, TaskDetail};
 use clueless_core::CommandError;
 use tauri::AppHandle;
 
 use super::recorder;
+
+/// "Run analysis again". Errors: `not_found`, `busy` (the meeting is recording).
+#[tauri::command]
+pub async fn meeting_reanalyze(app: AppHandle, id: String) -> Result<(), CommandError> {
+    recorder::reanalyze(&app, id).await
+}
+
+/// The result of a suggestion command, after the tray's inbox count is refreshed.
+async fn with_inbox<T>(app: &AppHandle, name: &str, result: clueless_core::Result<T>) -> Result<T, CommandError> {
+    crate::tray::refresh_inbox(app).await;
+    result.map_err(|e| {
+        log::warn!("{name} failed: {e}");
+        CommandError::from(e)
+    })
+}
+
+#[tauri::command]
+pub async fn suggestion_accept(app: AppHandle, id: String) -> Result<TaskDetail, CommandError> {
+    let result = recorder::store(&app)?.suggestion_accept(id).await;
+    with_inbox(&app, "suggestion_accept", result).await
+}
+
+#[tauri::command]
+pub async fn suggestion_dismiss(app: AppHandle, id: String) -> Result<(), CommandError> {
+    let result = recorder::store(&app)?.suggestion_dismiss(id).await;
+    with_inbox(&app, "suggestion_dismiss", result).await
+}
+
+#[tauri::command]
+pub async fn suggestions_accept_all(app: AppHandle, meeting_id: String) -> Result<Vec<TaskDetail>, CommandError> {
+    let result = recorder::store(&app)?.suggestions_accept_all(meeting_id).await;
+    with_inbox(&app, "suggestions_accept_all", result).await
+}
 
 /// `language` `None` means the default language from the meeting preferences.
 #[tauri::command]
@@ -41,4 +76,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "recording_pause",
     "recording_resume",
     "recording_status",
+    "meeting_reanalyze",
+    "suggestion_accept",
+    "suggestion_dismiss",
+    "suggestions_accept_all",
 ];

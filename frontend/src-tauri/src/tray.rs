@@ -1,8 +1,24 @@
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Manager, Runtime,
 };
+
+/// Pending suggestions, as last read by `refresh_inbox`.
+static INBOX_COUNT: AtomicI64 = AtomicI64::new(0);
+
+/// Re-read the inbox count and rebuild the menu when it changed. Called on every
+/// meeting change and after a suggestion is accepted or dismissed.
+pub async fn refresh_inbox<R: Runtime>(app: &AppHandle<R>) {
+    let Ok(store) = crate::meetings::recorder::store(app) else { return };
+    match store.inbox_count().await {
+        Ok(n) if INBOX_COUNT.swap(n, Ordering::Relaxed) != n => update_tray_menu(app),
+        Ok(_) => {}
+        Err(e) => log::warn!("Tray: inbox count not read: {e}"),
+    }
+}
 
 #[derive(Debug, Clone)]
 pub enum RecordingState {
@@ -38,6 +54,7 @@ fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, item_id: &str) {
         "resume_recording" => pause_recording_handler(app, false),
         "stop_recording" => stop_recording_handler(app),
         "open_window" => focus_main_window(app),
+        "inbox" => show_main_window_at(app, "/inbox"),
         "settings" => show_main_window_at(app, "/settings"),
         "quit" => app.exit(0),
         _ => {}
@@ -177,6 +194,7 @@ fn build_menu<R: Runtime>(
     builder
         .item(&PredefinedMenuItem::separator(app)?)
         .item(&MenuItemBuilder::with_id("open_window", l.open_window).build(app)?)
+        .item(&MenuItemBuilder::with_id("inbox", inbox_label(l, INBOX_COUNT.load(Ordering::Relaxed))).build(app)?)
         .item(&MenuItemBuilder::with_id("settings", l.settings).build(app)?)
         .item(&PredefinedMenuItem::separator(app)?)
         .item(&MenuItemBuilder::with_id("quit", l.quit).build(app)?)
@@ -228,10 +246,16 @@ struct TrayLabels {
     resuming: &'static str,
     stopping: &'static str,
     open_window: &'static str,
+    /// `{n}` is the number of pending suggestions.
+    inbox: &'static str,
     settings: &'static str,
     quit: &'static str,
     /// Tooltip while recording.
     recording: &'static str,
+}
+
+fn inbox_label(labels: &TrayLabels, count: i64) -> String {
+    labels.inbox.replace("{n}", &count.to_string())
 }
 
 const LABELS_EN: TrayLabels = TrayLabels {
@@ -244,6 +268,7 @@ const LABELS_EN: TrayLabels = TrayLabels {
     resuming: "▶ Resuming…",
     stopping: "⏹ Stopping…",
     open_window: "Open Clueless",
+    inbox: "Inbox ({n})",
     settings: "Settings",
     quit: "Quit",
     recording: "Recording…",
@@ -259,6 +284,7 @@ const LABELS_SV: TrayLabels = TrayLabels {
     resuming: "▶ Fortsätter…",
     stopping: "⏹ Stoppar…",
     open_window: "Öppna Clueless",
+    inbox: "Inkorg ({n})",
     settings: "Inställningar",
     quit: "Avsluta",
     recording: "Spelar in…",

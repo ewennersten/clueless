@@ -129,6 +129,7 @@ export interface CluelessCommands {
   recording_pause: Cmd<Record<string, never>, null>;
   recording_resume: Cmd<Record<string, never>, null>;
   recording_status: Cmd<Record<string, never>, RecordingStatus>;
+  meeting_reanalyze: Cmd<Id, null>;
   // suggestions (the inbox); `meetingId: null` lists every meeting
   suggestions_list: Cmd<{ meetingId: string | null }, Suggestion[]>;
   suggestion_update: Cmd<Id & { input: UpdateSuggestionInput }, Suggestion>;
@@ -159,7 +160,7 @@ export const COMMAND_NAMES = [
   'comment_add', 'comment_update', 'comment_delete',
   'people_list', 'person_get_me', 'person_create', 'person_update', 'person_delete',
   'meetings_list', 'meeting_get', 'meeting_update', 'speaker_assign', 'meeting_delete', 'meetings_search',
-  'recording_start', 'recording_stop', 'recording_pause', 'recording_resume', 'recording_status',
+  'recording_start', 'recording_stop', 'recording_pause', 'recording_resume', 'recording_status', 'meeting_reanalyze',
   'suggestions_list', 'suggestion_update', 'suggestion_accept', 'suggestion_dismiss', 'suggestions_accept_all', 'inbox_count',
   'activity_for_task', 'search_tasks',
 ] as const satisfies readonly CommandName[];
@@ -269,6 +270,8 @@ export const clueless = {
     assignSpeaker: (id: string, personId: string | null) => call('speaker_assign', { id, personId }),
     remove: (id: string) => call('meeting_delete', { id }),
     search: (query: string, limit: number | null = null) => call('meetings_search', { query, limit }),
+    /** "Run analysis again": the meeting waits for the queue. Errors: `not_found`, `busy` (recording). */
+    reanalyze: (id: string) => call('meeting_reanalyze', { id }),
   },
   recording: {
     /** Errors: `already_recording`, `model_missing`, `mic_unavailable`, `recording_failed`. */

@@ -12,6 +12,7 @@ use clueless_core::Store;
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::{mpsc, watch};
 
+use super::analysis;
 use super::fine_pass::{self, FineTranscriber};
 use super::recorder::{Notice, Notify};
 use super::temp_audio;
@@ -50,6 +51,7 @@ impl ProcessingQueue {
                     audio_root: temp_audio::root(&cache),
                     transcriber: Arc::new(fine_pass::WhisperFine { app: app.clone() }),
                     diarizer: fine_pass::onnx_diarizer(app.clone()),
+                    llm: analysis::configured_llm(app.clone()),
                     notify: super::recorder::notifier(&app),
                 };
                 tauri::async_runtime::spawn(worker.run(jobs, queue.gate()));
@@ -113,6 +115,7 @@ pub struct Worker {
     pub audio_root: PathBuf,
     pub transcriber: Arc<dyn FineTranscriber>,
     pub diarizer: fine_pass::DiarizerLoader,
+    pub llm: analysis::LlmLoader,
     pub notify: Notify,
 }
 
@@ -169,22 +172,19 @@ impl Worker {
             None
         };
         self.delete_audio(&id);
-        let has_text = match pass {
-            Some(Ok(fine_text)) => fine_text,
-            Some(Err(e)) => {
-                log::warn!("fine pass of {id} failed, the live transcript stays: {e}");
-                let rough = Some(TranscriptQuality::Rough);
-                if self.set_state(&id, MeetingStatus::Processing, rough).await.is_none() {
-                    return; // deleted meanwhile: nothing to analyse
-                }
-                live_text
+        if let Some(Err(e)) = pass {
+            log::warn!("fine pass of {id} failed, the live transcript stays: {e}");
+            let rough = Some(TranscriptQuality::Rough);
+            if self.set_state(&id, MeetingStatus::Processing, rough).await.is_none() {
+                return; // deleted meanwhile: nothing to analyse
             }
-            None => live_text,
-        };
+        }
 
-        if has_text {
-            pause.wait().await;
-            after_transcript(self, &id).await;
+        // Also without a transcript: notes alone are analysed (`analyze` skips an
+        // empty meeting, and one deleted during the pause).
+        pause.wait().await;
+        if let Err(e) = analysis::analyze(&self.store, &self.llm, &id).await {
+            log::warn!("analysis of meeting {id} not stored: {e}");
         }
         if let Some(meeting) = self.set_state(&id, MeetingStatus::Ready, None).await {
             (self.notify)(Notice::Ready(meeting));
@@ -234,9 +234,6 @@ impl Worker {
     }
 }
 
-/// Analysis of the final transcript (Task 19).
-async fn after_transcript(_worker: &Worker, _meeting_id: &str) {}
-
 /// After a crash or quit: no meeting keeps temporary audio, unfinished meetings keep
 /// their live transcript (marked rough unless the fine pass had replaced it) and are
 /// analysed again. Runs before the recorder exists, so no new audio is touched.
@@ -269,6 +266,7 @@ pub async fn sweep(store: &Store, audio_root: &Path, queue: &ProcessingQueue) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::meetings::analysis::tests::FakeLlm;
     use crate::meetings::diarize::{Diarizer, Turn};
     use crate::meetings::fine_pass::tests::speech;
     use crate::meetings::fine_pass::Piece;
@@ -362,6 +360,7 @@ mod tests {
             audio_root: root.clone(),
             transcriber: Arc::new(fake.clone()),
             diarizer: Arc::new(|| Err("no diarization models in tests".into())),
+            llm: Arc::new(|| async { Err::<Arc<dyn analysis::Llm>, _>("no summary model in tests".to_string()) }.boxed()),
             notify,
         };
         Setup { worker, fake, store, root, notices, _tmp: tmp }
@@ -427,13 +426,16 @@ mod tests {
 
     #[tokio::test]
     async fn full_job_replaces_transcript_and_deletes_audio() {
-        let s = setup(false).await;
+        let mut s = setup(false).await;
+        let llm = FakeLlm::new(&[r#"{"summary":"Kort möte.","decisions":[],"questions":[],"tasks":[]}"#]);
+        s.worker.llm = llm.loader();
         let id = meeting(&s, "sv", &speech(12.0), true).await;
         let (_queue, mut gate) = gate();
         s.worker.process(Job::Full(id.clone()), &mut gate).await;
 
         let detail = s.store.meeting_get(id.clone()).await.unwrap();
         assert_eq!(detail.meeting.status, MeetingStatus::Ready);
+        assert_eq!(detail.meeting.summary.as_deref(), Some("Kort möte."), "analysed after the fine pass");
         assert_eq!(detail.meeting.transcript, TranscriptQuality::Fine);
         assert!(!detail.segments.is_empty());
         assert!(detail.segments.iter().all(|seg| seg.pass == Pass::Fine && seg.text == "fint"));

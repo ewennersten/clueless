@@ -346,6 +346,19 @@ impl<C: Capture> Recorder<C> {
         ended.map_err(Into::into)
     }
 
+    /// "Run analysis again": the meeting waits for the queue to analyse its current
+    /// transcript and notes. Errors: `not_found`, `busy` (it is recording).
+    pub async fn reanalyze(&self, store: &Store, id: String) -> Result<(), CommandError> {
+        let meeting = store.meeting_get(id.clone()).await?.meeting;
+        if meeting.status == MeetingStatus::Recording {
+            return Err(error("busy", "the meeting is recording"));
+        }
+        store.meeting_set_state(id.clone(), MeetingStatus::Waiting, None).await?;
+        self.queue.enqueue(Job::AnalysisOnly(id.clone()));
+        (self.notify)(Notice::MeetingChanged(id));
+        Ok(())
+    }
+
     /// Pause or resume. Error: `not_recording`.
     pub async fn set_paused(&self, paused: bool) -> Result<(), CommandError> {
         let mut active = self.active.lock().await;
@@ -414,6 +427,8 @@ pub(crate) fn notifier<R: Runtime>(app: &AppHandle<R>) -> Notify {
     Arc::new(move |notice| match notice {
         Notice::MeetingChanged(meeting_id) => {
             let _ = events.emit(MEETING_CHANGED_EVENT, serde_json::json!({ "meetingId": meeting_id }));
+            let app = events.clone();
+            tauri::async_runtime::spawn(async move { crate::tray::refresh_inbox(&app).await });
         }
         Notice::Status(status) => {
             crate::tray::set_recording_indicator(&events, status.meeting_id.is_some());
@@ -462,6 +477,11 @@ pub async fn stop<R: Runtime>(app: &AppHandle<R>) -> Result<(), CommandError> {
 
 pub async fn set_paused<R: Runtime>(app: &AppHandle<R>, paused: bool) -> Result<(), CommandError> {
     recorder(app)?.recorder.set_paused(paused).await
+}
+
+pub async fn reanalyze<R: Runtime>(app: &AppHandle<R>, id: String) -> Result<(), CommandError> {
+    let store = store(app)?;
+    recorder(app)?.recorder.reanalyze(&store, id).await
 }
 
 pub fn status<R: Runtime>(app: &AppHandle<R>) -> RecordingStatus {
@@ -642,6 +662,22 @@ mod tests {
         let id = s.recorder.start(&s.store, &prefs, None, none_missing).await.unwrap().id;
         s.recorder.stop(&s.store).await.unwrap();
         assert!(!temp_audio::meeting_dir(&s.root, &id).unwrap().exists());
+        assert_eq!(s.jobs.try_recv().unwrap(), Job::AnalysisOnly(id));
+    }
+
+    #[tokio::test]
+    async fn reanalyze_rejects_recording_meeting() {
+        let mut s = setup().await;
+        let id = s.recorder.start(&s.store, &MeetingPrefs::default(), None, none_missing).await.unwrap().id;
+        assert_eq!(s.recorder.reanalyze(&s.store, id.clone()).await.unwrap_err().code, "busy");
+        let missing = uuid::Uuid::new_v4().to_string();
+        assert_eq!(s.recorder.reanalyze(&s.store, missing).await.unwrap_err().code, "not_found");
+
+        s.recorder.stop(&s.store).await.unwrap();
+        assert_eq!(s.jobs.try_recv().unwrap(), Job::Full(id.clone()));
+        s.store.meeting_set_state(id.clone(), MeetingStatus::Ready, None).await.unwrap();
+        s.recorder.reanalyze(&s.store, id.clone()).await.unwrap();
+        assert_eq!(s.store.meeting_get(id.clone()).await.unwrap().meeting.status, MeetingStatus::Waiting);
         assert_eq!(s.jobs.try_recv().unwrap(), Job::AnalysisOnly(id));
     }
 

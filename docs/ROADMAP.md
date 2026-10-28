@@ -47,7 +47,7 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 ## Phase 2 — meetings
 - [ ] Fine pass, diarization and audio deletion (temporary audio, crash-safe cleanup, "never keep audio" option)
 - [ ] Meeting page (summary, decisions, open questions, transcript, notes, extracted tasks)
-- [ ] LLM extraction with structured output (chunk → extract → merge/dedupe → summarize; verbatim quote check)
+- [x] LLM extraction with structured output (chunk → extract → merge/dedupe → summarize; verbatim quote check)
 - [ ] Inbox (per meeting and global; accept onto boards, edit, dismiss, bulk, keyboard triage)
 - [ ] Menu bar status and recording shortcut
 - [ ] Swedish models (KB-Whisper) and per-meeting language
