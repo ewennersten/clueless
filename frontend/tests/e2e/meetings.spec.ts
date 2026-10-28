@@ -216,3 +216,118 @@ test('a meeting still being processed shows the progress line and keeps the note
   await page.reload();
   await expect(page.getByRole('textbox', { name: 'My notes' })).toHaveValue('Written while processing');
 });
+
+test('timestamp highlights the transcript line', async ({ page }) => {
+  await openMeeting(page, 'first');
+  await expect(page.getByRole('heading', { name: 'Summary' })).toBeVisible();
+  await expect(page.getByText('Genomgång av offerten till Region Skåne, onboarding')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Decisions' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Open questions' })).toBeVisible();
+
+  const decision = page.getByRole('listitem').filter({ hasText: 'Två prisalternativ i offerten' });
+  const stamp = decision.getByRole('button', { name: '09:30' });
+  // The quote is the evidence; it is on the stamp for hover and in the accessible description.
+  await expect(stamp).toHaveAttribute('title', /ett med fast pris och ett med pris per användare/);
+  await stamp.click();
+  const line = lines(page).filter({ hasText: 'Då gör vi ett med fast pris' });
+  await expect(line).toHaveAttribute('data-highlight', 'true');
+  await expect(line).toBeInViewport();
+});
+
+test('drawer source opens the meeting at the quote', async ({ page }) => {
+  await page.getByRole('link', { name: /^Inbox/ }).click();
+  const offer = page.getByRole('listitem').filter({ hasText: 'Skicka offerten till Region Skåne' });
+  await offer.getByText('Skicka offerten till Region Skåne', { exact: true }).click();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Open' }).click();
+  const drawer = page.getByRole('complementary', { name: 'Task details' });
+  const link = drawer.getByRole('link', { name: 'From the meeting Veckomöte produkt' });
+  await expect(link).toHaveAttribute('href', /\/meeting\?id=.*&t=724000/);
+  await expect(drawer.getByRole('blockquote')).toContainText('Jag skickar offerten senast fredag.');
+  await link.click();
+  await expect(page).toHaveURL(/\/meeting\?id=.*&t=724000/);
+  const line = lines(page).filter({ hasText: 'Jag skickar offerten senast fredag.' });
+  await expect(line).toHaveAttribute('data-highlight', 'true');
+});
+
+test('re-run analysis replaces pending suggestions', async ({ page }) => {
+  await openMeeting(page, 'first');
+  const waiting = page.getByRole('link', { name: 'Review' });
+  await expect(page.getByText('5 suggestions waiting in the inbox')).toBeVisible();
+  await expect(waiting).toHaveAttribute('href', /\/inbox\?meeting=/);
+
+  // Dismiss one in the inbox; a re-run keeps it dismissed and puts the rest back.
+  await waiting.click();
+  await page.getByRole('listitem').filter({ hasText: 'Skicka offerten till Region Skåne' }).getByText('Skicka offerten till Region Skåne', { exact: true }).click();
+  await page.keyboard.press('Backspace');
+  await page.goBack();
+  await expect(page.getByText('4 suggestions waiting in the inbox')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Run analysis again' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Replaces the summary, decisions and pending suggestions');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Run analysis again' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Run analysis again' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('4 suggestions waiting in the inbox')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Decisions' })).toBeVisible();
+});
+
+test('re-run analysis is disabled while the meeting is processing', async ({ page }) => {
+  await page.evaluate(() => {
+    (window as unknown as { __cluelessMockStopStatus: string }).__cluelessMockStopStatus = 'processing';
+  });
+  await page.getByRole('button', { name: /Record/ }).click();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('status')).toHaveText('Processing…');
+  await expect(page.getByRole('button', { name: 'Run analysis again' })).toBeDisabled();
+});
+
+test('analysis failure shows a warning with re-run', async ({ page }) => {
+  await openMeeting(page, 'first');
+  await page.evaluate(() => {
+    (window as unknown as { __cluelessMockAnalysisError: boolean }).__cluelessMockAnalysisError = true;
+  });
+  await page.getByRole('button', { name: 'Run analysis again' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Run analysis again' }).click();
+  const warning = page.getByRole('alert').filter({ hasText: 'The analysis failed' });
+  await expect(warning).toBeVisible();
+  // The raw error is only a tooltip.
+  await expect(warning).toHaveAttribute('title', /analysis_failed/);
+  await expect(page.getByText('analysis_failed', { exact: false })).toHaveCount(0);
+
+  await page.evaluate(() => {
+    (window as unknown as { __cluelessMockAnalysisError: boolean }).__cluelessMockAnalysisError = false;
+  });
+  await warning.getByRole('button', { name: 'Run analysis again' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Run analysis again' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The analysis failed' })).toHaveCount(0);
+});
+
+test('new person from a search that matches nobody', async ({ page }) => {
+  await openMeeting(page, 'first');
+  const box = whoIsWho(page);
+  const trigger = box.getByRole('button', { name: 'Person for Speaker 2' });
+  await trigger.click();
+  await page.getByRole('textbox', { name: 'Person for Speaker 2' }).fill('Sofia');
+  await expect(page.getByRole('option', { name: 'Erik Johansson' })).toHaveCount(0);
+  await page.getByRole('option', { name: 'New person…' }).click();
+  const name = box.getByRole('textbox', { name: 'Name of the new person' });
+  await expect(name).toHaveValue('Sofia');
+
+  // Esc leaves the field, returns focus to the picker and does not close anything else.
+  await page.keyboard.press('Escape');
+  await expect(name).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(box).toBeVisible();
+
+  await trigger.click();
+  await page.getByRole('textbox', { name: 'Person for Speaker 2' }).fill('Sofia');
+  await page.getByRole('option', { name: 'New person…' }).click();
+  await box.getByRole('textbox', { name: 'Name of the new person' }).fill('Sofia Berg');
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveCount(0);
+  await expect(lines(page).nth(10)).toContainText('Sofia Berg');
+});

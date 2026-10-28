@@ -5,7 +5,7 @@
  * (no audio is kept). Each row has a person picker that can also create a person.
  * Shown until every speaker is named or the user skips.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown } from 'lucide-react';
 
@@ -30,6 +30,9 @@ function SpeakerRow({ speaker, people }: { speaker: MeetingSpeaker; people: Pers
   const mutate = useMutate();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
+  const createdId = useRef<string | null>(null); // made before a failed assign: a retry assigns it instead of making another
+  const trigger = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const label = t('meetings.transcript.speaker', { n: speaker.ordinal });
   const person = people.find((p) => p.id === speaker.personId);
 
@@ -37,15 +40,23 @@ function SpeakerRow({ speaker, people }: { speaker: MeetingSpeaker; people: Pers
   const create = async () => {
     const displayName = name.trim();
     if (!displayName) return;
-    const saved = await mutate(async () => {
-      const created = await clueless.people.create({ displayName, aliases: [] });
-      return clueless.meetings.assignSpeaker(speaker.id, created.id);
-    });
-    if (saved) {
+    if (createdId.current === null) {
+      const created = await mutate(() => clueless.people.create({ displayName, aliases: [] }));
+      if (!created) return;
+      createdId.current = created.id;
+    }
+    if (await assign(createdId.current)) {
+      createdId.current = null;
       setCreating(false);
       setName('');
     }
   };
+  useEffect(() => {
+    if (!creating && restoreFocus.current) {
+      restoreFocus.current = false;
+      trigger.current?.focus();
+    }
+  }, [creating]);
 
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -67,7 +78,14 @@ function SpeakerRow({ speaker, people }: { speaker: MeetingSpeaker; people: Pers
             className="h-7 w-44"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && setCreating(false)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.preventDefault();
+              e.stopPropagation();
+              restoreFocus.current = true;
+              createdId.current = null;
+              setCreating(false);
+            }}
           />
           <Button type="submit" size="sm" variant="primary" disabled={!name.trim()}>
             {t('meetings.whoIsWho.create')}
@@ -78,24 +96,27 @@ function SpeakerRow({ speaker, people }: { speaker: MeetingSpeaker; people: Pers
           label={t('meetings.whoIsWho.pickFor', { speaker: label })}
           allowNone
           selected={person ? [person.id] : []}
-          items={[
-            ...people
-              .filter((p) => !p.isMe)
-              .map((p) => ({
-                id: p.id,
-                label: personName(p, t('people.me')),
-                render: (
-                  <span className="flex items-center gap-1.5">
-                    <Avatar person={p} size={18} />
-                    {personName(p, t('people.me'))}
-                  </span>
-                ),
-              })),
-            { id: NEW_PERSON, label: t('meetings.whoIsWho.newPerson') },
-          ]}
-          onPick={([id]) => (id === NEW_PERSON ? setCreating(true) : void assign(id ?? null))}
+          items={people
+            .filter((p) => !p.isMe)
+            .map((p) => ({
+              id: p.id,
+              label: personName(p, t('people.me')),
+              render: (
+                <span className="flex items-center gap-1.5">
+                  <Avatar person={p} size={18} />
+                  {personName(p, t('people.me'))}
+                </span>
+              ),
+            }))}
+          footer={{ id: NEW_PERSON, label: t('meetings.whoIsWho.newPerson') }}
+          onPick={([id], query) => {
+            if (id !== NEW_PERSON) return void assign(id ?? null);
+            setName(query.trim());
+            setCreating(true);
+          }}
           trigger={
             <button
+              ref={trigger}
               type="button"
               aria-label={t('meetings.whoIsWho.pickFor', { speaker: label })}
               className="flex h-7 items-center gap-1.5 rounded-input border border-line-strong bg-surface-2 pl-2 pr-1.5 hover:border-line-hover"

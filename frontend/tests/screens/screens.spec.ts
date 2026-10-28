@@ -107,7 +107,8 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await open(page, '/meetings?mock=reset');
       await page.getByRole('list', { name: 'Meetings' }).getByRole('link').first().click();
       await expect(page.getByRole('list', { name: 'Transcript' })).toBeVisible();
-      await page.getByRole('searchbox', { name: 'Filter transcript' }).fill('offert');
+      // The analysis on the left; a timestamp marks its line in the transcript.
+      await page.getByRole('button', { name: '09:30' }).click();
     },
   },
   {

@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * A finished meeting, split view: your notes on the left (the analysis arrives with the
- * summary step), the searchable transcript on the right. Rename inline, delete with a
+ * A finished meeting, split view: the analysis, your notes and the inbox link on the left, the
+ * searchable transcript on the right. Rename inline, delete with a
  * confirm.
  */
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -18,7 +18,8 @@ import { clueless } from '@/lib/api/clueless';
 import { durationLabel, formatWhen, meetingTitle } from './format';
 import { StatusChip } from './MeetingsPage';
 import { NotesEditor } from './NotesEditor';
-import { Transcript } from './Transcript';
+import { Transcript, type TranscriptHandle } from './Transcript';
+import { Analysis, InboxLink } from './Analysis';
 import { needsWhoIsWho, WhoIsWho } from './WhoIsWho';
 
 /** The title as a button; click to edit. Enter/blur saves, Esc cancels, empty clears it. */
@@ -69,12 +70,13 @@ function EditableTitle({ meeting }: { meeting: Meeting }) {
 }
 
 export function MeetingPage({ detail }: { detail: MeetingDetail }) {
-  const { meeting, speakers, segments } = detail;
+  const { meeting, speakers, segments, pendingSuggestions } = detail;
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const mutate = useMutate();
   const { data: people } = useCluelessQuery(() => clueless.people.list(), []);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const transcript = useRef<TranscriptHandle>(null);
   const at = Number(useSearchParams().get('t'));
   const waiting = meeting.status === 'waiting' || meeting.status === 'processing';
 
@@ -106,9 +108,12 @@ export function MeetingPage({ detail }: { detail: MeetingDetail }) {
               {t(`meetings.page.${meeting.status}`)}
             </p>
           )}
+          <Analysis detail={detail} onJump={(ms) => transcript.current?.scrollTo(ms)} />
           <NotesEditor key={meeting.id} meeting={meeting} />
+          <InboxLink meetingId={meeting.id} count={pendingSuggestions} />
         </div>
         <Transcript
+          ref={transcript}
           segments={segments}
           speakers={speakers}
           people={people ?? []}

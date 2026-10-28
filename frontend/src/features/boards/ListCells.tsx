@@ -44,6 +44,7 @@ export function Picker({
   selected,
   multiple = false,
   allowNone = false,
+  footer,
   onPick,
   onCloseAutoFocus,
 }: {
@@ -53,7 +54,9 @@ export function Picker({
   selected: string[];
   multiple?: boolean;
   allowNone?: boolean;
-  onPick: (next: string[]) => void;
+  /** Always shown last, whatever the search (e.g. "New person…"); `onPick` gets the search text. */
+  footer?: PickerItem;
+  onPick: (next: string[], query: string) => void;
   /** Where focus goes when the popover closes (default: back to the trigger). */
   onCloseAutoFocus?: (event: Event) => void;
 }) {
@@ -66,9 +69,9 @@ export function Picker({
   const shown = items.filter((i) => i.label.toLowerCase().includes(query.toLowerCase()));
 
   const pick = (id: string | null) => {
-    if (id === null) onPick([]);
-    else if (multiple) onPick(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
-    else onPick([id]);
+    if (id === null) onPick([], query);
+    else if (multiple) onPick(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id], query);
+    else onPick([id], query);
     if (!multiple) setOpen(false);
   };
 
@@ -97,9 +100,10 @@ export function Picker({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && shown[0]) {
+              const first = shown[0] ?? footer;
+              if (e.key === 'Enter' && first) {
                 e.preventDefault();
-                pick(shown[0].id);
+                pick(first.id);
               }
             }}
             className="mb-1 h-[26px] rounded-input border border-line-strong bg-surface-1 px-2 text-[12px] text-fg placeholder:text-fg-subtle focus:border-focus focus-visible:outline-1 focus-visible:outline-offset-0"
@@ -143,6 +147,17 @@ export function Picker({
                 </button>
               );
             })}
+            {footer && (
+              <button
+                type="button"
+                role="option"
+                aria-selected={false}
+                onClick={() => pick(footer.id)}
+                className="flex h-7 shrink-0 items-center gap-2 rounded-input px-1.5 text-left text-fg-muted hover:bg-surface-3"
+              >
+                {footer.render ?? footer.label}
+              </button>
+            )}
           </div>
         </Popover.Content>
       </Popover.Portal>

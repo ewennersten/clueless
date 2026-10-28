@@ -6,6 +6,7 @@
  * field, description, checklist, boards, source, comments and activity.
  */
 import * as Popover from '@radix-ui/react-popover';
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Archive, ArchiveRestore, ChevronDown, Clock, Eye, EyeOff, MessageSquareQuote, Mic, MoreHorizontal, Plus, RotateCcw, Trash2, X } from 'lucide-react';
@@ -23,6 +24,7 @@ import { propertyField, type Field } from '@/features/boards/listFields';
 import { TabShape } from '@/features/boards/FolderTab';
 import { colorKey } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
+import { meetingTitle } from '@/features/meetings/format';
 import { isTypingTarget, useWindowKeydown } from '@/features/keyboard';
 import { Kbd } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
@@ -253,8 +255,10 @@ function AddToBoard({ taskId, available, open, onOpenChange }: { taskId: string;
   );
 }
 
-function Source({ quote }: { quote: string | null }) {
-  const { t } = useTranslation();
+function Source({ quote, meetingId, startMs }: { quote: string | null; meetingId: string | null; startMs: number | null }) {
+  const { t, i18n } = useTranslation();
+  const { data: meetings } = useCluelessQuery(() => (meetingId ? clueless.meetings.list() : Promise.resolve([])), [meetingId]);
+  const meeting = meetingId ? meetings?.find((m) => m.id === meetingId) : undefined;
   return (
     <section aria-labelledby="source-heading" className="flex flex-col gap-1.5">
       <Heading id="source-heading">{t('task.source')}</Heading>
@@ -264,7 +268,16 @@ function Source({ quote }: { quote: string | null }) {
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-surface-4">
               <Mic aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
             </span>
-            <span className="font-semibold">{t('task.fromMeeting')}</span>
+            {meeting ? (
+              <Link
+                href={`/meeting?id=${meeting.id}${startMs === null ? '' : `&t=${startMs}`}`}
+                className="font-semibold hover:underline"
+              >
+                {t('task.fromMeetingTitle', { title: meetingTitle(meeting, t, i18n.language) })}
+              </Link>
+            ) : (
+              <span className="font-semibold">{t('task.fromMeeting')}</span>
+            )}
           </span>
           <blockquote className="rounded-lg bg-surface-1 px-2.5 py-2 leading-[19px]">“{quote}”</blockquote>
         </div>
@@ -565,7 +578,7 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
 
         <Checklist taskId={task.id} items={detail.checklist} headerAction={toggle(CHECKLIST, t('checklist.title'))} />
         <OnBoards taskId={task.id} memberships={detail.memberships} boards={boards} views={views} addOpen={addBoardOpen} onAddOpen={setAddBoardOpen} />
-        <Source quote={task.sourceQuote} />
+        <Source quote={task.sourceQuote} meetingId={task.sourceMeetingId} startMs={task.sourceStartMs} />
         <Comments taskId={task.id} comments={detail.comments} meName={t('people.me')} />
         <ActivityList taskId={task.id} />
         <p className="flex items-center gap-1.5 text-[11px] text-fg-subtle">

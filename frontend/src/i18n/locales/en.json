@@ -167,6 +167,7 @@
     "archivedNote": "This task is archived. Restore it from More actions.",
     "descriptionPlaceholder": "Add a description",
     "deleteComment": "Delete comment",
+    "fromMeetingTitle": "From the meeting {{title}}",
     "fromMeeting": "From a meeting",
     "created": "Created {{when}}",
     "panel": "Task details",
@@ -328,6 +329,21 @@
       "rough": "Rough transcript — the high-accuracy pass failed",
       "waiting": "Waiting to be processed…",
       "processing": "Processing…"
+    },
+    "analysis": {
+      "summary": "Summary",
+      "decisions": "Decisions",
+      "questions": "Open questions",
+      "fromNotes": "from your notes",
+      "none": "No decisions or questions found",
+      "waiting_one": "{{count}} suggestion waiting in the inbox",
+      "waiting_other": "{{count}} suggestions waiting in the inbox",
+      "review": "Review",
+      "rerun": "Run analysis again",
+      "rerunTitle": "Run the analysis again?",
+      "rerunBody": "Replaces the summary, decisions and pending suggestions",
+      "rerunNotReady": "Available when the meeting has been processed",
+      "failed": "The analysis failed"
     },
     "transcript": {
       "title": "Transcript",
@@ -523,6 +539,7 @@
     "invalid_speaker": "Only people on the call can be named, not you.",
     "suggestion_not_pending": "That suggestion has already been handled.",
     "board_required": "Choose a board first.",
+    "busy": "The meeting is still being processed.",
     "suggestion_not_dismissed": "That suggestion was not dismissed."
   },
   "firstRun": {

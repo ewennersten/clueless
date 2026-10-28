@@ -2093,6 +2093,11 @@ export function commands(e: Engine): CommandImpl {
     meeting_reanalyze: ({ id }) => {
       const status = e.meeting(id).status;
       if (status !== 'ready') fail('busy', `the meeting is ${status}`);
+      // Tests: window.__cluelessMockAnalysisError makes the run fail and keeps what was there.
+      if ((globalThis as { __cluelessMockAnalysisError?: boolean }).__cluelessMockAnalysisError) {
+        Object.assign(e.meeting(id), { analysisError: 'analysis_failed: 3 of 3 chunks invalid', updatedAt: e.now() });
+        return null;
+      }
       const canned = db.analyses[id];
       if (canned) e.applyAnalysis(id, canned);
       return null;

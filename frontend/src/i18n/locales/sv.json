@@ -167,6 +167,7 @@
     "archivedNote": "Uppgiften är arkiverad. Återställ den under Fler åtgärder.",
     "descriptionPlaceholder": "Lägg till en beskrivning",
     "deleteComment": "Ta bort kommentar",
+    "fromMeetingTitle": "Från mötet {{title}}",
     "fromMeeting": "Från ett möte",
     "created": "Skapad {{when}}",
     "panel": "Uppgiftsdetaljer",
@@ -328,6 +329,21 @@
       "rough": "Grovt transkript — den noggranna körningen misslyckades",
       "waiting": "Väntar på bearbetning…",
       "processing": "Bearbetar…"
+    },
+    "analysis": {
+      "summary": "Sammanfattning",
+      "decisions": "Beslut",
+      "questions": "Öppna frågor",
+      "fromNotes": "från dina anteckningar",
+      "none": "Inga beslut eller frågor hittades",
+      "waiting_one": "{{count}} förslag väntar i inkorgen",
+      "waiting_other": "{{count}} förslag väntar i inkorgen",
+      "review": "Gå igenom",
+      "rerun": "Kör analysen igen",
+      "rerunTitle": "Köra analysen igen?",
+      "rerunBody": "Ersätter sammanfattning, beslut och väntande förslag",
+      "rerunNotReady": "Går när mötet är färdigbearbetat",
+      "failed": "Analysen misslyckades"
     },
     "transcript": {
       "title": "Transkript",
@@ -523,6 +539,7 @@
     "invalid_speaker": "Bara de andra i samtalet kan namnges, inte du.",
     "suggestion_not_pending": "Förslaget är redan hanterat.",
     "board_required": "Välj en tavla först.",
+    "busy": "Mötet bearbetas fortfarande.",
     "suggestion_not_dismissed": "Förslaget var inte avfärdat."
   },
   "firstRun": {
