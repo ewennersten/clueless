@@ -332,6 +332,7 @@
     },
     "analysis": {
       "summary": "Sammanfattning",
+      "summaryHint": "Genererad sammanfattning – kontrollera mot transkriptet",
       "decisions": "Beslut",
       "questions": "Öppna frågor",
       "goTo": "Gå till {{stamp}} i transkriptet",
@@ -375,7 +376,17 @@
       "notes": "Anteckningar",
       "notesPlaceholder": "Skriv medan du lyssnar…",
       "live": "Direkttranskript",
-      "liveEmpty": "Inget hört än."
+      "liveEmpty": "Inget hört än.",
+      "summaryMissing": "Sammanfattningsmodellen saknas — analysen kan inte köras",
+      "summarySettings": "Öppna inställningar för sammanfattning"
+    },
+    "capture": {
+      "recordingError": "Inspelningen fick ett problem. Transkriptet kan ha luckor.",
+      "micUnavailable": "Ingen mikrofon — bara systemljudet spelas in.",
+      "transcriptionError": "Direkttranskriberingen misslyckades. Några rader kan saknas.",
+      "micRecoveryExhausted": "Mikrofonen försvann och gick inte att återfå. Stoppa och starta inspelningen igen.",
+      "micSwapFailed": "Kunde inte byta till en annan mikrofon när enheten kopplades från.",
+      "transcriptionWarning": "En del av direkttranskriptet gick inte att transkribera."
     }
   },
   "inbox": {

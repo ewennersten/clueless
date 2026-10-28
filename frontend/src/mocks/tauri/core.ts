@@ -85,6 +85,11 @@ const DESKTOP: Record<string, Stub> = {
     { name: 'gemma3:4b', id: 'a2af6cc3eb7f', size: '3.3 GB', modified: '2026-09-02' },
   ],
   ollama_is_local_endpoint: (args) => isLoopback(String(args.endpoint)),
+  // As summary_model_ready (Rust): a built-in model must be downloaded; Ollama is not checked.
+  summary_model_ready: () =>
+    summaryConfig.provider === 'ollama'
+      ? summaryConfig.model !== ''
+      : BUILTIN_MODELS.some((m) => m.name === summaryConfig.model && m.status.type === 'available'),
   builtin_ai_list_models: () => BUILTIN_MODELS,
   builtin_ai_download_model: async (args) => {
     const model = BUILTIN_MODELS.find((m) => m.name === args.modelName);
@@ -103,6 +108,8 @@ const DESKTOP: Record<string, Stub> = {
     { name: 'MacBook Pro Speakers', device_type: 'Output' },
   ],
   get_recording_preferences: () => devicePrefs,
+  // There is no tray in the browser.
+  refresh_tray_menu: () => null,
   set_recording_preferences: (args) => {
     devicePrefs = args.preferences as typeof devicePrefs;
     return null;
@@ -114,8 +121,8 @@ async function mockInvoke(cmd: string, args: Args): Promise<unknown> {
   const stub = DESKTOP[cmd];
   if (stub) return stub(args);
   if (cmd.startsWith('plugin:')) return null;
-  console.debug(`[tauri-mock] no browser stub for command "${cmd}"; returning null`, args);
-  return null;
+  // Loud on purpose: a command without a stub must fail the e2e tests, not answer null.
+  throw new Error(`[tauri-mock] no browser stub for command "${cmd}" (add it to DESKTOP or the Clueless mock)`);
 }
 
 export async function invoke<T>(cmd: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {

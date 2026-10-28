@@ -86,6 +86,7 @@ export function Analysis({ detail, onJump }: { detail: MeetingDetail; onJump: (m
         <section className="flex flex-col gap-1.5">
           <h2 className={H2}>{t('meetings.analysis.summary')}</h2>
           <p className="leading-[1.5] text-fg-muted">{meeting.summary}</p>
+          <p className="text-[12px] text-fg-subtle">{t('meetings.analysis.summaryHint')}</p>
         </section>
       )}
       {decisions.length > 0 && (

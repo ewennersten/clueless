@@ -5,14 +5,16 @@
  * next to the call: the clock, pause and stop, the language, notes that save as you
  * type, and the last live lines.
  */
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pause, Play, Square } from 'lucide-react';
+import { Pause, Play, Square, TriangleAlert } from 'lucide-react';
 
 import type { MeetingDetail } from '@/bindings/MeetingDetail';
 import { useMutate } from '@/features/data';
 import { Button, Field, PageHeader, Select } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
+import { summaryModelReady } from '@/lib/desktop';
 import { elapsedLabel, MEETING_LANGUAGES, meetingTitle } from './format';
 import { StatusChip } from './MeetingsPage';
 import { useNotesSave } from './useNotesSave';
@@ -27,6 +29,22 @@ function useElapsed(startedAt: string) {
   return elapsedLabel(now - Date.parse(startedAt));
 }
 
+/** Checked once per recording view (not on every data refresh): the analysis needs a summary model. */
+function useSummaryReady() {
+  const [ready, setReady] = useState(true);
+  useEffect(() => {
+    let live = true;
+    summaryModelReady().then(
+      (ok) => live && setReady(ok),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return ready;
+}
+
 export function RecordingView({ detail }: { detail: MeetingDetail }) {
   const { meeting, segments } = detail;
   const { t, i18n } = useTranslation();
@@ -37,6 +55,7 @@ export function RecordingView({ detail }: { detail: MeetingDetail }) {
   const [language, setLanguage] = useState(meeting.language);
   const languages = MEETING_LANGUAGES.includes(language) ? MEETING_LANGUAGES : [...MEETING_LANGUAGES, language];
   const paused = recording.status.paused;
+  const summaryReady = useSummaryReady();
 
   const changeLanguage = async (next: string) => {
     const before = language;
@@ -55,6 +74,15 @@ export function RecordingView({ detail }: { detail: MeetingDetail }) {
         <StatusChip status={meeting.status} transcript={meeting.transcript} />
       </PageHeader>
       <div className="mx-auto flex max-w-[720px] flex-col gap-4 px-4 py-4 sm:px-6">
+        {!summaryReady && (
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-warning px-3 py-2 text-warning-fg">
+            <TriangleAlert aria-hidden className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <span className="flex-1">{t('meetings.recording.summaryMissing')}</span>
+            <Link href="/settings#summary" className="underline">
+              {t('meetings.recording.summarySettings')}
+            </Link>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <span
             role="timer"

@@ -332,6 +332,7 @@
     },
     "analysis": {
       "summary": "Summary",
+      "summaryHint": "Generated summary — check against the transcript",
       "decisions": "Decisions",
       "questions": "Open questions",
       "goTo": "Go to {{stamp}} in the transcript",
@@ -375,7 +376,17 @@
       "notes": "Notes",
       "notesPlaceholder": "Write while you listen…",
       "live": "Live transcript",
-      "liveEmpty": "Nothing heard yet."
+      "liveEmpty": "Nothing heard yet.",
+      "summaryMissing": "The summary model is missing — the analysis can't run",
+      "summarySettings": "Open summary settings"
+    },
+    "capture": {
+      "recordingError": "The recording ran into a problem. The transcript may have gaps.",
+      "micUnavailable": "No microphone — only system audio is recorded.",
+      "transcriptionError": "Live transcription failed. Some lines may be missing.",
+      "micRecoveryExhausted": "The microphone was lost and couldn't be recovered. Stop and start the recording again.",
+      "micSwapFailed": "Couldn't switch to another microphone after the device disconnected.",
+      "transcriptionWarning": "A part of the live transcript couldn't be transcribed."
     }
   },
   "inbox": {

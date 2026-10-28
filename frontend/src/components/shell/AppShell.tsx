@@ -15,7 +15,16 @@ import { CommandPalette } from '@/features/palette/CommandPalette';
 import { ShortcutSheet } from '@/features/shortcuts/ShortcutSheet';
 import { clueless } from '@/lib/api/clueless';
 import type { RecordingStatus } from '@/bindings/RecordingStatus';
-import { inDesktop, MEETING_CHANGED_EVENT, QUICK_ADDED_EVENT, RECORDING_STATUS_EVENT, type QuickAdded } from '@/lib/desktop';
+import {
+  CAPTURE_ERROR_EVENTS,
+  CAPTURE_WARNING_EVENTS,
+  inDesktop,
+  MEETING_CHANGED_EVENT,
+  QUICK_ADDED_EVENT,
+  RECORDING_START_FAILED_EVENT,
+  RECORDING_STATUS_EVENT,
+  type QuickAdded,
+} from '@/lib/desktop';
 
 interface NavItem {
   href: string;
@@ -143,6 +152,12 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
   useEffect(() => {
     if (!inDesktop()) return;
     const stops = [
+      // Capture trouble while recording, and a failed start from the tray or shortcut.
+      ...Object.entries(CAPTURE_ERROR_EVENTS).map(([event, key]) => listen(event, () => toast.error(t(`meetings.capture.${key}`)))),
+      ...Object.entries(CAPTURE_WARNING_EVENTS).map(([event, key]) => listen(event, () => toast(t(`meetings.capture.${key}`)))),
+      listen<{ code: string; message: string }>(RECORDING_START_FAILED_EVENT, ({ payload }) =>
+        toast.error(t(`errors.${payload.code}`, { defaultValue: t('errors.unknown') })),
+      ),
       listen(MEETING_CHANGED_EVENT, () => notifyDataChanged()),
       listen<RecordingStatus>(RECORDING_STATUS_EVENT, ({ payload }) => {
         notifyDataChanged();
@@ -156,7 +171,7 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
     return () => {
       stops.forEach((stop) => void stop.then((unlisten) => unlisten()));
     };
-  }, [router]);
+  }, [router, t]);
 
   useWindowKeydown((event) => {
     if (event.key.toLowerCase() !== 'n' || event.metaKey || event.ctrlKey || event.altKey) return;
