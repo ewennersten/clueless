@@ -634,3 +634,78 @@ async fn analysis_failure_is_recorded_and_cleared() {
         None
     );
 }
+
+#[tokio::test]
+async fn overlap_suppression_respects_word_boundaries() {
+    let s = store().await;
+    let m = meeting(&s).await;
+    s.meeting_apply_analysis(
+        m.id.clone(),
+        analysis(vec![suggestion("old", None, quote("klart", 0))]),
+    )
+    .await
+    .unwrap();
+    let id = pending(&s, &m.id).await.remove(0).id;
+    s.suggestion_dismiss(id).await.unwrap();
+    s.meeting_apply_analysis(
+        m.id.clone(),
+        analysis(vec![
+            suggestion(
+                "inside a word",
+                None,
+                quote("vi fick klartecken från region skåne igår", 1000),
+            ),
+            suggestion("whole word", None, quote("då är det klart nu", 2000)),
+        ]),
+    )
+    .await
+    .unwrap();
+    let titles: Vec<_> = pending(&s, &m.id)
+        .await
+        .into_iter()
+        .map(|x| x.title)
+        .collect();
+    assert_eq!(titles, ["inside a word"]);
+}
+
+#[tokio::test]
+async fn apply_analysis_sanitizes_bad_fields() {
+    let s = store().await;
+    let m = meeting(&s).await;
+    let mut bad = suggestion("bad refs", Some(&board(&s, "B").await.0), quote("q", 0));
+    bad.due_at = Some("nästa vecka".into());
+    bad.assignee_person_id = Some("no-such-person".into());
+    bad.assignee_speaker_id = Some("no-such-speaker".into());
+    bad.quote.segment_id = Some("no-such-segment".into());
+    let mut no_board = suggestion("bad board", None, quote("r", 1000));
+    no_board.board_id = Some("no-such-board".into());
+    no_board.due_at = Some("2026-11-02".into());
+    s.meeting_apply_analysis(
+        m.id.clone(),
+        analysis(vec![
+            bad,
+            no_board,
+            suggestion("  ", None, quote("blank", 2000)),
+            suggestion("", None, quote("empty", 3000)),
+        ]),
+    )
+    .await
+    .unwrap();
+    let got = pending(&s, &m.id).await;
+    assert_eq!(got.len(), 2, "blank titles are skipped, not fatal");
+    assert_eq!(got[0].title, "bad refs");
+    assert!(got[0].board_id.is_some());
+    assert_eq!(got[0].due_at, None);
+    assert_eq!(got[0].assignee_person_id, None);
+    assert_eq!(got[0].assignee_speaker_id, None);
+    assert_eq!(got[0].quote.segment_id, None);
+    assert_eq!(got[1].board_id, None);
+    assert_eq!(got[1].due_at.as_deref(), Some("2026-11-02"));
+    let payload: String = sqlx::query_scalar(
+        "SELECT payload_json FROM activity_log WHERE action = 'analysis_applied' ORDER BY rowid DESC LIMIT 1",
+    )
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    assert!(payload.contains("\"skipped\":2"), "{payload}");
+}

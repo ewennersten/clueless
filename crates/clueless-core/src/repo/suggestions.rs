@@ -193,13 +193,38 @@ async fn insert_suggestion(
     Ok(())
 }
 
-/// One normalized quote contains the other, from the same source.
+/// One normalized quote contains the other as whole words, from the same source.
 fn overlaps(handled: &[(String, QuoteSource)], quote: &Quote) -> bool {
-    let new = normalize(&quote.text);
-    !new.is_empty()
+    let new = format!(" {} ", normalize(&quote.text));
+    new.trim() != ""
         && handled.iter().any(|(old, source)| {
-            *source == quote.source && !old.is_empty() && (old.contains(&new) || new.contains(old))
+            let old = format!(" {old} ");
+            *source == quote.source
+                && old.trim() != ""
+                && (old.contains(&new) || new.contains(&old))
         })
+}
+
+/// `id` if the row exists, otherwise `None` (a bad reference must not sink the analysis).
+async fn existing(
+    conn: &mut SqliteConnection,
+    table: &'static str,
+    id: &Option<String>,
+) -> Result<Option<String>> {
+    let Some(id) = id else { return Ok(None) };
+    let found: Option<i64> = sqlx::query_scalar(&format!("SELECT 1 FROM {table} WHERE id = ?"))
+        .bind(id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(found.map(|_| id.clone()))
+}
+
+async fn clean_quote(conn: &mut SqliteConnection, quote: &Quote) -> Result<Quote> {
+    Ok(Quote {
+        segment_id: existing(conn, "transcript_segments", &quote.segment_id).await?,
+        speaker_id: existing(conn, "meeting_speakers", &quote.speaker_id).await?,
+        ..quote.clone()
+    })
 }
 
 /// Replace the summary, decisions, open questions and pending suggestions with a new
@@ -238,16 +263,33 @@ pub async fn apply_analysis(
     .collect();
 
     for (position, item) in analysis.items.iter().enumerate() {
-        insert_item(conn, meeting_id, item, position as i64).await?;
+        let item = NewItem {
+            quote: clean_quote(conn, &item.quote).await?,
+            ..item.clone()
+        };
+        insert_item(conn, meeting_id, &item, position as i64).await?;
     }
     let now = now_iso();
     let mut added = 0;
     for new in &analysis.suggestions {
-        if overlaps(&handled, &new.quote) {
+        let title = new.title.trim();
+        if title.is_empty() || overlaps(&handled, &new.quote) {
             continue;
         }
-        let title = required(&new.title, "title_required", "Suggestion title")?;
-        insert_suggestion(conn, meeting_id, new, &title, &now).await?;
+        // A malformed due date or a dangling reference is dropped, not rejected.
+        let clean = NewSuggestion {
+            due_at: new
+                .due_at
+                .clone()
+                .filter(|due| tasks::validate_due(Some(due), false).is_ok()),
+            assignee_person_id: existing(conn, "people", &new.assignee_person_id).await?,
+            assignee_speaker_id: existing(conn, "meeting_speakers", &new.assignee_speaker_id)
+                .await?,
+            board_id: existing(conn, "boards", &new.board_id).await?,
+            quote: clean_quote(conn, &new.quote).await?,
+            ..new.clone()
+        };
+        insert_suggestion(conn, meeting_id, &clean, title, &now).await?;
         added += 1;
     }
     activity::record(
