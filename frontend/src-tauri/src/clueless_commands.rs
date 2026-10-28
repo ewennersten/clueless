@@ -100,6 +100,13 @@ commands! {
     speaker_assign(id: String, person_id: Option<String>) -> MeetingSpeaker;
     meeting_delete(id: String) -> ();
     meetings_search(query: String, limit: Option<i64>) -> Vec<MeetingHit>;
+    // suggestions
+    suggestions_list(meeting_id: Option<String>) -> Vec<Suggestion>;
+    suggestion_update(id: String, input: UpdateSuggestionInput) -> Suggestion;
+    suggestion_accept(id: String) -> TaskDetail;
+    suggestion_dismiss(id: String) -> ();
+    suggestions_accept_all(meeting_id: String) -> Vec<TaskDetail>;
+    inbox_count() -> i64;
     // activity and search
     activity_for_task(task_id: String, limit: Option<i64>) -> Vec<ActivityEntry>;
     search_tasks(query: String, limit: Option<i64>) -> Vec<SearchHit>;

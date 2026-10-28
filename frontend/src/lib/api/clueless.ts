@@ -41,6 +41,7 @@ import type { RecordingStatus } from '@/bindings/RecordingStatus';
 import type { SearchHit } from '@/bindings/SearchHit';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import type { SetBoardPropertyInput } from '@/bindings/SetBoardPropertyInput';
+import type { Suggestion } from '@/bindings/Suggestion';
 import type { Task } from '@/bindings/Task';
 import type { TaskDetail } from '@/bindings/TaskDetail';
 import type { TaskFilter } from '@/bindings/TaskFilter';
@@ -51,6 +52,7 @@ import type { UpdateColumnInput } from '@/bindings/UpdateColumnInput';
 import type { UpdateMeetingInput } from '@/bindings/UpdateMeetingInput';
 import type { UpdateOptionInput } from '@/bindings/UpdateOptionInput';
 import type { UpdatePropertyInput } from '@/bindings/UpdatePropertyInput';
+import type { UpdateSuggestionInput } from '@/bindings/UpdateSuggestionInput';
 import type { UpdateTaskInput } from '@/bindings/UpdateTaskInput';
 
 type Cmd<A, R> = { args: A; result: R };
@@ -127,6 +129,13 @@ export interface CluelessCommands {
   recording_pause: Cmd<Record<string, never>, null>;
   recording_resume: Cmd<Record<string, never>, null>;
   recording_status: Cmd<Record<string, never>, RecordingStatus>;
+  // suggestions (the inbox); `meetingId: null` lists every meeting
+  suggestions_list: Cmd<{ meetingId: string | null }, Suggestion[]>;
+  suggestion_update: Cmd<Id & { input: UpdateSuggestionInput }, Suggestion>;
+  suggestion_accept: Cmd<Id, TaskDetail>;
+  suggestion_dismiss: Cmd<Id, null>;
+  suggestions_accept_all: Cmd<{ meetingId: string }, TaskDetail[]>;
+  inbox_count: Cmd<Record<string, never>, number>;
   // activity and search
   activity_for_task: Cmd<{ taskId: string; limit: number | null }, ActivityEntry[]>;
   search_tasks: Cmd<{ query: string; limit: number | null }, SearchHit[]>;
@@ -151,6 +160,7 @@ export const COMMAND_NAMES = [
   'people_list', 'person_get_me', 'person_create', 'person_update', 'person_delete',
   'meetings_list', 'meeting_get', 'meeting_update', 'speaker_assign', 'meeting_delete', 'meetings_search',
   'recording_start', 'recording_stop', 'recording_pause', 'recording_resume', 'recording_status',
+  'suggestions_list', 'suggestion_update', 'suggestion_accept', 'suggestion_dismiss', 'suggestions_accept_all', 'inbox_count',
   'activity_for_task', 'search_tasks',
 ] as const satisfies readonly CommandName[];
 
@@ -268,6 +278,19 @@ export const clueless = {
     pause: () => call('recording_pause', {}),
     resume: () => call('recording_resume', {}),
     status: () => call('recording_status', {}),
+  },
+  suggestions: {
+    /** Pending suggestions, newest meeting first; `null` lists every meeting. */
+    list: (meetingId: string | null = null) => call('suggestions_list', { meetingId }),
+    /** Edit a pending suggestion. Errors: `suggestion_not_pending`, `title_required`, `invalid_due`, `board_archived`, `not_found`. */
+    update: (id: string, input: UpdateSuggestionInput) => call('suggestion_update', { id, input }),
+    /** Creates the task on the suggestion's board. Errors: `board_required`, `board_archived`, `suggestion_not_pending`. */
+    accept: (id: string) => call('suggestion_accept', { id }),
+    dismiss: (id: string) => call('suggestion_dismiss', { id }),
+    /** Accepts every pending suggestion with a usable board; the rest stay pending. */
+    acceptAll: (meetingId: string) => call('suggestions_accept_all', { meetingId }),
+    /** Pending suggestions in all meetings (the inbox badge). */
+    count: () => call('inbox_count', {}),
   },
   activity: {
     forTask: (taskId: string, limit: number | null = null) => call('activity_for_task', { taskId, limit }),

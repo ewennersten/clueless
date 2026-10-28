@@ -11,6 +11,7 @@
  * Like a transaction, a failing command leaves the database unchanged.
  */
 import type { ArgsOf, CommandName, ResultOf } from '@/lib/api/clueless';
+import type { Analysis } from '@/bindings/Analysis';
 import type { CommandError } from '@/bindings/CommandError';
 import type { Placement } from '@/bindings/Placement';
 
@@ -163,6 +164,13 @@ export const cluelessMockHandlers: Handlers = {
   recording_pause: (a) => mutate((c) => c.recording_pause(a)),
   recording_resume: (a) => mutate((c) => c.recording_resume(a)),
   recording_status: (a) => query((c) => c.recording_status(a)),
+  // suggestions
+  suggestions_list: (a) => query((c) => c.suggestions_list(a)),
+  suggestion_update: (a) => mutate((c) => c.suggestion_update(a)),
+  suggestion_accept: (a) => mutate((c) => c.suggestion_accept(a)),
+  suggestion_dismiss: (a) => mutate((c) => c.suggestion_dismiss(a)),
+  suggestions_accept_all: (a) => mutate((c) => c.suggestions_accept_all(a)),
+  inbox_count: (a) => query((c) => c.inbox_count(a)),
   // activity and search
   activity_for_task: (a) => query((c) => c.activity_for_task(a)),
   search_tasks: (a) => query((c) => c.search_tasks(a)),
@@ -378,6 +386,95 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   expectCode(() => c.meeting_delete({ id: m.meeting.id }), 'not_found');
   passed.push('meetings');
 
+  // --- suggestions --------------------------------------------------------
+  const sales = board('Försäljning');
+  const sm = e.seedMeeting({
+    title: 'Inkorg',
+    language: 'sv',
+    status: 'ready',
+    transcript: 'fine',
+    startedAt: '2026-10-21T08:00:00.000Z',
+    endedAt: null,
+    notesMd: '- Exporten måste undersökas',
+    speakers: [{ ordinal: 1, personId: null }],
+    segments: [
+      seg('system', 'fine', 1000, 'Jag skickar offerten senast fredag', 1),
+      seg('mic', 'fine', 5000, 'Då kör vi två prisalternativ'),
+      seg('system', 'fine', 9000, 'Jag fixar texterna före lunch', 1),
+    ],
+  });
+  const spk = e.speakerOf(sm.id, 1);
+  const none = { descriptionMd: null, assigneePersonId: null, assigneeSpeakerId: null, dueAt: null, boardId: null };
+  const offer = e.transcriptQuote(sm.id, 'Jag skickar offerten senast fredag');
+  const texts = e.transcriptQuote(sm.id, 'Jag fixar texterna före lunch');
+  const notes = e.notesQuote(sm.id, 'Exporten måste undersökas');
+  const analysis = (extra: Analysis['suggestions'] = []): Analysis => ({
+    summary: 'Sammanfattning',
+    items: [{ kind: 'decision', text: 'Två alternativ', quote: e.transcriptQuote(sm.id, 'Då kör vi två prisalternativ') }],
+    suggestions: [
+      { ...none, title: 'Skicka offerten', quote: offer, boardId: sales.b.id, assigneeSpeakerId: spk, dueAt: '2026-10-23' },
+      { ...none, title: 'Fixa texterna', quote: texts, assigneeSpeakerId: spk },
+      { ...none, title: '  ', quote: texts },
+      { ...none, title: 'Dålig referens', quote: notes, boardId: 'missing', dueAt: 'imorgon', assigneePersonId: 'missing' },
+      ...extra,
+    ],
+  });
+  e.applyAnalysis(sm.id, analysis());
+  const pending = () => c.suggestions_list({ meetingId: sm.id });
+  check(pending().map((s) => s.title).join() === 'Skicka offerten,Fixa texterna,Dålig referens', 'a blank title is skipped; suggestions come in quote-time order, notes last');
+  const [bad] = pending().filter((s) => s.title === 'Dålig referens');
+  check(bad.boardId === null && bad.dueAt === null && bad.assigneePersonId === null, 'a bad due date or dangling id is dropped, not rejected');
+  check(c.inbox_count({}) === 3 && c.meetings_list({}).find((x) => x.id === sm.id)?.pendingSuggestions === 3, 'the inbox and the meeting count pending suggestions');
+  const sd = c.meeting_get({ id: sm.id });
+  check(sd.meeting.summary === 'Sammanfattning' && sd.items.length === 1 && sd.pendingSuggestions === 3, 'meeting_get carries the summary, decisions and the pending count');
+  check(c.suggestions_list({ meetingId: null }).length === 3 && c.suggestions_list({ meetingId: 'missing' }).length === 0, 'the list can be limited to a meeting');
+  const [offerS, textsS] = pending();
+  expectCode(() => c.suggestion_accept({ id: textsS.id }), 'board_required');
+  expectCode(() => c.suggestion_update({ id: textsS.id, input: { title: ' ' } }), 'title_required');
+  expectCode(() => c.suggestion_update({ id: textsS.id, input: { dueAt: '2026-13-40' } }), 'invalid_due');
+  expectCode(() => c.suggestion_update({ id: textsS.id, input: { assigneePersonId: 'missing' } }), 'not_found');
+  const archived = board('Arkiv');
+  c.board_set_archived({ id: archived.b.id, archived: true });
+  expectCode(() => c.suggestion_update({ id: textsS.id, input: { boardId: archived.b.id } }), 'board_archived');
+  const me = c.person_get_me({}).id;
+  c.speaker_assign({ id: spk, personId: me });
+  check(pending().filter((s) => s.assigneeSpeakerId === spk).every((s) => s.assigneePersonId === me), 'naming the speaker fills the assignee of their suggestions');
+  const handPicked = c.person_create({ input: { displayName: 'Pelle', aliases: [] } }).id;
+  c.suggestion_update({ id: textsS.id, input: { assigneePersonId: handPicked, boardId: sales.b.id } });
+  c.speaker_assign({ id: spk, personId: null });
+  c.speaker_assign({ id: spk, personId: me });
+  check(pending().find((s) => s.id === textsS.id)?.assigneePersonId === handPicked, 'naming a speaker keeps an assignee picked by hand');
+  const logged2 = e.db.activity.length;
+  c.suggestion_update({ id: textsS.id, input: { boardId: sales.b.id } });
+  check(e.db.activity.length === logged2, 'an update without changes logs nothing');
+  const task = c.suggestion_accept({ id: offerS.id });
+  check(task.task.title === 'Skicka offerten' && task.task.dueAt === '2026-10-23' && task.task.assigneePersonId === me, 'accept creates the task from the suggestion');
+  check(task.task.sourceMeetingId === sm.id && task.task.sourceQuote === offer.text && task.task.sourceStartMs === 1000, 'the task keeps the meeting quote and its time as source');
+  check(columnOf(task.task.id, sales.b.id) === sales.cols[0].id, 'the task lands in the first column of the board');
+  check(e.db.activity.some((a) => a.entityType === 'suggestion' && a.entityId === offerS.id && a.action === 'accepted'), 'accept is logged');
+  expectCode(() => c.suggestion_accept({ id: offerS.id }), 'suggestion_not_pending');
+  expectCode(() => c.suggestion_dismiss({ id: offerS.id }), 'suggestion_not_pending');
+  expectCode(() => c.suggestion_accept({ id: 'missing' }), 'not_found');
+  const accepted = c.suggestions_accept_all({ meetingId: sm.id });
+  check(accepted.length === 1 && accepted[0].task.title === 'Fixa texterna' && accepted[0].task.assigneePersonId === handPicked, 'accept all takes the suggestions with a board and leaves the rest');
+  check(pending().map((s) => s.title).join() === 'Dålig referens', 'a suggestion without a board stays pending');
+  expectCode(() => c.suggestions_accept_all({ meetingId: 'missing' }), 'not_found');
+  c.suggestion_dismiss({ id: bad.id });
+  check(pending().length === 0 && c.inbox_count({}) === 0, 'dismiss takes the suggestion out of the inbox');
+  expectCode(() => c.suggestion_update({ id: bad.id, input: { title: 'x' } }), 'suggestion_not_pending');
+  // A re-run keeps what was handled: overlapping quotes (whole words, same source) are not added again.
+  const mic = e.transcriptQuote(sm.id, 'Då kör vi två prisalternativ');
+  const partial = { ...offer, text: 'skickar offert' };
+  e.applyAnalysis(sm.id, analysis([
+    { ...none, title: 'Prisalternativ', quote: mic },
+    { ...none, title: 'Delord', quote: partial },
+  ]));
+  check(pending().map((s) => s.title).join() === 'Delord,Prisalternativ', 'a re-run skips accepted and dismissed quotes, but a part of a word is no overlap');
+  check(e.db.suggestions.filter((s) => s.meetingId === sm.id).length === 5, 'accepted and dismissed suggestions stay after a re-run');
+  c.meeting_delete({ id: sm.id });
+  check(e.db.suggestions.every((s) => s.meetingId !== sm.id) && e.db.meetingItems.length === 0, 'deleting a meeting removes its decisions and suggestions');
+  passed.push('suggestions');
+
   // --- recording ----------------------------------------------------------
   expectCode(() => c.recording_stop({}), 'not_recording');
   const rec = c.recording_start({ language: null });
@@ -390,6 +487,10 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   check(stopped.status === 'ready' && stopped.transcript === 'fine' && stopped.endedAt !== null, 'stop ends the meeting with a canned fine transcript');
   check(c.meeting_get({ id: rec.id }).segments.length === 3, 'stop adds three canned segments');
   check(c.recording_status({}).meetingId === null, 'stop clears the status');
+  const canned = c.suggestions_list({ meetingId: rec.id });
+  check(canned.length === 2 && canned.filter((s) => s.boardId !== null).length === 1, 'stop adds two canned suggestions, one with a board');
+  check(canned.every((s) => s.assigneeSpeakerId !== null && s.quote.startMs !== null), 'the canned suggestions carry their speaker and a transcript quote');
+  check(c.meeting_get({ id: rec.id }).meeting.summary !== null, 'stop adds a canned summary');
   passed.push('recording');
 
   return { ok: true, checks: passed };

@@ -545,7 +545,7 @@ export function buildSeedDatabase(today: Date = new Date()): MockDb {
   const endsAfter = (startedAt: string, minutes: number) => new Date(Date.parse(startedAt) + minutes * MINUTE).toISOString();
 
   const weekly = localDateTime(-2, [10, 0]);
-  engine.seedMeeting({
+  const weeklyMeeting = engine.seedMeeting({
     title: 'Veckomöte produkt',
     language: 'sv',
     status: 'ready',
@@ -581,6 +581,57 @@ export function buildSeedDatabase(today: Date = new Date()): MockDb {
       ['36:15', 2, 'Visst, jag återkommer med resultatet på torsdag.'],
       ['44:30', 'me', 'Då tackar vi för idag och ses nästa vecka.'],
     ]),
+  });
+
+  // The analysis of the weekly meeting: summary, two decisions, an open question and five suggestions
+  // (docs/superpowers/specs/2026-10-23-phase-2-mockups/inbox.html). Speaker 1 is named (Anna), speaker 2 is
+  // not: their suggestions carry the speaker until "Who's who?" names them. Quotes are checked against the
+  // transcript and the notes by the engine, so they stay verbatim.
+  const weeklyId = weeklyMeeting.id;
+  const tq = (text: string) => engine.transcriptQuote(weeklyId, text);
+  // "senast fredag" / "på torsdag" resolved against the meeting date (the first such weekday on or after it).
+  const weekdayAfterMeeting = (weekday: number) => {
+    const meetingDay = new Date(midnight.getFullYear(), midnight.getMonth(), midnight.getDate() - 2).getDay();
+    return localDate(-2 + ((weekday - meetingDay + 7) % 7));
+  };
+  const suggest = (
+    title: string,
+    quote: ReturnType<typeof tq>,
+    rest: { assignee?: string; speaker?: number; due?: string; board: BoardKey; description?: string },
+  ) => ({
+    title,
+    descriptionMd: rest.description ?? null,
+    assigneePersonId: rest.assignee ?? null,
+    assigneeSpeakerId: rest.speaker === undefined ? null : engine.speakerOf(weeklyId, rest.speaker),
+    dueAt: rest.due ?? null,
+    boardId: boards[rest.board].id,
+    quote,
+  });
+  engine.applyAnalysis(weeklyId, {
+    summary: 'Genomgång av offerten till Region Skåne, onboarding inför releasen och den långsamma exporten.',
+    items: [
+      { kind: 'decision', text: 'Två prisalternativ i offerten', quote: tq('Då gör vi ett med fast pris och ett med pris per användare.') },
+      { kind: 'decision', text: 'Releasen flyttas till 4 nov', quote: tq('Då flyttar vi releasen till den fjärde november') },
+      { kind: 'question', text: 'Vem äger exporten?', quote: tq('Sist ut är exporten. Det är flera som har klagat.') },
+    ],
+    suggestions: [
+      suggest('Skicka offerten till Region Skåne', tq('Jag skickar offerten senast fredag.'), {
+        assignee: people.anna,
+        due: weekdayAfterMeeting(5),
+        board: 'launch',
+      }),
+      suggest('Lägg in de svenska texterna i onboardingen', tq('Ja, det fixar jag före lunch.'), { speaker: 2, board: 'launch' }),
+      suggest('Meddela kunderna när releasedatumet är spikat', tq('Jag meddelar kunderna när datumet är spikat.'), {
+        assignee: people.anna,
+        board: 'launch',
+      }),
+      suggest('Ta fram en första bild av var tiden går i exporten', tq('Jag återkommer med resultatet på torsdag.'), {
+        speaker: 2,
+        due: weekdayAfterMeeting(4),
+        board: 'rituals',
+      }),
+      suggest('Undersöka varför exporten är seg', engine.notesQuote(weeklyId, 'Exporten måste undersökas'), { board: 'rituals' }),
+    ],
   });
 
   const quick = localDateTime(-5, [14, 0]);

@@ -14,6 +14,7 @@
 import { generateKeyBetween } from 'fractional-indexing';
 
 import type { ActivityEntry } from '@/bindings/ActivityEntry';
+import type { Analysis } from '@/bindings/Analysis';
 import type { Board } from '@/bindings/Board';
 import type { BoardPlacement } from '@/bindings/BoardPlacement';
 import type { BoardProperty } from '@/bindings/BoardProperty';
@@ -25,10 +26,12 @@ import type { Column } from '@/bindings/Column';
 import type { CommandError } from '@/bindings/CommandError';
 import type { Comment } from '@/bindings/Comment';
 import type { CreateColumnInput } from '@/bindings/CreateColumnInput';
+import type { CreateTaskInput } from '@/bindings/CreateTaskInput';
 import type { Channel } from '@/bindings/Channel';
 import type { Meeting } from '@/bindings/Meeting';
 import type { MeetingDetail } from '@/bindings/MeetingDetail';
 import type { MeetingHit } from '@/bindings/MeetingHit';
+import type { MeetingItem } from '@/bindings/MeetingItem';
 import type { MeetingSpeaker } from '@/bindings/MeetingSpeaker';
 import type { MeetingStatus } from '@/bindings/MeetingStatus';
 import type { Membership } from '@/bindings/Membership';
@@ -41,11 +44,13 @@ import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { PropertyOption } from '@/bindings/PropertyOption';
 import type { PropertyType } from '@/bindings/PropertyType';
 import type { PropertyValue } from '@/bindings/PropertyValue';
+import type { Quote } from '@/bindings/Quote';
 import type { RecordingStatus } from '@/bindings/RecordingStatus';
 import type { SearchHit } from '@/bindings/SearchHit';
 import type { Segment } from '@/bindings/Segment';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import type { ListSettings } from '@/bindings/ListSettings';
+import type { Suggestion } from '@/bindings/Suggestion';
 import type { Task } from '@/bindings/Task';
 import type { TaskDetail } from '@/bindings/TaskDetail';
 import type { TaskSummary } from '@/bindings/TaskSummary';
@@ -71,7 +76,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 8;
+export const MOCK_DB_VERSION = 9;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -91,6 +96,9 @@ export interface MockDb {
   meetings: Meeting[];
   meetingSpeakers: Wire<MeetingSpeaker>[];
   segments: Wire<Segment>[];
+  /** meeting_items: decisions and open questions of the last analysis. */
+  meetingItems: Wire<MeetingItem>[];
+  suggestions: Wire<Suggestion>[];
   activity: ActivityEntry[];
   /** board_view_settings: board id → saved list settings. */
   listSettings: Record<string, ListSettings>;
@@ -165,6 +173,8 @@ export function emptyDb(clock: Clock): MockDb {
     meetings: [],
     meetingSpeakers: [],
     segments: [],
+    meetingItems: [],
+    suggestions: [],
     listSettings: {},
     cardSettings: {},
     taskCardFields: {},
@@ -960,8 +970,163 @@ export class Engine {
       .filter((s) => s.meetingId === id && (s.channel === 'mic' || segments.some((g) => g.speakerId === s.id)))
       .sort((a, b) => Number(b.channel === 'mic') - Number(a.channel === 'mic') || a.ordinal - b.ordinal)
       .map((s) => ({ ...s, lines: this.speakerLines(s.id, segments) }));
-    // Task 17 mocks decisions and suggestions.
-    return { meeting, speakers, segments, items: [], pendingSuggestions: 0 };
+    const items = this.db.meetingItems.filter((i) => i.meetingId === id).sort((a, b) => a.position - b.position);
+    return { meeting, speakers, segments, items, pendingSuggestions: this.pendingCount(id) };
+  }
+
+  // --- decisions, questions and suggestions (suggestions.rs) ----------------
+
+  pendingCount(meetingId: string): number {
+    return this.db.suggestions.filter((s) => s.meetingId === meetingId && s.status === 'pending').length;
+  }
+
+  /** get_pending */
+  pendingSuggestion(id: string): Wire<Suggestion> {
+    const suggestion = this.db.suggestions.find((s) => s.id === id) ?? notFound('suggestion', id);
+    if (suggestion.status !== 'pending') {
+      fail('suggestion_not_pending', 'The suggestion has already been accepted or dismissed');
+    }
+    return suggestion;
+  }
+
+  /** A transcript quote for words that appear (as whole words) in a segment of the meeting's current pass. */
+  transcriptQuote(meetingId: string, text: string): Quote {
+    const wanted = ` ${normalize(text)} `;
+    const segment = this.meetingSegments(this.meeting(meetingId)).find((s) => ` ${normalize(s.text)} `.includes(wanted));
+    if (!segment) fail('quote_not_found', `no segment contains "${text}"`);
+    return { text, source: 'transcript', segmentId: segment.id, speakerId: segment.speakerId, startMs: segment.startMs, endMs: segment.endMs, noteLine: null };
+  }
+
+  /** A notes quote for words that appear in one line of the meeting's notes. */
+  notesQuote(meetingId: string, text: string): Quote {
+    const wanted = ` ${normalize(text)} `;
+    const line = this.meeting(meetingId).notesMd.split('\n').findIndex((l) => ` ${normalize(l)} `.includes(wanted));
+    if (line < 0) fail('quote_not_found', `no note line contains "${text}"`);
+    return { text, source: 'notes', segmentId: null, speakerId: null, startMs: null, endMs: null, noteLine: line + 1 };
+  }
+
+  /** The id of the meeting's system speaker with this ordinal. */
+  speakerOf(meetingId: string, ordinal: number): string {
+    const speaker = this.db.meetingSpeakers.find((s) => s.meetingId === meetingId && s.channel === 'system' && s.ordinal === ordinal);
+    return (speaker ?? notFound('meeting_speaker', `${meetingId}#${ordinal}`)).id;
+  }
+
+  /** A dangling reference in a quote is dropped, not rejected (suggestions::clean_quote). */
+  private cleanQuote(quote: Quote): Quote {
+    return {
+      ...quote,
+      segmentId: this.db.segments.some((s) => s.id === quote.segmentId) ? quote.segmentId : null,
+      speakerId: this.db.meetingSpeakers.some((s) => s.id === quote.speakerId) ? quote.speakerId : null,
+    };
+  }
+
+  /**
+   * Not a command (the pipeline calls it): suggestions::apply_analysis. Replaces summary,
+   * decisions, questions and pending suggestions. Accepted and dismissed suggestions stay,
+   * and a new one that overlaps one of them is not added again.
+   */
+  applyAnalysis(meetingId: string, analysis: Analysis) {
+    const db = this.db;
+    const meeting = this.meeting(meetingId);
+    Object.assign(meeting, { summary: analysis.summary, analysisError: null, updatedAt: this.now() });
+    db.meetingItems = db.meetingItems.filter((i) => i.meetingId !== meetingId);
+    db.suggestions = db.suggestions.filter((s) => !(s.meetingId === meetingId && s.status === 'pending'));
+    const handled = db.suggestions
+      .filter((s) => s.meetingId === meetingId)
+      .map((s) => ({ text: normalize(s.quote.text), source: s.quote.source as string }));
+    analysis.items.forEach((item, position) =>
+      db.meetingItems.push({ id: this.newId(), meetingId, kind: item.kind, text: item.text, quote: this.cleanQuote(item.quote), position }),
+    );
+    const now = this.now();
+    let added = 0;
+    for (const next of analysis.suggestions) {
+      const title = next.title.trim();
+      if (!title || overlaps(handled, next.quote)) continue;
+      // A malformed due date or a dangling reference is dropped, not rejected.
+      const dueOk = next.dueAt != null && isIsoDate(next.dueAt);
+      db.suggestions.push({
+        id: this.newId(),
+        meetingId,
+        title,
+        descriptionMd: next.descriptionMd ?? null,
+        assigneePersonId: db.people.some((p) => p.id === next.assigneePersonId) ? (next.assigneePersonId ?? null) : null,
+        assigneeSpeakerId: db.meetingSpeakers.some((s) => s.id === next.assigneeSpeakerId) ? (next.assigneeSpeakerId ?? null) : null,
+        dueAt: dueOk ? (next.dueAt ?? null) : null,
+        boardId: db.boards.some((b) => b.id === next.boardId) ? (next.boardId ?? null) : null,
+        quote: this.cleanQuote(next.quote),
+        status: 'pending',
+        taskId: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      added += 1;
+    }
+    this.record(null, 'meeting', meetingId, 'analysis_applied', {
+      items: analysis.items.length,
+      suggestions: added,
+      skipped: analysis.suggestions.length - added,
+    });
+  }
+
+  /** suggestions::accept: the task goes on the suggestion's board (first column) with the quote as its source. */
+  acceptSuggestion(id: string): string {
+    const suggestion = this.pendingSuggestion(id);
+    if (suggestion.boardId === null) fail('board_required', 'Pick a board before accepting the suggestion');
+    // Checked up front: the mock has no transaction to roll back a half-made task.
+    if (this.board(suggestion.boardId).archivedAt !== null) fail('board_archived', 'Cannot add tasks to an archived board');
+    const fromTranscript = suggestion.quote.source === 'transcript';
+    const taskId = this.createTask({
+      title: suggestion.title,
+      descriptionMd: suggestion.descriptionMd ?? undefined,
+      assigneePersonId: suggestion.assigneePersonId ?? undefined,
+      dueAt: suggestion.dueAt ?? undefined,
+      dueHasTime: false,
+      boards: [{ boardId: suggestion.boardId, placement: { kind: 'end' } }],
+      source: {
+        meetingId: suggestion.meetingId,
+        quote: suggestion.quote.text,
+        startMs: (fromTranscript ? suggestion.quote.startMs : null) ?? undefined,
+        endMs: (fromTranscript ? suggestion.quote.endMs : null) ?? undefined,
+      },
+    });
+    Object.assign(suggestion, { status: 'accepted', taskId, updatedAt: this.now() });
+    this.record(null, 'suggestion', id, 'accepted', { taskId, meetingId: suggestion.meetingId });
+    return taskId;
+  }
+
+  /** tasks::create */
+  createTask(input: CreateTaskInput): string {
+    const db = this.db;
+    const title = required(input?.title, 'title_required', 'Task title');
+    const assignee = input.assigneePersonId ?? null;
+    if (assignee !== null) this.person(assignee);
+    const dueAt = input.dueAt ?? null;
+    validateDue(dueAt, !!input.dueHasTime);
+    const source = input.source ?? {};
+    const id = this.newId();
+    const now = this.now();
+    db.tasks.push({
+      id,
+      title,
+      descriptionMd: input.descriptionMd ?? '',
+      assigneePersonId: assignee,
+      dueAt,
+      dueHasTime: !!input.dueHasTime,
+      completedAt: null,
+      sourceMeetingId: source.meetingId ?? null,
+      sourceQuote: source.quote ?? null,
+      sourceStartMs: toNum(source.startMs),
+      sourceEndMs: toNum(source.endMs),
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    this.record(id, 'task', id, 'created', { title });
+    for (const placement of input.boards ?? []) {
+      this.addToBoard(id, placement);
+      this.applyDefaults(id, placement.boardId);
+    }
+    return id;
   }
 
   /** Not a command: meetings are created by the recorder. Mirrors meetings::create plus the pipeline's writes. */
@@ -1111,6 +1276,31 @@ function validateDue(dueAt: string | null, hasTime: boolean) {
   if (dueAt === null) return;
   const ok = hasTime ? isRfc3339(dueAt) : isIsoDate(dueAt);
   if (!ok) fail('invalid_due', `invalid due ${hasTime ? 'date-time' : 'date'}: ${dueAt}`);
+}
+
+/** extract::normalize: lowercase, everything but letters and digits a space, whitespace collapsed. */
+export function normalize(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** suggestions::overlaps: one normalized quote contains the other as whole words, from the same source. */
+function overlaps(handled: { text: string; source: string }[], quote: Quote): boolean {
+  const wanted = ` ${normalize(quote.text)} `;
+  return (
+    wanted.trim() !== '' &&
+    handled.some((h) => {
+      const old = ` ${h.text} `;
+      return h.source === quote.source && old.trim() !== '' && (old.includes(wanted) || wanted.includes(old));
+    })
+  );
+}
+
+/** Quote time ascending, quotes without a time (notes) last. */
+function byQuoteTime(a: Quote, b: Quote): number {
+  return Number(a.startMs === null) - Number(b.startMs === null) || (a.startMs ?? 0) - (b.startMs ?? 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1302,38 +1492,7 @@ export function commands(e: Engine): CommandImpl {
 
     task_get: ({ id }) => out(e.detail(id)),
 
-    task_create: ({ input }) => {
-      const title = required(input?.title, 'title_required', 'Task title');
-      const assignee = input.assigneePersonId ?? null;
-      if (assignee !== null) e.person(assignee);
-      const dueAt = input.dueAt ?? null;
-      validateDue(dueAt, !!input.dueHasTime);
-      const source = input.source ?? {};
-      const id = e.newId();
-      const now = e.now();
-      db.tasks.push({
-        id,
-        title,
-        descriptionMd: input.descriptionMd ?? '',
-        assigneePersonId: assignee,
-        dueAt,
-        dueHasTime: !!input.dueHasTime,
-        completedAt: null,
-        sourceMeetingId: source.meetingId ?? null,
-        sourceQuote: source.quote ?? null,
-        sourceStartMs: toNum(source.startMs),
-        sourceEndMs: toNum(source.endMs),
-        archivedAt: null,
-        createdAt: now,
-        updatedAt: now,
-      });
-      e.record(id, 'task', id, 'created', { title });
-      for (const placement of input.boards ?? []) {
-        e.addToBoard(id, placement);
-        e.applyDefaults(id, placement.boardId);
-      }
-      return out(e.detail(id));
-    },
+    task_create: ({ input }) => out(e.detail(e.createTask(input))),
 
     task_update: ({ id, input }) => {
       const before = e.task(id);
@@ -1749,6 +1908,7 @@ export function commands(e: Engine): CommandImpl {
       for (const v of db.values.filter((x) => personProps.has(x.propertyId) && x.value === id)) {
         e.writeValue(v.taskId, v.propertyId, id, null, 'person_deleted');
       }
+      for (const s of db.suggestions.filter((x) => x.assigneePersonId === id)) s.assigneePersonId = null;
       db.people.splice(db.people.indexOf(person), 1);
       e.record(null, 'person', id, 'deleted', { displayName: person.displayName });
       return null;
@@ -1769,7 +1929,7 @@ export function commands(e: Engine): CommandImpl {
             transcript: m.transcript,
             startedAt: m.startedAt,
             endedAt: m.endedAt,
-            pendingSuggestions: 0,
+            pendingSuggestions: e.pendingCount(m.id),
           })),
       ),
 
@@ -1798,6 +1958,14 @@ export function commands(e: Engine): CommandImpl {
       if (speaker.channel !== 'system') fail('invalid_speaker', 'Only system-audio speakers can be named');
       if (personId !== null) e.person(personId);
       speaker.personId = personId;
+      // Naming a speaker fills the assignee of their pending suggestions; accepted tasks and assignees picked by hand stay.
+      if (personId !== null) {
+        for (const s of db.suggestions) {
+          if (s.assigneeSpeakerId === id && s.assigneePersonId === null && s.status === 'pending') {
+            Object.assign(s, { assigneePersonId: personId, updatedAt: e.now() });
+          }
+        }
+      }
       const meeting = e.meeting(speaker.meetingId);
       const segments = e.meetingSegments(meeting);
       const done =
@@ -1810,12 +1978,14 @@ export function commands(e: Engine): CommandImpl {
       return out({ ...speaker, lines: e.speakerLines(id, segments) });
     },
 
-    // Segments and speakers cascade; tasks created from the meeting keep their quote but lose the link.
+    // Segments, speakers, decisions and suggestions cascade; tasks created from the meeting keep their quote but lose the link.
     meeting_delete: ({ id }) => {
       const meeting = e.meeting(id);
       db.meetings.splice(db.meetings.indexOf(meeting), 1);
       db.meetingSpeakers = db.meetingSpeakers.filter((s) => s.meetingId !== id);
       db.segments = db.segments.filter((s) => s.meetingId !== id);
+      db.meetingItems = db.meetingItems.filter((i) => i.meetingId !== id);
+      db.suggestions = db.suggestions.filter((s) => s.meetingId !== id);
       for (const task of db.tasks.filter((t) => t.sourceMeetingId === id)) task.sourceMeetingId = null;
       e.record(null, 'meeting', id, 'deleted', { title: meeting.title });
       return null;
@@ -1867,6 +2037,35 @@ export function commands(e: Engine): CommandImpl {
       canned.forEach(([channel, speakerId, text], i) =>
         db.segments.push({ id: e.newId(), meetingId: id, speakerId, channel, pass: 'fine', startMs: i * 4000, endMs: i * 4000 + 3000, text }),
       );
+      // The analysis runs when the fine pass is done: a summary and two suggestions, the first on the
+      // first board and the second without one (accepting it needs a board).
+      if (stopStatus === 'ready') {
+        const board = byPosition(db.boards.filter((b) => b.archivedAt === null))[0];
+        e.applyAnalysis(id, {
+          summary: 'Kort genomgång av planeringen.',
+          items: [],
+          suggestions: [
+            {
+              title: 'Svara på frågan om planeringen',
+              descriptionMd: null,
+              assigneePersonId: null,
+              assigneeSpeakerId: system.id,
+              dueAt: null,
+              boardId: board?.id ?? null,
+              quote: e.transcriptQuote(id, 'Jag har en fråga om planeringen'),
+            },
+            {
+              title: 'Höra av sig efter lunch',
+              descriptionMd: null,
+              assigneePersonId: null,
+              assigneeSpeakerId: system.id,
+              dueAt: null,
+              boardId: null,
+              quote: e.transcriptQuote(id, 'Vi hörs efter lunch'),
+            },
+          ],
+        });
+      }
       db.recording = { meetingId: null, paused: false, startedAt: null };
       return null;
     },
@@ -1884,6 +2083,74 @@ export function commands(e: Engine): CommandImpl {
     },
 
     recording_status: () => out(db.recording),
+
+    // --- suggestions (the inbox) --------------------------------------------
+
+    // Pending only: newest meeting first, then by quote time (notes quotes last).
+    suggestions_list: ({ meetingId }) => {
+      const meetingRow = (id: string) => db.meetings.findIndex((m) => m.id === id);
+      const startedAt = (id: string) => db.meetings[meetingRow(id)]?.startedAt ?? '';
+      return out(
+        db.suggestions
+          .map((s, rowid) => ({ s, rowid }))
+          .filter(({ s }) => s.status === 'pending' && (meetingId == null || s.meetingId === meetingId))
+          .sort(
+            (a, b) =>
+              cmp(startedAt(b.s.meetingId), startedAt(a.s.meetingId)) ||
+              meetingRow(b.s.meetingId) - meetingRow(a.s.meetingId) ||
+              byQuoteTime(a.s.quote, b.s.quote) ||
+              a.rowid - b.rowid,
+          )
+          .map(({ s }) => s),
+      );
+    },
+
+    suggestion_update: ({ id, input }) => {
+      const before = e.pendingSuggestion(id);
+      const title = input?.title != null ? required(input.title, 'title_required', 'Suggestion title') : before.title;
+      const descriptionMd = input?.descriptionMd !== undefined ? input.descriptionMd : before.descriptionMd;
+      const assignee = input?.assigneePersonId !== undefined ? input.assigneePersonId : before.assigneePersonId;
+      if (input?.assigneePersonId != null) e.person(input.assigneePersonId);
+      const dueAt = input?.dueAt !== undefined ? input.dueAt : before.dueAt;
+      validateDue(dueAt, false);
+      const boardId = input?.boardId !== undefined ? input.boardId : before.boardId;
+      if (input?.boardId != null && e.board(input.boardId).archivedAt !== null) {
+        fail('board_archived', 'Cannot suggest an archived board');
+      }
+      const changes = new Changes();
+      changes.track('title', before.title, title);
+      changes.track('descriptionMd', before.descriptionMd, descriptionMd);
+      changes.track('assigneePersonId', before.assigneePersonId, assignee);
+      changes.track('dueAt', before.dueAt, dueAt);
+      changes.track('boardId', before.boardId, boardId);
+      if (changes.isEmpty()) return out(before);
+      Object.assign(before, { title, descriptionMd, assigneePersonId: assignee, dueAt, boardId, updatedAt: e.now() });
+      e.record(null, 'suggestion', id, 'updated', changes.payload());
+      return out(before);
+    },
+
+    suggestion_accept: ({ id }) => out(e.detail(e.acceptSuggestion(id))),
+
+    suggestion_dismiss: ({ id }) => {
+      const suggestion = e.pendingSuggestion(id);
+      Object.assign(suggestion, { status: 'dismissed', updatedAt: e.now() });
+      e.record(null, 'suggestion', id, 'dismissed', {});
+      return null;
+    },
+
+    // Every pending suggestion with a usable board; the rest stay pending.
+    suggestions_accept_all: ({ meetingId }) => {
+      e.meeting(meetingId);
+      const ids = db.suggestions
+        .map((s, rowid) => ({ s, rowid }))
+        .filter(({ s }) => s.meetingId === meetingId && s.status === 'pending' && s.boardId !== null)
+        .filter(({ s }) => e.board(s.boardId as string).archivedAt === null)
+        .sort((a, b) => byQuoteTime(a.s.quote, b.s.quote) || a.rowid - b.rowid)
+        .map(({ s }) => s.id);
+      return out(ids.map((id) => e.detail(e.acceptSuggestion(id))));
+    },
+
+    inbox_count: () => db.suggestions.filter((s) => s.status === 'pending').length,
 
     // --- activity and search ---------------------------------------------
 
