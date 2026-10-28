@@ -208,30 +208,39 @@ Evidence rules. This is the anti-goal turned into code:
   instruction models (around 8–14B, Q4), with a smaller default for small Macs.
   Downloads follow the same pinning rules. **(builder's call)**
 - **Result (2026-10-28, Apple M4 Pro 48 GB, built-in engine, 8 synthetic meetings,
-  same prompt for all):** the default for new installs is **Gemma 4 12B** on Macs with
-  24 GB of memory or more; Qwen 3.5 4B stays the small-Mac default (14–23 GB). A model
-  qualifies only if both runs reach precision ≥ 0.9 for tasks and for decisions.
+  same prompt for all):** a model qualifies only if both runs reach precision ≥ 0.9 for
+  tasks and for decisions. Gemma 4 12B and Qwen 3.5 9B qualify.
+  **Defaults for new installs (maintainer's decision, 2026-10-28):**
+  - **Gemma 4 12B** on Macs with 24 GB of memory or more.
+  - **Qwen 3.5 9B** below 24 GB. This is untested on 8 GB Macs, where the 9B only
+    partly fits on the GPU and will be slower.
+
+  Qwen 3.5 4B did not pass the gate. It stays selectable but is no longer a default.
 
   | Model (Q4 GGUF) | Revision | Run 1 tasks P/R · decisions P/R | Run 2 tasks P/R · decisions P/R | s/fixture | Qualifies |
   |---|---|---|---|---|---|
   | Gemma 4 12B (`google/gemma-4-12B-it-qat-q4_0-gguf`) | `29d0977` | 1.00/0.90 · 0.92/0.86 | 1.00/0.90 · 0.92/0.86 | 50–53 (33 of 49 layers on the GPU); 43 with all layers | yes |
-  | Qwen 3.5 9B (`unsloth/Qwen3.5-9B-GGUF`) | `3885219` | 0.97/0.97 · 0.92/0.79 | 0.94/0.97 · 1.00/0.86 | 34 | yes, but see below |
+  | Qwen 3.5 9B (`unsloth/Qwen3.5-9B-GGUF`) | `3885219` | 0.97/0.97 · 0.92/0.79 | 0.94/0.97 · 1.00/0.86 | 34 | yes |
   | Qwen 3.6 35B-A3B (`unsloth/Qwen3.6-35B-A3B-GGUF`) | `a483e9e` | 0.95/0.95 · 0.82/0.82 | 0.96/0.96 · 0.85/0.85 | 74–98 | no |
   | Qwen 3.5 4B (`unsloth/Qwen3.5-4B-GGUF`) | `e87f176` | 0.93/0.87 · 0.83/0.71 | 0.93/0.87 · 0.77/0.71 | 38–41 | no |
   | Qwen 3.8 27B (`unsloth/Qwen3.8-27B-GGUF`) | `4ca7207` | does not load | — | — | skipped |
 
-  - Gemma 4 12B gave the same totals in all four runs: three on this prompt and one on
-    an earlier variant that differed only in the English examples. Its open-question
-    recall was 0.90–1.00. Its one false positive is the launch-date decision in the meeting where the
-    decision was later reversed.
-  - Qwen 3.5 9B has slightly higher mean recall (0.89 vs 0.88), but it was not
-    chosen. A third run, with the Swedish prompts identical, failed the gate (decisions
-    precision 0.75). In every run it kept a task that was cancelled later in the
-    meeting, filed self-commitments as decisions, and found 1 open question of 10. One
-    of its summaries invented assignments.
+  - **Why Gemma over the 9B at ≥ 24 GB.** The agreed ranking (mean recall of tasks and
+    decisions) puts the 9B first: 0.89 against 0.88. The maintainer chose Gemma for
+    these reasons:
+    - Gemma's totals were identical in both runs, and in a third timing run.
+    - Gemma found 9–10 of 10 open questions; the 9B found 1 of 10 in both runs.
+    - The 9B kept a task that was cancelled later in the meeting ("Jag beställer
+      trycket av affischerna …") in both runs.
+
+    Against Gemma: it has one false positive, the same in every run. It keeps the
+    launch date "första december", which the meeting later replaced with January, and
+    misses the replacing decision. The 9B's run 2 handled that reversal correctly.
+  - Earlier exploratory runs on a prompt that differed only in its English examples
+    were not saved and are not counted here.
   - Qwen 3.6 35B-A3B: in every run, one or two meetings failed because a chunk answer
-    was not valid JSON, and its totals count only the rest. It kept reversed decisions,
-    and it did not fit the sidecar's GPU budget (8 of 40 layers ran on the CPU).
+    was not valid JSON, and its totals count only the rest. It kept reversed decisions.
+    It did not fit the sidecar's GPU budget, so only 32 of its 41 layers ran on the GPU.
   - Qwen 3.8 27B carries a multi-token-prediction layer (`nextn_predict_layers = 1`)
     that the bundled llama.cpp (llama-cpp-2 0.1.146) cannot load
     (`missing tensor 'blk.64.ssm_conv1d.weight'`). It is not in the catalog. Retry

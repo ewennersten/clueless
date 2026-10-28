@@ -44,7 +44,7 @@ pub async fn seed_default_settings(pool: &sqlx::SqlitePool) {
 
     let default_summary_model =
         crate::summary::summary_engine::commands::get_recommended_summary_model_for_current_system()
-            .unwrap_or("qwen3.5:2b");
+            .unwrap_or("qwen3.5:9b");
     if let Err(e) = SettingsRepository::save_model_config(
         pool,
         "builtin-ai",

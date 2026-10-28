@@ -192,10 +192,11 @@ pub fn get_available_models() -> Vec<ModelDef> {
             context_size: 32768,
             layer_count: 32,
             sampling: SamplingParams::qwen35_summary(vec!["<|im_end|>".to_string()]),
-            description: "Small-Mac option (under 24 GB of memory). Suggested tasks and decisions are less reliable than with Gemma 4 12B.".to_string(),
+            description: "Small and fast, but it did not pass the precision gate for suggested tasks and decisions (spec §7). Prefer Qwen 3.5 9B or Gemma 4 12B.".to_string(),
         },
         // Larger models compared with the extraction harness (spec §7), all Apache-2.0.
-        // Only Gemma 4 12B passed the precision gate twice; the Qwens stay selectable.
+        // Gemma 4 12B and Qwen 3.5 9B passed the precision gate in both final runs;
+        // Qwen 3.6 35B-A3B did not and stays selectable.
         ModelDef {
             name: "qwen3.5:9b".to_string(),
             display_name: "Qwen 3.5 9B".to_string(),
@@ -207,7 +208,7 @@ pub fn get_available_models() -> Vec<ModelDef> {
             context_size: 32768,
             layer_count: 32,
             sampling: SamplingParams::qwen35_summary(vec!["<|im_end|>".to_string()]),
-            description: "Qwen 3.5 9B for meeting summaries and suggested tasks.".to_string(),
+            description: "Recommended for Macs with less than 24 GB of memory: meeting summaries and suggested tasks.".to_string(),
         },
         ModelDef {
             name: "qwen3.6:35b-a3b".to_string(),

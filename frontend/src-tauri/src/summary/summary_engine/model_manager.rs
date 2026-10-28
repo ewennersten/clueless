@@ -848,9 +848,12 @@ impl ModelManager {
 
         let file_path = self.models_dir.join(&model_def.gguf_file);
 
-        if file_path.exists() {
-            fs::remove_file(&file_path).await?;
-            log::info!("Deleted model file: {}", file_path.display());
+        let part_path = self.models_dir.join(format!("{}.part", model_def.gguf_file));
+        for path in [&file_path, &part_path] {
+            if path.exists() {
+                fs::remove_file(path).await?;
+                log::info!("Deleted model file: {}", path.display());
+            }
         }
 
         // Update status
@@ -867,5 +870,26 @@ impl ModelManager {
     /// Get models directory path
     pub fn get_models_directory(&self) -> PathBuf {
         self.models_dir.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn delete_removes_the_model_and_a_leftover_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = ModelManager::new_with_models_dir(Some(dir.path().to_path_buf())).unwrap();
+        let gguf = get_model_by_name("qwen3.5:9b").unwrap().gguf_file;
+        let file = dir.path().join(&gguf);
+        let part = dir.path().join(format!("{gguf}.part"));
+        std::fs::write(&file, b"GGUF").unwrap();
+        std::fs::write(&part, b"GG").unwrap();
+
+        manager.delete_model("qwen3.5:9b").await.unwrap();
+
+        assert!(!file.exists() && !part.exists());
+        manager.delete_model("qwen3.5:9b").await.unwrap(); // nothing left: still fine
     }
 }

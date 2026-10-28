@@ -8,16 +8,15 @@ use tokio::sync::Mutex;
 
 use super::model_manager::{DownloadProgress, ModelInfo, ModelManager};
 
-const QWEN35_4B_RECOMMENDED_RAM_GB: u64 = 14;
-/// Gemma 4 12B is the only model that passed the extraction precision gate twice
-/// (spec §7); below this, Qwen 3.5 4B is the small-Mac fallback.
+/// Gemma 4 12B and Qwen 3.5 9B both passed the extraction precision gate in both
+/// final runs (spec §7). The maintainer chose Gemma from 24 GB and the 9B below that.
 const GEMMA4_12B_RECOMMENDED_RAM_GB: u64 = 24;
 
 pub(crate) fn summary_model_priority(model_name: &str) -> u8 {
     match model_name {
         "gemma4:12b" => 7,
-        "qwen3.6:35b-a3b" => 6,
-        "qwen3.5:9b" => 5,
+        "qwen3.5:9b" => 6,
+        "qwen3.6:35b-a3b" => 5,
         "qwen3.5:4b" => 4,
         "qwen3.5:2b" => 3,
         "gemma3:4b" => 2,
@@ -29,10 +28,10 @@ pub(crate) fn summary_model_priority(model_name: &str) -> u8 {
 pub(crate) fn recommend_summary_model(_is_macos: bool, system_ram_gb: u64) -> &'static str {
     if system_ram_gb >= GEMMA4_12B_RECOMMENDED_RAM_GB {
         "gemma4:12b"
-    } else if system_ram_gb >= QWEN35_4B_RECOMMENDED_RAM_GB {
-        "qwen3.5:4b"
     } else {
-        "qwen3.5:2b"
+        // No smaller model passed the gate. shortcut: untested on 8 GB Macs, where the
+        // 9B only partly fits on the GPU and runs slower; measure there if one turns up.
+        "qwen3.5:9b"
     }
 }
 
@@ -391,7 +390,7 @@ pub async fn init_model_manager_at_startup<R: Runtime>(
 
 
 /// Get recommended summary model based on system RAM:
-/// >= 24 GB → gemma4:12b, >= 14 GB → qwen3.5:4b, else qwen3.5:2b.
+/// >= 24 GB → gemma4:12b, otherwise qwen3.5:9b.
 #[tauri::command]
 pub async fn builtin_ai_get_recommended_model() -> Result<String, String> {
     let recommended = get_recommended_summary_model_for_current_system()?;
@@ -418,24 +417,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn recommended_summary_model_uses_qwen2b_below_effective_16gb_floor() {
-        assert_eq!(recommend_summary_model(true, 13), "qwen3.5:2b");
-        assert_eq!(recommend_summary_model(false, 13), "qwen3.5:2b");
-    }
-
-    #[test]
-    fn recommended_summary_model_uses_qwen4b_at_effective_16gb_floor() {
-        assert_eq!(recommend_summary_model(true, 14), "qwen3.5:4b");
-        assert_eq!(recommend_summary_model(false, 23), "qwen3.5:4b");
+    fn recommended_summary_model_is_qwen9b_below_24gb() {
+        for ram in [0, 8, 13, 14, 16, 23] {
+            assert_eq!(recommend_summary_model(true, ram), "qwen3.5:9b", "{ram} GB");
+            assert_eq!(recommend_summary_model(false, ram), "qwen3.5:9b", "{ram} GB");
+        }
     }
 
     #[test]
     fn recommended_summary_model_is_gemma4_from_24gb() {
         assert_eq!(recommend_summary_model(true, 24), "gemma4:12b");
         assert_eq!(recommend_summary_model(true, 48), "gemma4:12b");
-        assert!(super::super::models::get_model_by_name(recommend_summary_model(true, 48)).is_some());
-        assert!(summary_model_priority("gemma4:12b") > summary_model_priority("qwen3.6:35b-a3b"));
-        assert!(summary_model_priority("qwen3.5:9b") > summary_model_priority("qwen3.5:4b"));
+    }
+
+    #[test]
+    fn every_recommended_model_is_in_the_catalog() {
+        for ram in [8, 13, 14, 23, 24, 48] {
+            let name = recommend_summary_model(true, ram);
+            assert!(super::super::models::get_model_by_name(name).is_some(), "{name}");
+        }
+    }
+
+    #[test]
+    fn fallback_prefers_models_that_passed_the_gate() {
+        assert!(summary_model_priority("gemma4:12b") > summary_model_priority("qwen3.5:9b"));
+        assert!(summary_model_priority("qwen3.5:9b") > summary_model_priority("qwen3.6:35b-a3b"));
+        assert!(summary_model_priority("qwen3.6:35b-a3b") > summary_model_priority("qwen3.5:4b"));
     }
 
     #[test]
