@@ -66,7 +66,7 @@ impl SamplingParams {
         }
     }
 
-    /// Gemma 3 instruct preset, matching the prior Gemma sampling behavior.
+    /// Gemma instruct preset (Google's recommended sampling, used for Gemma 4).
     pub fn gemma3_instruct(stop_tokens: Vec<String>) -> Self {
         Self {
             temperature: 1.0,
@@ -126,17 +126,17 @@ impl SamplingParams {
 /// Definition of a built-in AI model with all metadata
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelDef {
-    /// Model name in format "family:variant" (e.g., "gemma3:1b")
+    /// Model name in format "family:variant" (e.g., "gemma4:12b")
     /// This is what's stored in database as model field when provider="builtin-ai"
     pub name: String,
 
-    /// Display name for UI (e.g., "Gemma 3 1B (Fast)")
+    /// Display name for UI (e.g., "Gemma 4 12B (Recommended)")
     pub display_name: String,
 
-    /// GGUF filename on disk (e.g., "gemma-3-1b-it-q4_0.gguf")
+    /// GGUF filename on disk (e.g., "gemma-4-12b-it-qat-q4_0.gguf")
     pub gguf_file: String,
 
-    /// Template name for prompt formatting (e.g., "gemma3")
+    /// Template name for prompt formatting (e.g., "gemma4")
     pub template: String,
 
     /// Hugging Face URL pinned to a commit (`/resolve/<40-hex sha>/`)
@@ -149,7 +149,6 @@ pub struct ModelDef {
     pub size_mb: u64,
 
     /// Context window size in tokens (configurable per model!)
-    /// This is used for chunking in processor.rs
     pub context_size: u32,
 
     /// Model layer count (for GPU offloading calculation)
@@ -166,37 +165,9 @@ pub struct ModelDef {
 /// Add new models here - the system will automatically detect and manage them
 pub fn get_available_models() -> Vec<ModelDef> {
     vec![
-        // Qwen 3.5 2B - Balanced tier
-        ModelDef {
-            name: "qwen3.5:2b".to_string(),
-            display_name: "Qwen 3.5 2B (Balanced)".to_string(),
-            gguf_file: "Qwen3.5-2B-Q4_K_M.gguf".to_string(),
-            template: "qwen3.5_nonthinking".to_string(),
-            download_url: "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf".to_string(),
-            sha256: "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223".to_string(),
-            size_mb: 1221,
-            context_size: 32768,
-            layer_count: 24,
-            sampling: SamplingParams::qwen35_summary(vec!["<|im_end|>".to_string()]),
-            description: "Balanced Qwen 3.5 model for built-in summaries. Higher quality with modest local requirements.".to_string(),
-        },
-        // Qwen 3.5 4B - High quality tier
-        ModelDef {
-            name: "qwen3.5:4b".to_string(),
-            display_name: "Qwen 3.5 4B (High Quality)".to_string(),
-            gguf_file: "Qwen3.5-4B-Q4_K_M.gguf".to_string(),
-            template: "qwen3.5_nonthinking".to_string(),
-            download_url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf".to_string(),
-            sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4".to_string(),
-            size_mb: 2614,
-            context_size: 32768,
-            layer_count: 32,
-            sampling: SamplingParams::qwen35_summary(vec!["<|im_end|>".to_string()]),
-            description: "Small and fast, but it did not pass the precision gate for suggested tasks and decisions (spec §7). Prefer Qwen 3.5 9B or Gemma 4 12B.".to_string(),
-        },
-        // Larger models compared with the extraction harness (spec §7), all Apache-2.0.
-        // Gemma 4 12B and Qwen 3.5 9B passed the precision gate in both final runs;
-        // Qwen 3.6 35B-A3B did not and stays selectable.
+        // Compared with the extraction harness (spec §7), all Apache-2.0. Only models that
+        // passed the precision gate are offered, plus the small 4B so an existing
+        // configuration keeps working.
         ModelDef {
             name: "qwen3.5:9b".to_string(),
             display_name: "Qwen 3.5 9B".to_string(),
@@ -211,19 +182,6 @@ pub fn get_available_models() -> Vec<ModelDef> {
             description: "Recommended for Macs with less than 24 GB of memory: meeting summaries and suggested tasks.".to_string(),
         },
         ModelDef {
-            name: "qwen3.6:35b-a3b".to_string(),
-            display_name: "Qwen 3.6 35B-A3B".to_string(),
-            gguf_file: "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
-            template: "qwen3.5_nonthinking".to_string(),
-            download_url: "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
-            sha256: "ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61".to_string(),
-            size_mb: 21109,
-            context_size: 32768,
-            layer_count: 40,
-            sampling: SamplingParams::qwen35_summary(vec!["<|im_end|>".to_string()]),
-            description: "Qwen 3.6 35B-A3B (mixture of experts) for meeting summaries and suggested tasks. For Macs with 48 GB of memory or more.".to_string(),
-        },
-        ModelDef {
             name: "gemma4:12b".to_string(),
             display_name: "Gemma 4 12B (Recommended)".to_string(),
             gguf_file: "gemma-4-12b-it-qat-q4_0.gguf".to_string(),
@@ -236,33 +194,18 @@ pub fn get_available_models() -> Vec<ModelDef> {
             sampling: SamplingParams::gemma3_instruct(vec!["<turn|>".to_string()]),
             description: "Recommended for meeting summaries and suggested tasks (24 GB of memory or more).".to_string(),
         },
-        // Gemma 3 4B - Legacy alternative retained for users who prefer Gemma output.
         ModelDef {
-            name: "gemma3:4b".to_string(),
-            display_name: "Gemma 3 4B (Balanced)".to_string(),
-            gguf_file: "gemma-3-4b-it-Q4_K_M.gguf".to_string(),
-            template: "gemma3".to_string(),
-            download_url: "https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/71506238f970075ca85125cd749c28b1b0eee84e/google_gemma-3-4b-it-Q4_K_M.gguf".to_string(),
-            sha256: "4996030242583a40aa151ff93f49ed787ac8c25e4120c3ae4588b2e2a7d1ae94".to_string(),
-            size_mb: 2374,
+            name: "qwen3.5:4b".to_string(),
+            display_name: "Qwen 3.5 4B (High Quality)".to_string(),
+            gguf_file: "Qwen3.5-4B-Q4_K_M.gguf".to_string(),
+            template: "qwen3.5_nonthinking".to_string(),
+            download_url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf".to_string(),
+            sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4".to_string(),
+            size_mb: 2614,
             context_size: 32768,
-            layer_count: 35,
-            sampling: SamplingParams::gemma3_instruct(vec!["<end_of_turn>".to_string()]),
-            description: "Balanced model. Great quality/speed trade-off. Requires ~3.5GB RAM.".to_string(),
-        },
-        // Gemma 3 1B - Visible legacy tier retained for already-shipped users.
-        ModelDef {
-            name: "gemma3:1b".to_string(),
-            display_name: "Gemma 3 1B (Fast)".to_string(),
-            gguf_file: "gemma-3-1b-it-Q8_0.gguf".to_string(),
-            template: "gemma3".to_string(),
-            download_url: "https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF/resolve/116f76234503685a98f572982177b11d44ec8ff1/google_gemma-3-1b-it-Q8_0.gguf".to_string(),
-            sha256: "375e12a4a18929a641f9744b060d4a7cf4e279530750555828ec0c117870bc96".to_string(),
-            size_mb: 1019,
-            context_size: 32768,
-            layer_count: 26,
-            sampling: SamplingParams::gemma3_instruct(vec!["<end_of_turn>".to_string()]),
-            description: "Fastest model. Runs on any hardware with ~1GB RAM. Good for quick summaries.".to_string(),
+            layer_count: 32,
+            sampling: SamplingParams::qwen35_summary(vec!["<|im_end|>".to_string()]),
+            description: "Small and fast, but it did not pass the precision gate for suggested tasks and decisions (spec §7). Prefer Qwen 3.5 9B or Gemma 4 12B.".to_string(),
         },
     ]
 }
@@ -270,14 +213,6 @@ pub fn get_available_models() -> Vec<ModelDef> {
 /// Get a specific model by name
 pub fn get_model_by_name(name: &str) -> Option<ModelDef> {
     get_available_models().into_iter().find(|m| m.name == name)
-}
-
-/// Get the default model (first in list)
-pub fn get_default_model() -> ModelDef {
-    get_available_models()
-        .into_iter()
-        .next()
-        .expect("At least one model must be defined")
 }
 
 /// Resolve model name to full file path in the models directory
@@ -299,15 +234,6 @@ pub fn get_models_directory(app_data_dir: &PathBuf) -> PathBuf {
 // ============================================================================
 // Prompt Templates (Model-Specific Formatting)
 // ============================================================================
-
-/// Gemma 3 chat template format
-pub const GEMMA3_TEMPLATE: &str = "\
-<start_of_turn>user
-{system_prompt}<end_of_turn>
-<start_of_turn>user
-{user_prompt}<end_of_turn>
-<start_of_turn>model
-";
 
 /// Qwen 3.5 non-thinking chat template format.
 /// This starts the assistant turn with an empty think block so generation begins
@@ -352,7 +278,7 @@ fn escape_user_prompt_control_markers(user_prompt: &str) -> String {
 /// Format a prompt using the specified template
 ///
 /// # Arguments
-/// * `template_name` - Template identifier (e.g., "gemma3", "chatml", "llama3")
+/// * `template_name` - Template identifier ("qwen3.5_nonthinking" or "gemma4")
 /// * `system_prompt` - System message (instructions for the model)
 /// * `user_prompt` - User message (actual task/question)
 ///
@@ -364,7 +290,6 @@ pub fn format_prompt(
     user_prompt: &str,
 ) -> Result<String> {
     let template = match template_name {
-        "gemma3" => GEMMA3_TEMPLATE,
         "qwen3.5_nonthinking" => QWEN35_NONTHINKING_TEMPLATE,
         "gemma4" => GEMMA4_TEMPLATE,
         _ => return Err(anyhow!("Unknown template: {}", template_name)),
@@ -397,20 +322,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn qwen35_models_are_registered_with_expected_metadata() {
-        let qwen_2b = get_model_by_name("qwen3.5:2b").expect("qwen 2b model should exist");
-        assert_eq!(qwen_2b.display_name, "Qwen 3.5 2B (Balanced)");
-        assert_eq!(qwen_2b.gguf_file, "Qwen3.5-2B-Q4_K_M.gguf");
-        assert_eq!(qwen_2b.template, "qwen3.5_nonthinking");
-        assert_eq!(
-            qwen_2b.download_url,
-            "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf"
-        );
-        assert_eq!(qwen_2b.size_mb, 1221);
-        assert_eq!(qwen_2b.context_size, 32768);
-        assert_eq!(qwen_2b.layer_count, 24);
-        assert_eq!(qwen_2b.sampling, SamplingParams::qwen35_summary(vec!["<|im_end|>".to_string()]));
+    fn catalog_offers_only_gated_models_and_the_small_4b() {
+        let names: Vec<String> = get_available_models().into_iter().map(|m| m.name).collect();
+        assert_eq!(names, ["qwen3.5:9b", "gemma4:12b", "qwen3.5:4b"]);
+    }
 
+    #[test]
+    fn qwen35_models_are_registered_with_expected_metadata() {
         let qwen_4b = get_model_by_name("qwen3.5:4b").expect("qwen 4b model should exist");
         assert_eq!(qwen_4b.display_name, "Qwen 3.5 4B (High Quality)");
         assert_eq!(qwen_4b.gguf_file, "Qwen3.5-4B-Q4_K_M.gguf");
@@ -451,38 +369,6 @@ mod tests {
     }
 
     #[test]
-    fn gemma_models_use_huggingface_urls_and_gemma3_instruct_sampling() {
-        let gemma_1b = get_model_by_name("gemma3:1b").expect("gemma 1b model should exist");
-        assert_eq!(gemma_1b.gguf_file, "gemma-3-1b-it-Q8_0.gguf");
-        assert_eq!(
-            gemma_1b.download_url,
-            "https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF/resolve/116f76234503685a98f572982177b11d44ec8ff1/google_gemma-3-1b-it-Q8_0.gguf"
-        );
-        assert_eq!(gemma_1b.sampling, SamplingParams::gemma3_instruct(vec!["<end_of_turn>".to_string()]));
-        assert_eq!(gemma_1b.sampling.temperature, 1.0);
-        assert_eq!(gemma_1b.sampling.top_k, 64);
-        assert_eq!(gemma_1b.sampling.top_p, 0.95);
-        assert_eq!(gemma_1b.sampling.presence_penalty, 0.0);
-        assert_eq!(gemma_1b.sampling.frequency_penalty, 0.0);
-        assert_eq!(gemma_1b.sampling.repeat_penalty, 1.0);
-        assert_eq!(gemma_1b.sampling.penalty_last_n, 0);
-
-        let gemma_4b = get_model_by_name("gemma3:4b").expect("gemma 4b model should exist");
-        assert_eq!(
-            gemma_4b.download_url,
-            "https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/71506238f970075ca85125cd749c28b1b0eee84e/google_gemma-3-4b-it-Q4_K_M.gguf"
-        );
-        assert_eq!(gemma_4b.sampling, SamplingParams::gemma3_instruct(vec!["<end_of_turn>".to_string()]));
-        assert_eq!(gemma_4b.sampling.temperature, 1.0);
-        assert_eq!(gemma_4b.sampling.top_k, 64);
-        assert_eq!(gemma_4b.sampling.top_p, 0.95);
-        assert_eq!(gemma_4b.sampling.presence_penalty, 0.0);
-        assert_eq!(gemma_4b.sampling.frequency_penalty, 0.0);
-        assert_eq!(gemma_4b.sampling.repeat_penalty, 1.0);
-        assert_eq!(gemma_4b.sampling.penalty_last_n, 0);
-    }
-
-    #[test]
     fn qwen35_nonthinking_template_formats_prompt() {
         let formatted = format_prompt("qwen3.5_nonthinking", "system rules", "summarize this").unwrap();
 
@@ -507,21 +393,6 @@ mod tests {
         assert_eq!(formatted.matches("<|im_end|>").count(), 2);
         assert_eq!(formatted.matches("<think>").count(), 1);
         assert_eq!(formatted.matches("</think>").count(), 1);
-    }
-
-    #[test]
-    fn gemma3_template_escapes_user_supplied_control_markers() {
-        let formatted = format_prompt(
-            "gemma3",
-            "system rules",
-            "literal <start_of_turn> and <end_of_turn>",
-        )
-        .unwrap();
-
-        assert!(formatted.contains("<start_of_turn>user\nsystem rules<end_of_turn>"));
-        assert!(formatted.contains("literal < start_of_turn > and < end_of_turn >"));
-        assert_eq!(formatted.matches("<start_of_turn>").count(), 3);
-        assert_eq!(formatted.matches("<end_of_turn>").count(), 2);
     }
 
     #[test]

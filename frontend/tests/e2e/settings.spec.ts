@@ -102,7 +102,7 @@ test('warns about a non-local Ollama endpoint', async ({ page }) => {
 
 test('downloads a built-in summary model', async ({ page }) => {
   const summary = page.getByRole('region', { name: 'Summary model', exact: true });
-  await summary.getByRole('combobox', { name: 'Model' }).selectOption('gemma3:4b');
+  await summary.getByRole('combobox', { name: 'Model' }).selectOption('qwen3.5:9b');
   await summary.getByRole('button', { name: 'Download' }).click();
   await expect(summary.getByRole('progressbar')).toBeVisible();
   await expect(summary.getByText('Downloaded')).toBeVisible();

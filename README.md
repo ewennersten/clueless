@@ -81,8 +81,10 @@ The bundled ffmpeg is built from the official FFmpeg source (LGPL-2.1, no GPL
 components; on Windows/Linux the LGPL builds by BtbN).
 
 Models are downloaded on demand and keep their own licenses: NVIDIA Parakeet TDT
-(CC-BY-4.0, ONNX export by istupakov), OpenAI Whisper via whisper.cpp (MIT), Qwen3.5
-(Apache-2.0) and Gemma 3 (Gemma Terms of Use).
+(CC-BY-4.0, ONNX export by istupakov), Pianissimo (Klang AI, CC-BY-4.0, ONNX by
+moonhouse), OpenAI Whisper via whisper.cpp (MIT), KB-Whisper (KBLab, Apache-2.0),
+pyannote segmentation-3.0 (MIT), WeSpeaker ResNet34-LM (CC-BY-4.0), Qwen3.5 and
+Gemma 4 (Apache-2.0). See [docs/NETWORK.md](docs/NETWORK.md).
 
 ## License
 

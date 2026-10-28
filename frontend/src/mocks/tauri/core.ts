@@ -28,12 +28,14 @@ const MEETING_MODELS: ModelStatus[] = [
   { name: 'large-v3-turbo', kind: 'fine', sizeMb: 1549, downloaded: true, license: 'MIT' },
 ];
 
+// Same names and sizes as the Rust catalog (summary_engine/models.rs).
 const BUILTIN_MODELS = [
-  { name: 'gemma3:1b', display_name: 'Gemma 3 1B', status: { type: 'available' }, size_mb: 806 },
-  { name: 'gemma3:4b', display_name: 'Gemma 3 4B', status: { type: 'not_downloaded' }, size_mb: 2490 },
+  { name: 'qwen3.5:9b', display_name: 'Qwen 3.5 9B', status: { type: 'not_downloaded' }, size_mb: 5417 },
+  { name: 'gemma4:12b', display_name: 'Gemma 4 12B (Recommended)', status: { type: 'available' }, size_mb: 6653 },
+  { name: 'qwen3.5:4b', display_name: 'Qwen 3.5 4B (High Quality)', status: { type: 'available' }, size_mb: 2614 },
 ];
 
-let summaryConfig = { provider: 'builtin-ai', model: 'gemma3:1b', whisperModel: '', ollamaEndpoint: null as string | null };
+let summaryConfig = { provider: 'builtin-ai', model: 'gemma4:12b', whisperModel: '', ollamaEndpoint: null as string | null };
 let devicePrefs = { preferred_mic_device: null as string | null, preferred_system_device: null as string | null };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

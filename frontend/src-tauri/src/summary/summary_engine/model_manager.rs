@@ -78,7 +78,7 @@ pub enum ModelStatus {
 /// Model information for UI display
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelInfo {
-    /// Model name (e.g., "gemma3:1b")
+    /// Model name (e.g., "gemma4:12b")
     pub name: String,
 
     /// Display name for UI

@@ -15,7 +15,7 @@
 //!
 //! - `parakeet_engine`: Main engine implementation
 //! - `model`: ONNX model wrapper and inference logic
-//! - `commands`: Tauri command interface for frontend integration
+//! - `commands`: the shared engine instance, its init and model downloads
 
 pub mod parakeet_engine;
 pub mod model;

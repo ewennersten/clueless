@@ -14,11 +14,3 @@ pub struct Setting {
     #[serde(rename = "ollamaEndpoint")]
     pub ollama_endpoint: Option<String>,
 }
-
-/// Transcription engine configuration (local engines only).
-#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
-pub struct TranscriptSetting {
-    pub id: String,
-    pub provider: String,
-    pub model: String,
-}

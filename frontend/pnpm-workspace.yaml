@@ -1,11 +1,4 @@
 # pnpm 10+ reads settings from this file instead of the "pnpm" field in package.json.
-# The ProseMirror pins keep BlockNote/TipTap on a single, compatible copy.
-overrides:
-  prosemirror-model: 1.25.3
-  prosemirror-state: 1.4.3
-  prosemirror-view: 1.41.3
-  prosemirror-transform: 1.10.4
-  prosemirror-tables: 1.8.1
 
 # Dependency install scripts: unrs-resolver ships prebuilt binaries, so its script isn't needed.
 allowBuilds:

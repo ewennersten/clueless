@@ -37,8 +37,8 @@ pub async fn initialize_database_on_startup(app: &AppHandle) -> Result<(), Strin
     Ok(())
 }
 
-/// Default local models for a fresh install: the built-in summary engine with the
-/// model recommended for this machine, and Parakeet for transcription.
+/// Default summary model for a fresh install: the built-in engine with the model
+/// recommended for this machine (transcription models live in the meeting prefs).
 pub async fn seed_default_settings(pool: &sqlx::SqlitePool) {
     use crate::database::repositories::setting::SettingsRepository;
 
@@ -55,14 +55,5 @@ pub async fn seed_default_settings(pool: &sqlx::SqlitePool) {
     .await
     {
         error!("Failed to set default summary model config: {}", e);
-    }
-    if let Err(e) = SettingsRepository::save_transcript_config(
-        pool,
-        "parakeet",
-        crate::config::DEFAULT_PARAKEET_MODEL,
-    )
-    .await
-    {
-        error!("Failed to set default transcription model config: {}", e);
     }
 }
