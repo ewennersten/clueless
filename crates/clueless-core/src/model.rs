@@ -898,6 +898,78 @@ pub struct FineSegment {
     pub text: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, TS)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+#[ts(export)]
+pub enum QuoteSource {
+    Transcript,
+    Notes,
+}
+
+/// The evidence behind a decision, question or suggestion: words found verbatim (after
+/// `extract::normalize`) in the transcript or in one line of the user's notes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Quote {
+    pub text: String,
+    pub source: QuoteSource,
+    /// First segment of the match (transcript quotes).
+    pub segment_id: Option<String>,
+    pub speaker_id: Option<String>,
+    #[ts(type = "number | null")]
+    pub start_ms: Option<i64>,
+    #[ts(type = "number | null")]
+    pub end_ms: Option<i64>,
+    /// 1-based line in `notes_md` (notes quotes).
+    #[ts(type = "number | null")]
+    pub note_line: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, TS)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ItemKind {
+    Decision,
+    Question,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NewItem {
+    pub kind: ItemKind,
+    pub text: String,
+    pub quote: Quote,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NewSuggestion {
+    pub title: String,
+    pub description_md: Option<String>,
+    pub assignee_person_id: Option<String>,
+    /// An unnamed speaker who committed; becomes a person when the speaker is named.
+    pub assignee_speaker_id: Option<String>,
+    /// Date only, `YYYY-MM-DD`.
+    pub due_at: Option<String>,
+    pub board_id: Option<String>,
+    pub quote: Quote,
+}
+
+/// What one analysis run produces for a meeting, after the extraction rules.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Analysis {
+    pub summary: String,
+    pub items: Vec<NewItem>,
+    pub suggestions: Vec<NewSuggestion>,
+}
+
 /// Live and fine-pass transcription model for one language group (model names, as
 /// understood by the Parakeet and Whisper engines).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

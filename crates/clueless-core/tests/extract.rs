@@ -1,5 +1,11 @@
-use clueless_core::extract::{drop_echo, normalize};
-use clueless_core::model::{Channel, FineSegment};
+use chrono::NaiveDate;
+use clueless_core::extract::{
+    chunks, drop_echo, locate, normalize, postprocess, resolve_due, resolve_owner, ChunkExtraction,
+    ExtractContext, Owner, RawItem, RawTask,
+};
+use clueless_core::model::{
+    Board, Channel, FineSegment, ItemKind, MeetingSpeaker, Pass, Person, QuoteSource, Segment,
+};
 
 fn seg(channel: Channel, start_ms: i64, end_ms: i64, text: &str) -> FineSegment {
     FineSegment {
@@ -110,4 +116,595 @@ fn short_mic_commitment_is_kept_during_long_system_turn() {
         seg(Channel::Mic, 10_000, 13_000, "jag tar det här"),
     ];
     assert_eq!(drop_echo(input).len(), 1);
+}
+
+// ---------------------------------------------------------------------------
+// Extraction rules
+// ---------------------------------------------------------------------------
+
+fn date(y: i32, m: u32, d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, d).unwrap()
+}
+
+fn person(id: &str, name: &str, aliases: &[&str], is_me: bool) -> Person {
+    Person {
+        id: id.into(),
+        display_name: name.into(),
+        organization: None,
+        email: None,
+        aliases: aliases.iter().map(|a| a.to_string()).collect(),
+        notes: None,
+        is_me,
+        created_at: String::new(),
+        updated_at: String::new(),
+    }
+}
+
+fn speaker(id: &str, channel: Channel, ordinal: i64, person_id: Option<&str>) -> MeetingSpeaker {
+    MeetingSpeaker {
+        id: id.into(),
+        meeting_id: "m".into(),
+        channel,
+        ordinal,
+        person_id: person_id.map(String::from),
+        lines: vec![],
+    }
+}
+
+fn segment(id: &str, speaker: Option<&str>, start_ms: i64, end_ms: i64, text: &str) -> Segment {
+    Segment {
+        id: id.into(),
+        meeting_id: "m".into(),
+        speaker_id: speaker.map(String::from),
+        channel: if speaker == Some("sp-mic") {
+            Channel::Mic
+        } else {
+            Channel::System
+        },
+        pass: Pass::Fine,
+        start_ms,
+        end_ms,
+        text: text.into(),
+    }
+}
+
+fn board(id: &str, name: &str, archived: bool) -> Board {
+    Board {
+        id: id.into(),
+        name: name.into(),
+        color_key: "blue".into(),
+        position: "a0".into(),
+        archived_at: archived.then(|| "2026-01-01T00:00:00.000Z".into()),
+        created_at: String::new(),
+        updated_at: String::new(),
+    }
+}
+
+/// A Tuesday meeting: Me on the mic, Karl as "Talare 1", an unnamed "Talare 2".
+fn ctx() -> ExtractContext {
+    ExtractContext {
+        segments: vec![
+            segment("s1", Some("sp-mic"), 0, 4_000, "Okej, då kör vi igång."),
+            segment(
+                "s2",
+                Some("sp-1"),
+                4_000,
+                9_000,
+                "Vi bestämmer att lanseringen flyttas till november.",
+            ),
+            segment(
+                "s3",
+                Some("sp-2"),
+                9_000,
+                14_000,
+                "Någon måste skicka offerten",
+            ),
+            segment(
+                "s4",
+                Some("sp-2"),
+                14_000,
+                18_000,
+                "till kunden före fredag.",
+            ),
+            segment("s5", Some("sp-mic"), 18_000, 21_000, "Jag tar det."),
+            segment(
+                "s6",
+                Some("sp-1"),
+                21_000,
+                26_000,
+                "Vem startar budgetarbetet egentligen?",
+            ),
+            segment("s7", None, 26_000, 30_000, "Tack för idag allihop"),
+            segment("s8", Some("sp-mic"), 30_000, 32_000, "Jag tar det!"),
+        ],
+        speakers: vec![
+            speaker("sp-mic", Channel::Mic, 0, None),
+            speaker("sp-1", Channel::System, 1, Some("p-karl")),
+            speaker("sp-2", Channel::System, 2, None),
+        ],
+        notes_md: "# Möte\n- Ring leverantören om priset\n- Boka lokal till workshop".into(),
+        people: vec![
+            person("p-me", "Elias Wennersten", &[], true),
+            person("p-anna", "Anna Berg", &["Annie"], false),
+            person("p-anna2", "Anna Lind", &[], false),
+            person("p-karl", "Karl Svensson", &["Kalle"], false),
+        ],
+        boards: vec![
+            board("b-sales", "Försäljning", false),
+            board("b-old", "Arkiv", true),
+        ],
+        meeting_date: date(2026, 10, 20),
+        me_person_id: "p-me".into(),
+        language: "sv".into(),
+    }
+}
+
+fn task(title: &str, owner: &str, due: &str, board: &str, quote: &str) -> RawTask {
+    RawTask {
+        title: title.into(),
+        description: String::new(),
+        owner: owner.into(),
+        due: due.into(),
+        board: board.into(),
+        quote: quote.into(),
+    }
+}
+
+fn chunk(tasks: Vec<RawTask>) -> ChunkExtraction {
+    ChunkExtraction {
+        summary: String::new(),
+        decisions: vec![],
+        questions: vec![],
+        tasks,
+    }
+}
+
+#[test]
+fn invented_quote_is_dropped() {
+    let (items, tasks, dropped) = postprocess(
+        &[ChunkExtraction {
+            summary: String::new(),
+            decisions: vec![RawItem {
+                text: "Tre nya utvecklare anställs".into(),
+                quote: "vi anställer tre nya utvecklare".into(),
+            }],
+            questions: vec![],
+            tasks: vec![
+                task(
+                    "Anställ utvecklare",
+                    "",
+                    "",
+                    "",
+                    "vi ska anställa tre nya utvecklare",
+                ),
+                task("Skicka offerten", "", "", "", "skicka offerten till kunden"),
+            ],
+        }],
+        &ctx(),
+    );
+    assert!(items.is_empty());
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].title, "Skicka offerten");
+    assert_eq!(dropped.quote_not_found, 2);
+    assert_eq!(dropped.duplicates, 0);
+}
+
+#[test]
+fn quote_spanning_two_segments_is_found() {
+    let q = locate("måste skicka offerten till kunden", &ctx()).unwrap();
+    assert_eq!(q.source, QuoteSource::Transcript);
+    assert_eq!(q.segment_id.as_deref(), Some("s3"));
+    assert_eq!(q.speaker_id.as_deref(), Some("sp-2"));
+    assert_eq!((q.start_ms, q.end_ms), (Some(9_000), Some(18_000)));
+    assert_eq!(q.note_line, None);
+    // Across two speakers too: first segment's speaker, last segment's end.
+    let q = locate("flyttas till november någon måste", &ctx()).unwrap();
+    assert_eq!(q.segment_id.as_deref(), Some("s2"));
+    assert_eq!(q.speaker_id.as_deref(), Some("sp-1"));
+    assert_eq!((q.start_ms, q.end_ms), (Some(4_000), Some(14_000)));
+}
+
+#[test]
+fn quote_with_different_punctuation_and_case_is_found() {
+    for quote in [
+        "VI BESTÄMMER att lanseringen... flyttas!",
+        "  vi bestämmer, att lanseringen flyttas till november ",
+        "Lanseringen flyttas till November.",
+    ] {
+        let q = locate(quote, &ctx()).unwrap_or_else(|| panic!("{quote}"));
+        assert_eq!(q.segment_id.as_deref(), Some("s2"), "{quote}");
+        assert_eq!(q.text, quote.trim());
+    }
+}
+
+#[test]
+fn two_word_quote_is_rejected() {
+    for (quote, found) in [
+        ("jag tar", false),
+        ("Tar det!", false),
+        ("", false),
+        ("jag tar det", true),
+    ] {
+        assert_eq!(locate(quote, &ctx()).is_some(), found, "{quote:?}");
+    }
+}
+
+#[test]
+fn quote_matches_whole_words_only() {
+    // "tar" is inside "startar", not a word of its own.
+    assert!(locate("tar budgetarbetet egentligen", &ctx()).is_none());
+    assert!(locate("startar budgetarbetet egentligen", &ctx()).is_some());
+    assert!(locate("skicka offerten till kund", &ctx()).is_none());
+}
+
+#[test]
+fn repeated_quote_takes_first_occurrence() {
+    let q = locate("Jag tar det", &ctx()).unwrap();
+    assert_eq!(q.segment_id.as_deref(), Some("s5"));
+}
+
+#[test]
+fn notes_quote_records_line() {
+    let q = locate("ring leverantören om priset", &ctx()).unwrap();
+    assert_eq!(q.source, QuoteSource::Notes);
+    assert_eq!(q.note_line, Some(2));
+    assert_eq!(q.segment_id, None);
+    assert_eq!(q.speaker_id, None);
+    assert_eq!((q.start_ms, q.end_ms), (None, None));
+    // Notes are matched per line, never across lines.
+    assert!(locate("om priset boka lokal", &ctx()).is_none());
+}
+
+#[test]
+fn due_weekday_resolves_to_next_occurrence() {
+    let tue = date(2026, 10, 20);
+    for (said, want) in [
+        ("fredag", "2026-10-23"),
+        ("på fredag", "2026-10-23"),
+        ("Fredag", "2026-10-23"),
+        ("tisdag", "2026-10-27"),
+        ("måndag", "2026-10-26"),
+        ("onsdag", "2026-10-21"),
+        ("söndag", "2026-10-25"),
+        ("idag", "2026-10-20"),
+        ("i dag", "2026-10-20"),
+        ("imorgon", "2026-10-21"),
+        ("i morgon", "2026-10-21"),
+        ("i övermorgon", "2026-10-22"),
+        ("övermorgon", "2026-10-22"),
+    ] {
+        assert_eq!(
+            resolve_due(said, tue, "sv").as_deref(),
+            Some(want),
+            "{said}"
+        );
+    }
+    for (said, want) in [
+        ("friday", "2026-10-23"),
+        ("on Tuesday", "2026-10-27"),
+        ("today", "2026-10-20"),
+        ("tomorrow", "2026-10-21"),
+        ("the day after tomorrow", "2026-10-22"),
+    ] {
+        assert_eq!(
+            resolve_due(said, tue, "en").as_deref(),
+            Some(want),
+            "{said}"
+        );
+    }
+}
+
+#[test]
+fn due_explicit_date() {
+    let tue = date(2026, 10, 20);
+    for (said, want) in [
+        ("4 nov", "2026-11-04"),
+        ("4 nov.", "2026-11-04"),
+        ("4 november", "2026-11-04"),
+        ("den 4 november", "2026-11-04"),
+        ("4/11", "2026-11-04"),
+        ("2026-11-04", "2026-11-04"),
+        ("31 dec", "2026-12-31"),
+        ("1 maj", "2027-05-01"),
+    ] {
+        assert_eq!(
+            resolve_due(said, tue, "sv").as_deref(),
+            Some(want),
+            "{said}"
+        );
+    }
+    for (said, want) in [
+        ("Nov 4", "2026-11-04"),
+        ("4 November", "2026-11-04"),
+        ("2026-11-04", "2026-11-04"),
+    ] {
+        assert_eq!(
+            resolve_due(said, tue, "en").as_deref(),
+            Some(want),
+            "{said}"
+        );
+    }
+}
+
+#[test]
+fn due_without_year_rolls_over() {
+    // Within 30 days before the meeting: same year (a date just passed).
+    assert_eq!(
+        resolve_due("1 okt", date(2026, 10, 20), "sv").as_deref(),
+        Some("2026-10-01")
+    );
+    // More than 30 days before: next year.
+    assert_eq!(
+        resolve_due("5 jan", date(2026, 12, 20), "sv").as_deref(),
+        Some("2027-01-05")
+    );
+    assert_eq!(
+        resolve_due("1 sep", date(2026, 10, 20), "sv").as_deref(),
+        Some("2027-09-01")
+    );
+}
+
+#[test]
+fn vague_due_is_empty() {
+    let tue = date(2026, 10, 20);
+    for said in [
+        "",
+        "nästa vecka",
+        "snart",
+        "i slutet av månaden",
+        "efter mötet",
+        "nästa fredag",
+        "31 feb",
+        "32 okt",
+        "4/13",
+        "fredag",
+    ] {
+        // "fredag" is Swedish: no match in an English meeting.
+        let lang = if said == "fredag" { "en" } else { "sv" };
+        assert_eq!(resolve_due(said, tue, lang), None, "{said:?}");
+    }
+    // Numeric day/month is ambiguous in English.
+    assert_eq!(resolve_due("11/4", tue, "en"), None);
+    assert_eq!(resolve_due("4/11", tue, "en"), None);
+    for said in ["next week", "soon", "end of the month", "after the meeting"] {
+        assert_eq!(resolve_due(said, tue, "en"), None, "{said:?}");
+    }
+}
+
+#[test]
+fn self_commitment_goes_to_speaker() {
+    let ctx = ctx();
+    let owner = |quote: &str| resolve_owner("speaker", &locate(quote, &ctx).unwrap(), &ctx);
+    // Mic → Me.
+    assert_eq!(owner("jag tar det"), Owner::Person("p-me".into()));
+    // Unnamed system speaker → the speaker, named later.
+    assert_eq!(
+        owner("någon måste skicka offerten"),
+        Owner::Speaker("sp-2".into())
+    );
+    // Named system speaker → the person.
+    assert_eq!(
+        owner("vem startar budgetarbetet"),
+        Owner::Person("p-karl".into())
+    );
+    // A segment without speaker, and a notes quote: nobody to commit.
+    assert_eq!(owner("tack för idag allihop"), Owner::Unknown);
+    assert_eq!(owner("boka lokal till workshop"), Owner::Unknown);
+}
+
+#[test]
+fn named_owner_matches_alias() {
+    let ctx = ctx();
+    let quote = locate("jag tar det", &ctx).unwrap();
+    for (name, want) in [
+        ("Kalle", "p-karl"),
+        ("kalle", "p-karl"),
+        ("Karl", "p-karl"),
+        ("karl svensson", "p-karl"),
+        ("ANNIE", "p-anna"),
+        ("Anna Lind", "p-anna2"),
+        // Me can be named too.
+        ("Elias", "p-me"),
+        ("Elias Wennersten", "p-me"),
+    ] {
+        assert_eq!(
+            resolve_owner(name, &quote, &ctx),
+            Owner::Person(want.into()),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn ambiguous_first_name_is_unknown() {
+    let ctx = ctx();
+    let quote = locate("jag tar det", &ctx).unwrap();
+    for name in ["Anna", "Bertil", "", "Svensson"] {
+        assert_eq!(
+            resolve_owner(name, &quote, &ctx),
+            Owner::Unknown,
+            "{name:?}"
+        );
+    }
+}
+
+#[test]
+fn unknown_board_is_empty() {
+    let q = "skicka offerten till kunden";
+    let (_, tasks, _) = postprocess(
+        &[chunk(vec![
+            task("A", "", "", "Marknad", q),
+            task("B", "", "", "försäljning", "boka lokal till workshop"),
+            task("C", "", "", "Arkiv", "ring leverantören om priset"),
+            task("D", "", "", "", "vem startar budgetarbetet"),
+        ])],
+        &ctx(),
+    );
+    let boards: Vec<_> = tasks.iter().map(|t| t.board_id.as_deref()).collect();
+    assert_eq!(boards, [None, Some("b-sales"), None, None]);
+}
+
+#[test]
+fn postprocess_fills_suggestion_fields() {
+    let (items, tasks, dropped) = postprocess(
+        &[ChunkExtraction {
+            summary: "Lanseringen flyttas.".into(),
+            decisions: vec![RawItem {
+                text: " Lanseringen flyttas till november ".into(),
+                quote: "vi bestämmer att lanseringen flyttas".into(),
+            }],
+            questions: vec![
+                RawItem {
+                    text: "Vem startar budgetarbetet?".into(),
+                    quote: "vem startar budgetarbetet egentligen".into(),
+                },
+                RawItem {
+                    text: "  ".into(),
+                    quote: "vem startar budgetarbetet egentligen".into(),
+                },
+            ],
+            tasks: vec![
+                RawTask {
+                    title: " Skicka offerten ".into(),
+                    description: "Till kunden.".into(),
+                    owner: "speaker".into(),
+                    due: "fredag".into(),
+                    board: "Försäljning".into(),
+                    quote: "jag tar det".into(),
+                },
+                task("", "", "", "", "boka lokal till workshop"),
+            ],
+        }],
+        &ctx(),
+    );
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].kind, ItemKind::Decision);
+    assert_eq!(items[0].text, "Lanseringen flyttas till november");
+    assert_eq!(items[1].kind, ItemKind::Question);
+    assert_eq!(tasks.len(), 1);
+    let t = &tasks[0];
+    assert_eq!(t.title, "Skicka offerten");
+    assert_eq!(t.description_md.as_deref(), Some("Till kunden."));
+    assert_eq!(t.assignee_person_id.as_deref(), Some("p-me"));
+    assert_eq!(t.assignee_speaker_id, None);
+    assert_eq!(t.due_at.as_deref(), Some("2026-10-23"));
+    assert_eq!(t.board_id.as_deref(), Some("b-sales"));
+    assert_eq!(t.quote.segment_id.as_deref(), Some("s5"));
+    assert_eq!(dropped.empty, 2);
+    assert_eq!(dropped.quote_not_found, 0);
+}
+
+#[test]
+fn duplicate_tasks_merge() {
+    let (_, tasks, dropped) = postprocess(
+        &[
+            chunk(vec![task(
+                "Skicka offerten",
+                "",
+                "",
+                "",
+                "skicka offerten till kunden",
+            )]),
+            chunk(vec![
+                // Its quote contains the first one's: same task, said again.
+                task(
+                    "Mejla offerten till kunden",
+                    "speaker",
+                    "fredag",
+                    "Försäljning",
+                    "någon måste skicka offerten till kunden före fredag",
+                ),
+                // Same title after normalization.
+                task(
+                    "skicka offerten!",
+                    "Kalle",
+                    "",
+                    "",
+                    "boka lokal till workshop",
+                ),
+                task(
+                    "Ring leverantören",
+                    "",
+                    "",
+                    "",
+                    "ring leverantören om priset",
+                ),
+            ]),
+        ],
+        &ctx(),
+    );
+    assert_eq!(dropped.duplicates, 2);
+    assert_eq!(tasks.len(), 2, "{tasks:?}");
+    let t = &tasks[0];
+    // The earliest wins and keeps its own quote; empty fields come from the later.
+    assert_eq!(t.title, "Skicka offerten");
+    assert_eq!(t.quote.text, "skicka offerten till kunden");
+    assert_eq!(t.assignee_speaker_id.as_deref(), Some("sp-2"));
+    assert_eq!(t.assignee_person_id, None);
+    assert_eq!(t.due_at.as_deref(), Some("2026-10-23"));
+    assert_eq!(t.board_id.as_deref(), Some("b-sales"));
+    assert_eq!(tasks[1].title, "Ring leverantören");
+}
+
+#[test]
+fn chunks_name_speakers_and_append_notes() {
+    let mut ctx = ctx();
+    ctx.segments.push(segment(
+        "s9",
+        Some("sp-2"),
+        3_725_000,
+        3_730_000,
+        "Sista ordet.",
+    ));
+    let out = chunks(&ctx, 12_000, 3);
+    assert_eq!(out.len(), 1);
+    let lines: Vec<&str> = out[0].lines().collect();
+    assert_eq!(lines[0], "[00:00] Elias Wennersten: Okej, då kör vi igång.");
+    assert_eq!(
+        lines[1],
+        "[00:04] Karl Svensson: Vi bestämmer att lanseringen flyttas till november."
+    );
+    assert_eq!(lines[2], "[00:09] Talare 2: Någon måste skicka offerten");
+    assert_eq!(lines[6], "[00:26] Okänd: Tack för idag allihop");
+    assert_eq!(lines[8], "[1:02:05] Talare 2: Sista ordet.");
+    assert_eq!(lines[9], "Anteckningar:");
+    assert_eq!(lines[10], "# Möte");
+    assert_eq!(lines.len(), 13);
+
+    ctx.notes_md = "  \n".into();
+    assert!(!chunks(&ctx, 12_000, 3)[0].contains("Anteckningar:"));
+}
+
+#[test]
+fn chunks_overlap_and_fit() {
+    let mut ctx = ctx();
+    ctx.segments = (0..400)
+        .map(|i| {
+            segment(
+                &format!("s{i}"),
+                Some(if i % 2 == 0 { "sp-mic" } else { "sp-1" }),
+                i * 5_000,
+                i * 5_000 + 4_000,
+                &format!(
+                    "Rad nummer {i} med lite text så att raden blir ungefär åttio tecken lång."
+                ),
+            )
+        })
+        .collect();
+    let out = chunks(&ctx, 12_000, 3);
+    assert!(out.len() > 2, "{}", out.len());
+    for c in &out {
+        assert!(c.chars().count() <= 12_000, "{}", c.chars().count());
+    }
+    for pair in out.windows(2) {
+        let a: Vec<&str> = pair[0].lines().collect();
+        let b: Vec<&str> = pair[1].lines().collect();
+        assert_eq!(a[a.len() - 3..], b[..3]);
+    }
+    // Every segment is in some chunk, in order; notes close the last chunk.
+    let all = out.join("\n");
+    assert!(all.contains("Rad nummer 0 "));
+    assert!(all.contains("Rad nummer 399 "));
+    assert!(out.last().unwrap().ends_with("- Boka lokal till workshop"));
+    assert_eq!(all.matches("Anteckningar:").count(), 1);
 }
