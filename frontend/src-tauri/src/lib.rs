@@ -269,6 +269,7 @@ pub fn run() {
             meetings::commands::recording_resume,
             meetings::commands::recording_status,
             meetings::commands::meeting_reanalyze,
+            meetings::commands::summary_model_ready,
             clueless_commands::column_create,
             clueless_commands::column_update,
             clueless_commands::column_reorder,
@@ -346,6 +347,13 @@ pub fn run() {
                 tauri::RunEvent::Exit => {
                     log::info!("Application exiting, cleaning up resources...");
                     tauri::async_runtime::block_on(async {
+                        // No temporary audio outlives the app (before the database closes).
+                        if let Ok(cache) = _app_handle.path().app_cache_dir() {
+                            let store = meetings::recorder::store(_app_handle).ok();
+                            let recording = meetings::recorder::status(_app_handle).meeting_id;
+                            meetings::queue::quit(store.as_ref(), &meetings::temp_audio::root(&cache), recording).await;
+                        }
+
                         // Clean up database connection and checkpoint WAL
                         if let Some(app_state) = _app_handle.try_state::<state::AppState>() {
                             log::info!("Starting database cleanup...");

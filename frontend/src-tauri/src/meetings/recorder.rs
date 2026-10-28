@@ -29,6 +29,9 @@ use crate::state::AppState;
 pub const MEETING_CHANGED_EVENT: &str = "clueless://meeting-changed";
 /// [`RecordingStatus`] on start, pause, resume and stop.
 pub const RECORDING_STATUS_EVENT: &str = "clueless://recording-status";
+/// A [`CommandError`] when a start from the tray or the shortcut failed (the main
+/// window toasts it; `model_missing` opens the models settings instead).
+pub const RECORDING_START_FAILED_EVENT: &str = "clueless://recording-start-failed";
 
 /// Audio capture with live transcription.
 #[async_trait]
@@ -438,7 +441,8 @@ pub(crate) fn notifier<R: Runtime>(app: &AppHandle<R>) -> Notify {
         }
         Notice::Ready(meeting) => {
             let prefs = prefs::load(&events);
-            notify_if_ready(&prefs, || crate::notifications::meeting_ready(&events, meeting.title.as_deref()));
+            let failed = meeting.analysis_error.is_some();
+            notify_if_ready(&prefs, || crate::notifications::meeting_ready(&events, meeting.title.as_deref(), failed));
         }
     })
 }
@@ -489,11 +493,26 @@ pub fn status<R: Runtime>(app: &AppHandle<R>) -> RecordingStatus {
     recorder(app).map(|state| state.recorder.status()).unwrap_or_default()
 }
 
+/// Where a failed start from the tray or the shortcut goes: a missing model opens the
+/// models settings; anything else is a toast in the main window (`None`).
+fn start_failure_page(e: &CommandError) -> Option<&'static str> {
+    (e.code == "model_missing").then_some("/settings#models")
+}
+
 /// Start from the tray or the shortcut, and bring up the meeting page.
 pub async fn start_and_show<R: Runtime>(app: &AppHandle<R>) {
     match start(app, None).await {
         Ok(meeting) => crate::tray::show_main_window_at(app, &format!("/meeting?id={}", meeting.id)),
-        Err(e) => log::warn!("recording did not start ({}): {}", e.code, e.message),
+        Err(e) => {
+            log::warn!("recording did not start ({}): {}", e.code, e.message);
+            match start_failure_page(&e) {
+                Some(page) => crate::tray::show_main_window_at(app, page),
+                None => {
+                    crate::tray::focus_main_window(app);
+                    let _ = app.emit(RECORDING_START_FAILED_EVENT, &e);
+                }
+            }
+        }
     }
 }
 
@@ -709,6 +728,37 @@ mod tests {
         assert!(s.recorder.status().paused);
         s.recorder.set_paused(false).await.unwrap();
         assert!(!s.recorder.status().paused);
+    }
+
+    #[tokio::test]
+    async fn failed_tray_start_opens_models_only_when_a_model_is_missing() {
+        let s = setup().await;
+        let prefs = MeetingPrefs::default();
+        let missing = s.recorder.start(&s.store, &prefs, None, |pair| vec![pair.live.clone()]).await.unwrap_err();
+        assert_eq!(start_failure_page(&missing), Some("/settings#models"));
+        s.recorder.start(&s.store, &prefs, None, none_missing).await.unwrap();
+        let busy = s.recorder.start(&s.store, &prefs, None, none_missing).await.unwrap_err();
+        assert_eq!(busy.code, "already_recording");
+        assert_eq!(start_failure_page(&busy), None, "toasted in the main window");
+    }
+
+    /// The capture events the main window toasts (`lib/desktop.ts`) are the ones Rust emits.
+    #[test]
+    fn capture_event_names_match_the_frontend() {
+        let desktop = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/desktop.ts")).unwrap();
+        let rust = [include_str!("../audio/recording_commands.rs"), include_str!("../audio/transcription/worker.rs")].concat();
+        for name in [
+            "recording-error",
+            "mic-unavailable",
+            "transcription-error",
+            "mic-swap-failed",
+            "mic-recovery-exhausted",
+            "transcription-warning",
+        ] {
+            assert!(rust.contains(&format!("\"{name}\"")), "{name} is not emitted in Rust");
+            assert!(desktop.contains(&format!("'{name}'")), "{name} missing from lib/desktop.ts");
+        }
+        assert!(desktop.contains(&format!("'{RECORDING_START_FAILED_EVENT}'")), "lib/desktop.ts");
     }
 
     #[tokio::test]

@@ -90,6 +90,20 @@ pub fn recording_status(app: AppHandle) -> RecordingStatus {
     recorder::status(&app)
 }
 
+/// False when no summary model is configured or the built-in one is not downloaded:
+/// the recording view warns that the analysis can't run (a desktop command, see
+/// `lib/desktop.ts`).
+#[tauri::command]
+pub async fn summary_model_ready(app: AppHandle) -> bool {
+    match super::analysis::ConfiguredLlm::from_settings(&app).await {
+        Ok(llm) => llm.is_ready(),
+        Err(e) => {
+            log::info!("summary model not ready: {e}");
+            false
+        }
+    }
+}
+
 /// Every command in this module, for the drift test in `clueless_commands.rs`.
 #[cfg(test)]
 pub const COMMAND_NAMES: &[&str] = &[

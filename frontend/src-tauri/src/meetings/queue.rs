@@ -242,19 +242,27 @@ impl Worker {
     }
 }
 
-/// After a crash or quit: no meeting keeps temporary audio, unfinished meetings keep
-/// their live transcript (marked rough unless the fine pass had replaced it) and are
+async fn unfinished(store: &Store) -> Vec<Meeting> {
+    store.meetings_unfinished().await.unwrap_or_else(|e| {
+        log::error!("unfinished meetings not read: {e}");
+        Vec::new()
+    })
+}
+
+/// A live transcript whose audio is still waiting for the fine pass, which can no
+/// longer run: marked rough. A meeting without audio ("never keep audio") never had a
+/// fine pass to lose, so its transcript stays live.
+fn rough_if_audio_left(audio_root: &Path, meeting: &Meeting) -> Option<TranscriptQuality> {
+    let has_audio = temp_audio::meeting_dir(audio_root, &meeting.id).is_ok_and(|dir| dir.exists());
+    (meeting.transcript == TranscriptQuality::Live && has_audio).then_some(TranscriptQuality::Rough)
+}
+
+/// After a crash: no meeting keeps temporary audio, unfinished meetings keep their
+/// live transcript (rough when its audio was left, see [`rough_if_audio_left`]) and are
 /// analysed again. Runs before the recorder exists, so no new audio is touched.
 pub async fn sweep(store: &Store, audio_root: &Path, queue: &ProcessingQueue) {
-    let unfinished = match store.meetings_unfinished().await {
-        Ok(meetings) => meetings,
-        Err(e) => {
-            log::error!("unfinished meetings not read: {e}");
-            Vec::new()
-        }
-    };
-    for meeting in unfinished {
-        let transcript = (meeting.transcript != TranscriptQuality::Fine).then_some(TranscriptQuality::Rough);
+    for meeting in unfinished(store).await {
+        let transcript = rough_if_audio_left(audio_root, &meeting);
         match store.meeting_set_state(meeting.id.clone(), MeetingStatus::Waiting, transcript).await {
             Ok(_) => queue.enqueue(Job::AnalysisOnly(meeting.id)),
             Err(e) => log::warn!("unfinished meeting {} not requeued: {e}", meeting.id),
@@ -268,6 +276,30 @@ pub async fn sweep(store: &Store, audio_root: &Path, queue: &ProcessingQueue) {
             }
         }),
         Err(e) => log::error!("leftover temporary audio not listed: {e}"),
+    }
+}
+
+/// At quit: a running recording is ended, every meeting whose audio still waits is
+/// marked rough now (the startup sweep finds no audio to tell it by), and all temporary
+/// audio is deleted.
+pub async fn quit(store: Option<&Store>, audio_root: &Path, recording: Option<String>) {
+    if let Some(store) = store {
+        if let Some(id) = recording {
+            if let Err(e) = store.meeting_end(id.clone()).await {
+                log::warn!("recording {id} not ended at quit: {e}");
+            }
+        }
+        for meeting in unfinished(store).await {
+            if let Some(rough) = rough_if_audio_left(audio_root, &meeting) {
+                if let Err(e) = store.meeting_set_state(meeting.id.clone(), meeting.status, Some(rough)).await {
+                    log::warn!("meeting {} not marked rough at quit: {e}", meeting.id);
+                }
+            }
+        }
+    }
+    match std::fs::remove_dir_all(audio_root) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => log::error!("temporary audio not deleted at quit: {e}"),
+        _ => {}
     }
 }
 
@@ -605,6 +637,54 @@ mod tests {
         assert_eq!(jobs.try_recv().unwrap(), Job::AnalysisOnly(crashed));
         assert_eq!(jobs.try_recv().unwrap(), Job::AnalysisOnly(fine));
         assert!(jobs.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn startup_sweep_keeps_a_never_keep_audio_transcript_live() {
+        let s = setup(false).await;
+        // "Never keep audio": a live transcript and no audio directory, crashed while waiting.
+        let id = s
+            .store
+            .meeting_create(CreateMeetingInput { title: None, language: "sv".into() })
+            .await
+            .unwrap()
+            .id;
+        let segment = NewSegment { channel: Channel::Mic, pass: Pass::Live, start_ms: 0, end_ms: 1000, text: "grovt".into() };
+        s.store.segment_append(id.clone(), segment).await.unwrap();
+        s.store.meeting_set_state(id.clone(), MeetingStatus::Waiting, None).await.unwrap();
+
+        let (queue, mut jobs) = ProcessingQueue::new();
+        sweep(&s.store, &s.root, &queue).await;
+
+        assert_eq!(s.store.meeting_get(id.clone()).await.unwrap().meeting.transcript, TranscriptQuality::Live);
+        assert_eq!(jobs.try_recv().unwrap(), Job::AnalysisOnly(id));
+    }
+
+    #[tokio::test]
+    async fn quit_ends_the_recording_marks_waiting_audio_rough_and_deletes_it() {
+        let s = setup(false).await;
+        let recording = s
+            .store
+            .meeting_create(CreateMeetingInput { title: None, language: "sv".into() })
+            .await
+            .unwrap()
+            .id;
+        write_audio(&s.root, &recording, &[0.5; 160]);
+        let waiting = meeting(&s, "sv", &[0.5; 160], true).await;
+        let no_audio = meeting(&s, "sv", &[0.5; 160], true).await;
+        temp_audio::delete(&s.root, &no_audio).unwrap();
+
+        quit(Some(&s.store), &s.root, Some(recording.clone())).await;
+
+        assert!(!s.root.exists(), "no temporary audio outlives the app");
+        let store = &s.store;
+        let get = |id: String| async move { store.meeting_get(id).await.unwrap().meeting };
+        let ended = get(recording).await;
+        assert!(ended.ended_at.is_some());
+        assert_eq!(ended.transcript, TranscriptQuality::Rough);
+        assert_eq!(get(waiting.clone()).await.transcript, TranscriptQuality::Rough);
+        assert_eq!(get(waiting).await.status, MeetingStatus::Waiting);
+        assert_eq!(get(no_audio).await.transcript, TranscriptQuality::Live);
     }
 
     #[tokio::test]

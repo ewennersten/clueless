@@ -10,6 +10,7 @@ use crate::database::repositories::setting::SettingsRepository;
 use crate::state::AppState;
 use crate::summary::llm_client::{generate_summary, LLMProvider};
 use crate::summary::summary_engine::generate_with_builtin;
+use crate::summary::summary_engine::models::get_model_path;
 
 /// What the answer must look like.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +95,15 @@ impl ConfiguredLlm {
             app_data_dir,
             client: reqwest::Client::new(),
         })
+    }
+
+    /// False when the built-in model's file is not downloaded. Ollama's models are the
+    /// user's own and are not checked.
+    pub fn is_ready(&self) -> bool {
+        match self.provider {
+            LLMProvider::BuiltInAI => get_model_path(&self.app_data_dir, &self.model).is_ok_and(|p| p.exists()),
+            LLMProvider::Ollama => true,
+        }
     }
 }
 

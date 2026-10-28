@@ -188,11 +188,15 @@ pub async fn run(
         };
         let pieces = match channel {
             Channel::Mic => split_speech(&samples, MAX_PIECE_MS).into_iter().map(|p| (p, None)).collect(),
-            Channel::System => system_pieces(Arc::new(samples), diarizer.clone())
-                .await
-                .into_iter()
-                .map(|(p, speaker)| (p, Some(speaker)))
-                .collect::<Vec<_>>(),
+            Channel::System => {
+                // Diarization is heavy too: a new recording gets the machine first.
+                pause.wait().await;
+                system_pieces(Arc::new(samples), diarizer.clone())
+                    .await
+                    .into_iter()
+                    .map(|(p, speaker)| (p, Some(speaker)))
+                    .collect::<Vec<_>>()
+            }
         };
         for (piece, speaker) in pieces {
             pause.wait().await;

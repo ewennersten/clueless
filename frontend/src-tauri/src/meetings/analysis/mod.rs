@@ -156,7 +156,14 @@ pub async fn analyze(
                 analysis.items.len(),
                 analysis.suggestions.len(),
             );
-            store.meeting_apply_analysis(meeting_id.into(), analysis).await
+            match store.meeting_apply_analysis(meeting_id.into(), analysis).await {
+                // Shown as a failed analysis, not as "nothing found".
+                Err(e) => {
+                    log::warn!("analysis of meeting {meeting_id} not stored: {e}");
+                    store.meeting_analysis_failed(meeting_id.into(), format!("analysis_not_stored: {e}")).await
+                }
+                stored => stored,
+            }
         }
         Err(e) => {
             log::warn!("analysis of meeting {meeting_id} failed: {e}");
@@ -414,6 +421,42 @@ pub(crate) mod tests {
             );
         }
         println!("=== dropped {dropped:?}, invalid chunks {failed}");
+    }
+
+    #[tokio::test]
+    async fn analysis_that_cannot_be_stored_is_marked_failed() {
+        let store = store().await;
+        let id = meeting(&store, vec![seg(Channel::Mic, None, 0, "Vi bestämmer att lanseringen flyttas till november.")]).await;
+        // Any store error while saving: here a trigger rejects the decision rows.
+        sqlx::query("CREATE TRIGGER no_items BEFORE INSERT ON meeting_items BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+            .execute(store.pool())
+            .await
+            .unwrap();
+        let answer = chunk_json(
+            "Lanseringen.",
+            &[("Lanseringen flyttas", "Vi bestämmer att lanseringen flyttas till november")],
+            &[],
+        );
+        let fake = FakeLlm::new(&[&answer]);
+        analyze(&store, &fake.loader(), &id, &mut NoPause).await.unwrap();
+
+        let meeting = store.meeting_get(id).await.unwrap().meeting;
+        let error = meeting.analysis_error.expect("the failure is shown");
+        assert!(error.starts_with("analysis_not_stored"), "{error}");
+        assert_eq!(meeting.summary, None, "nothing half-stored");
+    }
+
+    #[test]
+    fn builtin_summary_model_is_ready_only_when_downloaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = crate::summary::summary_engine::get_available_models().remove(0);
+        let builtin = || ConfiguredLlm::new("builtin-ai", &model.name, None, dir.path().to_path_buf()).unwrap();
+        assert!(!builtin().is_ready());
+        let path = crate::summary::summary_engine::models::get_model_path(&dir.path().to_path_buf(), &model.name).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"gguf").unwrap();
+        assert!(builtin().is_ready());
+        assert!(ConfiguredLlm::new("ollama", "llama3.2:3b", None, dir.path().to_path_buf()).unwrap().is_ready());
     }
 
     #[tokio::test]

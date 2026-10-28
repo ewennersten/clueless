@@ -19,6 +19,23 @@ export const QUICK_ADD_SHOWN_EVENT = 'clueless://quick-add-shown';
 export const MEETING_CHANGED_EVENT = 'clueless://meeting-changed';
 /** A `RecordingStatus` on start, pause, resume and stop (from the UI, tray or shortcut). */
 export const RECORDING_STATUS_EVENT = 'clueless://recording-status';
+/** A `CommandError` when a start from the tray or the shortcut failed (not `model_missing`, which opens Settings). */
+export const RECORDING_START_FAILED_EVENT = 'clueless://recording-start-failed';
+
+/** The audio pipeline's events while recording (names checked against Rust in recorder.rs), → i18n key under `meetings.capture`. */
+export const CAPTURE_ERROR_EVENTS: Record<string, string> = {
+  'recording-error': 'recordingError',
+  'mic-unavailable': 'micUnavailable',
+  'transcription-error': 'transcriptionError',
+  'mic-recovery-exhausted': 'micRecoveryExhausted',
+};
+export const CAPTURE_WARNING_EVENTS: Record<string, string> = {
+  'mic-swap-failed': 'micSwapFailed',
+  'transcription-warning': 'transcriptionWarning',
+};
+
+/** False when no summary model is configured or the built-in one isn't downloaded (the analysis can't run). */
+export const summaryModelReady = (): Promise<boolean> => invoke<boolean>('summary_model_ready');
 
 export interface QuickAdded {
   taskId: string;
