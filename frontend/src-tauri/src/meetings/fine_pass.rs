@@ -18,6 +18,9 @@ use super::{models, prefs, temp_audio};
 pub const MAX_PIECE_MS: i64 = 30_000;
 /// 16 kHz audio.
 const SAMPLES_PER_MS: i64 = 16;
+/// Pyannote and the VAD place their edges independently; a shorter slice is such a
+/// seam, and Whisper hallucinates text on it.
+const MIN_SLICE_MS: i64 = 300;
 /// Bridges natural pauses (the batch value of `audio::vad`).
 const VAD_REDEMPTION_MS: u32 = 2000;
 
@@ -127,9 +130,12 @@ async fn system_pieces(samples: Arc<Vec<f32>>, diarizer: Option<Arc<dyn Diarizer
 }
 
 /// The part of each speech piece inside each turn, labelled with the turn's speaker.
-/// Pieces stay within 30 s because they are cut from pieces that are.
+/// Pieces stay within 30 s because they are cut from pieces that are. Slices under
+/// `MIN_SLICE_MS` join a touching slice of the same speaker, or are dropped.
 fn cut_at_turns(speech: &[Piece], turns: &[Turn]) -> Vec<(Piece, i64)> {
     let mut pieces = Vec::new();
+    // shortcut: turns of different speakers that overlap transcribe the shared audio once
+    // per speaker; the manual diarization check decides whether that needs handling.
     for turn in turns {
         for piece in speech {
             let start = turn.start_ms.max(piece.start_ms);
@@ -143,6 +149,23 @@ fn cut_at_turns(speech: &[Piece], turns: &[Turn]) -> Vec<(Piece, i64)> {
         }
     }
     pieces.sort_by_key(|(piece, _)| piece.start_ms);
+    while let Some(i) = pieces.iter().position(|(p, _)| p.end_ms - p.start_ms < MIN_SLICE_MS) {
+        let (sliver, speaker) = pieces.remove(i);
+        let fits = |p: &Piece| p.end_ms - p.start_ms + (sliver.end_ms - sliver.start_ms) <= MAX_PIECE_MS;
+        if i > 0 && pieces[i - 1].1 == speaker && pieces[i - 1].0.end_ms == sliver.start_ms && fits(&pieces[i - 1].0) {
+            let prev = &mut pieces[i - 1].0;
+            prev.end_ms = sliver.end_ms;
+            prev.samples.extend(sliver.samples);
+        } else if i < pieces.len()
+            && pieces[i].1 == speaker
+            && pieces[i].0.start_ms == sliver.end_ms
+            && fits(&pieces[i].0)
+        {
+            let next = &mut pieces[i].0;
+            next.start_ms = sliver.start_ms;
+            next.samples.splice(0..0, sliver.samples);
+        }
+    }
     pieces
 }
 
@@ -301,6 +324,37 @@ pub(crate) mod tests {
         // Silence between turns is not transcribed, and turns past the audio are cut.
         let pieces = cut_at_turns(&speech, &[turn(1_000, 2_000, 1), turn(8_000, 20_000, 2)]);
         assert_eq!(labelled(&pieces), vec![(1_000, 2_000, 1), (8_000, 9_000, 2)]);
+    }
+
+    #[test]
+    fn sliver_slices_are_merged_or_dropped() {
+        let samples: Vec<f32> = (0..10_000 * SAMPLES_PER_MS).map(|i| i as f32).collect();
+        let speech = [Piece { start_ms: 0, end_ms: 10_000, samples: samples.clone() }];
+
+        // 100 ms of speaker 2 touches the next slice of speaker 2: merged into it.
+        let cut = cut_at_turns(&speech, &[turn(0, 3_000, 1), turn(3_000, 3_100, 2), turn(3_100, 6_000, 2)]);
+        assert_eq!(labelled(&cut), vec![(0, 3_000, 1), (3_000, 6_000, 2)]);
+        assert_eq!(cut[1].0.samples, samples[3_000 * 16..6_000 * 16]);
+
+        // It merges backwards as well, and the audio stays contiguous.
+        let cut = cut_at_turns(&speech, &[turn(0, 3_000, 1), turn(3_000, 6_000, 2), turn(6_000, 6_200, 2)]);
+        assert_eq!(labelled(&cut), vec![(0, 3_000, 1), (3_000, 6_200, 2)]);
+        assert_eq!(cut[1].0.samples, samples[3_000 * 16..6_200 * 16]);
+
+        // Between two other speakers, or alone, there is nothing to merge into: dropped.
+        let cut = cut_at_turns(&speech, &[turn(0, 3_000, 1), turn(3_000, 3_200, 2), turn(3_200, 6_000, 1)]);
+        assert_eq!(labelled(&cut), vec![(0, 3_000, 1), (3_200, 6_000, 1)]);
+        assert!(cut_at_turns(&speech, &[turn(1_000, 1_299, 1)]).is_empty());
+        // 300 ms is long enough.
+        assert_eq!(labelled(&cut_at_turns(&speech, &[turn(1_000, 1_300, 1)])), vec![(1_000, 1_300, 1)]);
+
+        // A merge never makes a piece longer than Whisper's window.
+        let long = [
+            Piece { start_ms: 0, end_ms: 30_000, samples: vec![0.0; 30_000 * 16] },
+            Piece { start_ms: 30_000, end_ms: 30_100, samples: vec![0.0; 100 * 16] },
+        ];
+        let cut = cut_at_turns(&long, &[turn(0, 30_100, 1)]);
+        assert_eq!(labelled(&cut), vec![(0, 30_000, 1)]);
     }
 
     #[tokio::test]

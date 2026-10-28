@@ -290,6 +290,8 @@ mod tests {
     struct Fake {
         fail: bool,
         silent: bool,
+        /// Answers this instead of "fint".
+        says: Option<&'static str>,
         hook: Mutex<Option<Hook>>,
         seen: Mutex<Vec<String>>,
     }
@@ -308,7 +310,7 @@ mod tests {
             match (self.fail, self.silent) {
                 (true, _) => Err("model failed".into()),
                 (_, true) => Ok("  ".into()),
-                _ => Ok(" fint ".into()),
+                _ => Ok(self.says.unwrap_or(" fint ").into()),
             }
         }
     }
@@ -465,7 +467,7 @@ mod tests {
 
     #[tokio::test]
     async fn fine_pass_labels_system_speakers_and_drops_mic_echo() {
-        let mut s = setup(false).await;
+        let mut s = setup_with(Fake { says: Some("vi behöver skicka offerten"), ..Fake::default() }).await;
         s.worker.diarizer = Arc::new(|| Ok(Arc::new(TwoTurns) as Arc<dyn Diarizer>));
         // Both channels carry the same audio, so the fake hears the same words on both:
         // the mic line is the system's echo.

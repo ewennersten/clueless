@@ -7,15 +7,18 @@ use crate::model::{Channel, FineSegment};
 const WORD_OVERLAP: f64 = 0.8;
 /// ... and this share of its time lies inside that system line.
 const TIME_OVERLAP: f64 = 0.5;
+/// Shorter mic lines are never removed: the echo of 1-3 words is cheap noise, a lost
+/// "jag tar det" is a lost commitment.
+const ECHO_MIN_WORDS: usize = 4;
 
 /// Removes mic segments that the speakers' sound put there: a system segment overlaps
-/// the mic segment in time by at least half of it, and the mic text is contained in the
-/// system text or shares at least 80 % of its words with it (after `normalize`).
+/// the mic segment in time by at least half of it, and at least 80 % of the mic line's
+/// words (after `normalize`, at least 4 of them) are in the system text.
 pub fn drop_echo(segments: Vec<FineSegment>) -> Vec<FineSegment> {
-    let system: Vec<(&FineSegment, String)> = segments
+    let system: Vec<(&FineSegment, HashSet<String>)> = segments
         .iter()
         .filter(|s| s.channel == Channel::System)
-        .map(|s| (s, normalize(&s.text)))
+        .map(|s| (s, normalize(&s.text).split(' ').map(String::from).collect()))
         .collect();
     let keep: Vec<bool> = segments
         .iter()
@@ -25,12 +28,15 @@ pub fn drop_echo(segments: Vec<FineSegment>) -> Vec<FineSegment> {
             }
             let text = normalize(&mic.text);
             let duration = (mic.end_ms - mic.start_ms) as f64;
-            if text.is_empty() || duration <= 0.0 {
+            let words: HashSet<&str> = text.split(' ').collect();
+            if text.split(' ').count() < ECHO_MIN_WORDS || duration <= 0.0 {
                 return true;
             }
-            !system.iter().any(|(sys, sys_text)| {
+            !system.iter().any(|(sys, sys_words)| {
                 let overlap = (mic.end_ms.min(sys.end_ms) - mic.start_ms.max(sys.start_ms)) as f64;
-                overlap / duration >= TIME_OVERLAP && repeats(&text, sys_text)
+                let shared = words.iter().filter(|w| sys_words.contains(**w)).count();
+                overlap / duration >= TIME_OVERLAP
+                    && shared as f64 / words.len() as f64 >= WORD_OVERLAP
             })
         })
         .collect();
@@ -39,18 +45,4 @@ pub fn drop_echo(segments: Vec<FineSegment>) -> Vec<FineSegment> {
         .into_iter()
         .filter(|_| keep.next().unwrap_or(true))
         .collect()
-}
-
-/// `mic` and `system` are normalized.
-fn repeats(mic: &str, system: &str) -> bool {
-    if format!(" {system} ").contains(&format!(" {mic} ")) {
-        return true;
-    }
-    let words: HashSet<&str> = mic.split(' ').collect();
-    let shared = system
-        .split(' ')
-        .collect::<HashSet<_>>()
-        .intersection(&words)
-        .count();
-    shared as f64 / words.len() as f64 >= WORD_OVERLAP
 }

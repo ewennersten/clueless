@@ -92,3 +92,22 @@ fn drop_echo_ignores_empty_mic_text() {
     ];
     assert_eq!(drop_echo(input).len(), 2);
 }
+
+#[test]
+fn short_mic_commitment_is_kept_during_long_system_turn() {
+    let long = "okej då är vi överens om att jag tar det här och du skickar offerten \
+                men vem tar det sista som är kvar i listan och när blir det klart";
+    let input = vec![
+        seg(Channel::System, 0, 30_000, long),
+        // 3 words, all in the system line: a commitment, not an echo.
+        seg(Channel::Mic, 10_000, 13_000, "Jag tar det."),
+    ];
+    assert_eq!(drop_echo(input).len(), 2);
+
+    // From 4 words on, the same line is an echo.
+    let input = vec![
+        seg(Channel::System, 0, 30_000, long),
+        seg(Channel::Mic, 10_000, 13_000, "jag tar det här"),
+    ];
+    assert_eq!(drop_echo(input).len(), 1);
+}
