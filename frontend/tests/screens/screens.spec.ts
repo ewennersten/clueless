@@ -126,6 +126,13 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await expect(page.getByRole('combobox', { name: 'Microphone' })).toBeVisible();
     },
   },
+  {
+    name: '17-inbox',
+    go: async (page) => {
+      await open(page, '/inbox?mock=reset');
+      await expect(page.getByRole('list', { name: 'Veckomöte produkt' }).getByRole('listitem')).toHaveCount(5);
+    },
+  },
 ];
 
 async function recording(page: Page) {

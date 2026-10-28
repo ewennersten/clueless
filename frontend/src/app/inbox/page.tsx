@@ -1,5 +1,11 @@
+import { Suspense } from 'react';
+
 import { InboxPage } from '@/features/inbox/InboxPage';
 
 export default function Page() {
-  return <InboxPage />;
+  return (
+    <Suspense fallback={null}>
+      <InboxPage />
+    </Suspense>
+  );
 }

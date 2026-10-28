@@ -45,6 +45,7 @@ export function Picker({
   multiple = false,
   allowNone = false,
   onPick,
+  onCloseAutoFocus,
 }: {
   trigger: ReactNode;
   label: string;
@@ -53,6 +54,8 @@ export function Picker({
   multiple?: boolean;
   allowNone?: boolean;
   onPick: (next: string[]) => void;
+  /** Where focus goes when the popover closes (default: back to the trigger). */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -77,6 +80,7 @@ export function Picker({
           align="start"
           sideOffset={4}
           className={`${POPOVER} w-[200px]`}
+          onCloseAutoFocus={onCloseAutoFocus}
           onKeyDown={(event) => {
             // Digits pick the n-th option (e.g. 1–4 for priority) unless typing a search.
             if (query || !/^[1-9]$/.test(event.key)) return;
@@ -199,18 +203,32 @@ function TextCell({
   );
 }
 
-function DateCell({ value, label, onSave, display }: { value: string | null; label: string; onSave: (next: string | null) => void; display: ReactNode }) {
+export function DateCell({
+  value,
+  label,
+  onSave,
+  display,
+  className = CELL,
+  onCloseAutoFocus,
+}: {
+  value: string | null;
+  label: string;
+  onSave: (next: string | null) => void;
+  display: ReactNode;
+  className?: string;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <button type="button" aria-label={label} className={CELL}>
+        <button type="button" aria-label={label} className={className}>
           {display}
         </button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="start" sideOffset={4} className={`${POPOVER} gap-1.5 p-2`}>
+        <Popover.Content align="start" sideOffset={4} className={`${POPOVER} gap-1.5 p-2`} onCloseAutoFocus={onCloseAutoFocus}>
           <input
             autoFocus
             type="date"

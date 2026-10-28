@@ -48,7 +48,7 @@ function isActive(pathname: string, item: NavItem) {
   return [item.href, ...(item.match ?? [])].some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
-function RailLink({ item, pathname }: { item: NavItem; pathname: string }) {
+function RailLink({ item, pathname, badge = 0 }: { item: NavItem; pathname: string; badge?: number }) {
   const { t } = useTranslation();
   const active = isActive(pathname, item);
   const Icon = item.icon;
@@ -58,11 +58,19 @@ function RailLink({ item, pathname }: { item: NavItem; pathname: string }) {
       href={item.href}
       aria-current={active ? 'page' : undefined}
       title={item.titleKey ? t(item.titleKey) : undefined}
-      className={`flex h-[52px] w-[52px] flex-col items-center justify-center gap-[3px] rounded-tab py-1 ${
+      className={`relative flex h-[52px] w-[52px] flex-col items-center justify-center gap-[3px] rounded-tab py-1 ${
         active ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg'
       }`}
     >
       <Icon aria-hidden className="h-5 w-5" strokeWidth={1.75} />
+      {badge > 0 && (
+        <span
+          aria-hidden
+          className="absolute right-1 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold leading-none text-brand-fg"
+        >
+          {badge > 99 ? '99+' : badge}
+        </span>
+      )}
       {/* Long labels (mostly Swedish) get a narrower width axis and up to two lines. */}
       <span
         className={`line-clamp-2 max-w-full px-0.5 text-center text-[10px] font-semibold leading-[11px] ${
@@ -71,6 +79,7 @@ function RailLink({ item, pathname }: { item: NavItem; pathname: string }) {
       >
         {label}
       </span>
+      {badge > 0 && <span className="sr-only">{t('nav.inboxWaiting', { count: badge })}</span>}
     </Link>
   );
 }
@@ -108,6 +117,7 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
   const today = useToday(i18n.language);
   const { data: me } = useCluelessQuery(() => clueless.people.me(), []);
   const meLabel = t('people.me');
+  const { data: waiting = 0 } = useCluelessQuery(() => clueless.suggestions.count(), []);
 
   const newTask = () => {
     if (NEW_TASK_PATHS.includes(pathname)) requestNewTask();
@@ -161,7 +171,7 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
         {/* Room for the macOS traffic lights; dragging here moves the window. */}
         <div data-tauri-drag-region className="h-[52px] w-full shrink-0" />
         {NAV.map((item) => (
-          <RailLink key={item.href} item={item} pathname={pathname} />
+          <RailLink key={item.href} item={item} pathname={pathname} badge={item.href === '/inbox' ? waiting : 0} />
         ))}
         <div className="flex-1" />
         {NAV_BOTTOM.map((item) => (

@@ -9,6 +9,7 @@
     "boards": "Boards",
     "boardList": "Your boards",
     "inbox": "Inbox",
+    "inboxWaiting": "{{count}} waiting",
     "meetings": "Meetings",
     "people": "People",
     "properties": "Properties",
@@ -362,7 +363,37 @@
   },
   "inbox": {
     "title": "Inbox",
-    "placeholder": "Tasks suggested from your meetings will appear here."
+    "empty": "No suggestions to review",
+    "showAll": "All meetings",
+    "acceptAll": "Accept all",
+    "acceptAllIn": "Accept all in {{title}}",
+    "noAssignee": "no assignee",
+    "noDue": "no date",
+    "noBoard": "no board",
+    "assignee": "Assignee",
+    "dueDate": "Due date",
+    "board": "Board",
+    "fieldValue": "{{field}}: {{value}}",
+    "fromNotes": "from your notes",
+    "mark": "Mark {{title}}",
+    "titleLabel": "Title",
+    "descriptionLabel": "Description",
+    "editHint": "Enter saves, Esc cancels",
+    "marked_one": "{{count}} marked",
+    "marked_other": "{{count}} marked",
+    "added": "Added to {{board}}",
+    "addedMany": "Added {{added}}",
+    "addedSkipped": "Added {{added}}, skipped {{skipped}} without a board",
+    "dismissedMany": "Dismissed {{count}}",
+    "open": "Open",
+    "keys": {
+      "accept": "accept",
+      "board": "change board",
+      "edit": "edit",
+      "dismiss": "dismiss",
+      "move": "move",
+      "mark": "mark several"
+    }
   },
   "settings": {
     "quickAdd": "Quick add",
@@ -486,7 +517,9 @@
     "model_missing": "A transcription model has to be downloaded first.",
     "mic_unavailable": "The microphone isn't available. Check the permission in System Settings.",
     "recording_failed": "The recording could not be started.",
-    "invalid_speaker": "Only people on the call can be named, not you."
+    "invalid_speaker": "Only people on the call can be named, not you.",
+    "suggestion_not_pending": "That suggestion has already been handled.",
+    "board_required": "Choose a board first."
   },
   "firstRun": {
     "title": "Every client gets a folder",
@@ -659,6 +692,7 @@
     "addToBoard": "Add the open task to a board",
     "rename": "Rename a task in the list",
     "pickOption": "Pick an option in a picker",
-    "close": "Close the drawer or a menu"
+    "close": "Close the drawer or a menu",
+    "inbox": "Inbox"
   }
 }

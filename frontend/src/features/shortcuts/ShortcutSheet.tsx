@@ -51,6 +51,17 @@ const GROUPS: { titleKey: string; rows: Row[] }[] = [
       [['Esc'], 'shortcuts.close'],
     ],
   },
+  {
+    titleKey: 'shortcuts.inbox',
+    rows: [
+      [['↑', '↓'], 'inbox.keys.move'],
+      [['↵'], 'inbox.keys.accept'],
+      [['B'], 'inbox.keys.board'],
+      [['E'], 'inbox.keys.edit'],
+      [['⌫'], 'inbox.keys.dismiss'],
+      [['X'], 'inbox.keys.mark'],
+    ],
+  },
 ];
 
 export function ShortcutSheet() {
@@ -79,7 +90,7 @@ export function ShortcutSheet() {
             <h3 className="text-[13px] font-[650] text-fg-muted">{t(group.titleKey)}</h3>
             {group.rows.map(([keys, label]) => (
               <div key={label} className="flex items-center gap-3">
-                <span className="flex-1">{t(label)}</span>
+                <span className="flex-1 first-letter:uppercase">{t(label)}</span>
                 <span className="flex gap-1">
                   {keys.map((key, i) => (
                     <Kbd key={i}>{key === 'QUICK_ADD' ? shortcutLabel(quick) : key}</Kbd>

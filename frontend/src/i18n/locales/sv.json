@@ -9,6 +9,7 @@
     "boards": "Tavlor",
     "boardList": "Dina tavlor",
     "inbox": "Inkorg",
+    "inboxWaiting": "{{count}} väntar",
     "meetings": "Möten",
     "people": "Personer",
     "properties": "Egenskaper",
@@ -362,7 +363,37 @@
   },
   "inbox": {
     "title": "Inkorg",
-    "placeholder": "Uppgifter som föreslås från dina möten hamnar här."
+    "empty": "Inga förslag att gå igenom",
+    "showAll": "Alla möten",
+    "acceptAll": "Godkänn alla",
+    "acceptAllIn": "Godkänn alla i {{title}}",
+    "noAssignee": "ingen ansvarig",
+    "noDue": "inget datum",
+    "noBoard": "ingen tavla",
+    "assignee": "Ansvarig",
+    "dueDate": "Förfallodatum",
+    "board": "Tavla",
+    "fieldValue": "{{field}}: {{value}}",
+    "fromNotes": "från dina anteckningar",
+    "mark": "Markera {{title}}",
+    "titleLabel": "Titel",
+    "descriptionLabel": "Beskrivning",
+    "editHint": "Enter sparar, Esc avbryter",
+    "marked_one": "{{count}} markerad",
+    "marked_other": "{{count}} markerade",
+    "added": "Lagd på {{board}}",
+    "addedMany": "Lade till {{added}}",
+    "addedSkipped": "Lade till {{added}}, hoppade över {{skipped}} utan tavla",
+    "dismissedMany": "Avfärdade {{count}}",
+    "open": "Öppna",
+    "keys": {
+      "accept": "godkänn",
+      "board": "byt tavla",
+      "edit": "redigera",
+      "dismiss": "avfärda",
+      "move": "flytta",
+      "mark": "markera flera"
+    }
   },
   "settings": {
     "quickAdd": "Snabbtillägg",
@@ -486,7 +517,9 @@
     "model_missing": "En transkriptionsmodell måste laddas ned först.",
     "mic_unavailable": "Mikrofonen är inte tillgänglig. Kontrollera behörigheten i Systeminställningar.",
     "recording_failed": "Inspelningen kunde inte startas.",
-    "invalid_speaker": "Bara de andra i samtalet kan namnges, inte du."
+    "invalid_speaker": "Bara de andra i samtalet kan namnges, inte du.",
+    "suggestion_not_pending": "Förslaget är redan hanterat.",
+    "board_required": "Välj en tavla först."
   },
   "firstRun": {
     "title": "Varje kund får en mapp",
@@ -659,6 +692,7 @@
     "addToBoard": "Lägg den öppna uppgiften på en tavla",
     "rename": "Byt namn på en uppgift i listan",
     "pickOption": "Välj ett alternativ i en väljare",
-    "close": "Stäng panelen eller en meny"
+    "close": "Stäng panelen eller en meny",
+    "inbox": "Inkorg"
   }
 }
