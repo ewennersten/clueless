@@ -598,6 +598,33 @@ async fn handled_suggestions_cannot_change() {
 }
 
 #[tokio::test]
+async fn a_dismissal_can_be_undone() {
+    let s = store().await;
+    let m = meeting(&s).await;
+    s.meeting_apply_analysis(
+        m.id.clone(),
+        analysis(vec![suggestion("A", None, quote("q", 0))]),
+    )
+    .await
+    .unwrap();
+    let id = pending(&s, &m.id).await.remove(0).id;
+    // Pending and accepted suggestions cannot be restored.
+    let code = |r: clueless_core::Result<clueless_core::model::Suggestion>| r.unwrap_err().code();
+    assert_eq!(
+        code(s.suggestion_restore(id.clone()).await),
+        "suggestion_not_dismissed"
+    );
+    s.suggestion_dismiss(id.clone()).await.unwrap();
+    assert_eq!(s.inbox_count().await.unwrap(), 0);
+    let back = s.suggestion_restore(id.clone()).await.unwrap();
+    assert_eq!(back.id, id);
+    assert_eq!(back.status, clueless_core::model::SuggestionStatus::Pending);
+    assert_eq!(s.inbox_count().await.unwrap(), 1);
+    // And it can be dismissed again.
+    s.suggestion_dismiss(id).await.unwrap();
+}
+
+#[tokio::test]
 async fn accept_into_archived_board_fails() {
     let s = store().await;
     let m = meeting(&s).await;

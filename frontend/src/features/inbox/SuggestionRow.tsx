@@ -46,7 +46,7 @@ export interface SuggestionRowProps {
 
 export function SuggestionRow(props: SuggestionRowProps) {
   const { suggestion: s, boards, people, speakerOrdinal, focused, marked, editing } = props;
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const assignee = people.find((p) => p.id === s.assigneePersonId);
   const board = boards.find((b) => b.id === s.boardId);
   const returnFocus = (event: Event) => {
@@ -57,7 +57,12 @@ export function SuggestionRow(props: SuggestionRowProps) {
 
   const speaker = speakerOrdinal ? t('meetings.transcript.speaker', { n: speakerOrdinal }) : null;
   const assigneeLabel = field(t('inbox.assignee'), assignee ? personName(assignee, t('people.me')) : (speaker ?? t('inbox.noAssignee')));
-  const dueLabel = field(t('inbox.dueDate'), s.dueAt ? s.dueAt : t('inbox.noDue'));
+  const dueText = s.dueAt
+    ? new Intl.DateTimeFormat(i18n.language.startsWith('sv') ? 'sv-SE' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(
+        new Date(`${s.dueAt}T00:00:00`),
+      )
+    : t('inbox.noDue');
+  const dueLabel = field(t('inbox.dueDate'), dueText);
   const boardLabel = field(t('inbox.board'), board ? board.name : t('inbox.noBoard'));
 
   return (
@@ -79,6 +84,7 @@ export function SuggestionRow(props: SuggestionRowProps) {
         onClick={(event) => {
           event.stopPropagation();
           props.onToggleMark();
+          props.focusRow();
         }}
         className={`mt-0.5 flex h-4 w-4 items-center justify-center rounded-[4px] ${
           marked ? 'bg-brand text-brand-fg' : 'border-[1.5px] border-line-strong'

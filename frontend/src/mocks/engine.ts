@@ -2152,6 +2152,14 @@ export function commands(e: Engine): CommandImpl {
       return null;
     },
 
+    suggestion_restore: ({ id }) => {
+      const suggestion = db.suggestions.find((s) => s.id === id) ?? notFound('suggestion', id);
+      if (suggestion.status !== 'dismissed') fail('suggestion_not_dismissed', 'Only a dismissed suggestion can be restored');
+      Object.assign(suggestion, { status: 'pending', updatedAt: e.now() });
+      e.record(null, 'suggestion', id, 'restored', {});
+      return out(suggestion);
+    },
+
     // Every pending suggestion with a usable board; the rest stay pending.
     suggestions_accept_all: ({ meetingId }) => {
       e.meeting(meetingId);

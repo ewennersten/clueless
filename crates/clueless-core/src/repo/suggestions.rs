@@ -481,3 +481,20 @@ pub async fn dismiss(conn: &mut SqliteConnection, id: &str) -> Result<()> {
         .await?;
     activity::record(conn, None, "suggestion", id, "dismissed", json!({})).await
 }
+
+/// Undo a dismissal: the suggestion is pending again (an accepted one stays accepted).
+pub async fn restore(conn: &mut SqliteConnection, id: &str) -> Result<Suggestion> {
+    if get(conn, id).await?.status != SuggestionStatus::Dismissed {
+        return Err(CoreError::invalid(
+            "suggestion_not_dismissed",
+            "Only a dismissed suggestion can be restored",
+        ));
+    }
+    sqlx::query("UPDATE suggestions SET status = 'pending', updated_at = ? WHERE id = ?")
+        .bind(now_iso())
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    activity::record(conn, None, "suggestion", id, "restored", json!({})).await?;
+    get(conn, id).await
+}

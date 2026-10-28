@@ -14,8 +14,9 @@ export interface InboxActions {
 /**
  * The inbox keys: arrows move, Enter accepts, B picks a board, E edits, Backspace
  * dismisses, x marks. Ignored while typing, with a dialog or a picker open, and with
- * modifiers. Enter also needs the row (or nothing) to have focus, so it never fires
- * together with the click of a focused chip.
+ * modifiers. The action keys also need the row (or nothing) to have focus, so they never
+ * fire from a chip, the checkbox or "Accept all" (Enter would also click it), and they
+ * ignore key repeat.
  */
 export function useInboxKeys(actions: InboxActions) {
   useWindowKeydown((event) => {
@@ -27,24 +28,26 @@ export function useInboxKeys(actions: InboxActions) {
       event.preventDefault();
       action();
     };
+    // Only the arrows repeat: holding Backspace must not dismiss a whole meeting.
+    const act = (action: () => void) => (onRow && !event.repeat ? run(action) : undefined);
     switch (event.key) {
       case 'ArrowDown':
         return run(() => actions.move(1));
       case 'ArrowUp':
         return run(() => actions.move(-1));
       case 'Enter':
-        return onRow ? run(actions.accept) : undefined;
+        return act(actions.accept);
       case 'Backspace':
-        return run(actions.dismiss);
+        return act(actions.dismiss);
       case 'b':
       case 'B':
-        return run(actions.board);
+        return act(actions.board);
       case 'e':
       case 'E':
-        return run(actions.edit);
+        return act(actions.edit);
       case 'x':
       case 'X':
-        return run(actions.mark);
+        return act(actions.mark);
     }
   });
 }

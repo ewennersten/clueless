@@ -640,6 +640,12 @@ async fn every_mutation_writes_activity() {
     logged!(
         s,
         "suggestion",
+        "suggestion_restore",
+        s.suggestion_restore(pending[1].id.clone())
+    );
+    logged!(
+        s,
+        "suggestion",
         "suggestions_accept_all",
         s.suggestions_accept_all(m.id.clone())
     );

@@ -384,7 +384,10 @@
     "added": "Lagd på {{board}}",
     "addedMany": "Lade till {{added}}",
     "addedSkipped": "Lade till {{added}}, hoppade över {{skipped}} utan tavla",
-    "dismissedMany": "Avfärdade {{count}}",
+    "dismissed": "Avfärdat",
+    "dismissedMany": "{{count}} avfärdade",
+    "undo": "Ångra",
+    "acceptFailed": "{{count}} kunde inte läggas till",
     "open": "Öppna",
     "keys": {
       "accept": "godkänn",
@@ -519,7 +522,8 @@
     "recording_failed": "Inspelningen kunde inte startas.",
     "invalid_speaker": "Bara de andra i samtalet kan namnges, inte du.",
     "suggestion_not_pending": "Förslaget är redan hanterat.",
-    "board_required": "Välj en tavla först."
+    "board_required": "Välj en tavla först.",
+    "suggestion_not_dismissed": "Förslaget var inte avfärdat."
   },
   "firstRun": {
     "title": "Varje kund får en mapp",

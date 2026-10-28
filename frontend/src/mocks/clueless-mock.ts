@@ -170,6 +170,7 @@ export const cluelessMockHandlers: Handlers = {
   suggestion_update: (a) => mutate((c) => c.suggestion_update(a)),
   suggestion_accept: (a) => mutate((c) => c.suggestion_accept(a)),
   suggestion_dismiss: (a) => mutate((c) => c.suggestion_dismiss(a)),
+  suggestion_restore: (a) => mutate((c) => c.suggestion_restore(a)),
   suggestions_accept_all: (a) => mutate((c) => c.suggestions_accept_all(a)),
   inbox_count: (a) => query((c) => c.inbox_count(a)),
   // activity and search
@@ -463,6 +464,11 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   c.suggestion_dismiss({ id: bad.id });
   check(pending().length === 0 && c.inbox_count({}) === 0, 'dismiss takes the suggestion out of the inbox');
   expectCode(() => c.suggestion_update({ id: bad.id, input: { title: 'x' } }), 'suggestion_not_pending');
+  expectCode(() => c.suggestion_restore({ id: offerS.id }), 'suggestion_not_dismissed');
+  expectCode(() => c.suggestion_restore({ id: 'missing' }), 'not_found');
+  check(c.suggestion_restore({ id: bad.id }).status === 'pending' && c.inbox_count({}) === 1, 'restore puts a dismissed suggestion back in the inbox');
+  check(e.db.activity.some((a) => a.entityId === bad.id && a.action === 'restored'), 'restore is logged');
+  c.suggestion_dismiss({ id: bad.id });
   // A re-run keeps what was handled: overlapping quotes (whole words, same source) are not added again.
   const mic = e.transcriptQuote(sm.id, 'Då kör vi två prisalternativ');
   const partial = { ...offer, text: 'skickar offert' };

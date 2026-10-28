@@ -93,6 +93,52 @@ test('dismisses with Backspace and it stays gone after re-analysis', async ({ pa
   await expect(row(page, OFFER)).toHaveCount(0);
 });
 
+test('dismiss can be undone from the toast', async ({ page }) => {
+  const rows = page.getByRole('list', { name: 'Veckomöte produkt' }).getByRole('listitem');
+  await focusRow(page, OFFER);
+  await page.keyboard.press('Backspace');
+  await expect(row(page, OFFER)).toHaveCount(0);
+  await expect(page.getByText('Dismissed', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first()).toContainText(OFFER);
+  await expect(page.getByRole('link', { name: /^Inbox/ })).toContainText('5');
+});
+
+test('several dismissed at once are restored together', async ({ page }) => {
+  const rows = page.getByRole('list', { name: 'Veckomöte produkt' }).getByRole('listitem');
+  await page.keyboard.press('x');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('x');
+  await page.keyboard.press('Backspace');
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByText('2 dismissed')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(rows).toHaveCount(5);
+});
+
+test('holding Backspace dismisses only one', async ({ page }) => {
+  const rows = page.getByRole('list', { name: 'Veckomöte produkt' }).getByRole('listitem');
+  await expect(rows.first()).toBeFocused();
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Backspace');
+  await page.keyboard.up('Backspace');
+  await expect(rows).toHaveCount(4);
+  await page.waitForTimeout(300);
+  await expect(rows).toHaveCount(4);
+});
+
+test('backspace on the accept-all button does nothing', async ({ page }) => {
+  const rows = page.getByRole('list', { name: 'Veckomöte produkt' }).getByRole('listitem');
+  const acceptAll = page.getByRole('button', { name: 'Accept all' });
+  await acceptAll.focus();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('x');
+  await page.keyboard.press('e');
+  await expect(rows).toHaveCount(5);
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveCount(0);
+  await expect(page.getByText(/marked/)).toHaveCount(0);
+});
+
 test('accept all skips suggestions without a board', async ({ page }) => {
   // Recording and stopping makes a newer meeting with two suggestions, one without a board.
   await page.getByRole('link', { name: 'Meetings', exact: true }).click();

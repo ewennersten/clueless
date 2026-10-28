@@ -135,6 +135,7 @@ export interface CluelessCommands {
   suggestion_update: Cmd<Id & { input: UpdateSuggestionInput }, Suggestion>;
   suggestion_accept: Cmd<Id, TaskDetail>;
   suggestion_dismiss: Cmd<Id, null>;
+  suggestion_restore: Cmd<Id, Suggestion>;
   suggestions_accept_all: Cmd<{ meetingId: string }, TaskDetail[]>;
   inbox_count: Cmd<Record<string, never>, number>;
   // activity and search
@@ -161,7 +162,7 @@ export const COMMAND_NAMES = [
   'people_list', 'person_get_me', 'person_create', 'person_update', 'person_delete',
   'meetings_list', 'meeting_get', 'meeting_update', 'speaker_assign', 'meeting_delete', 'meetings_search',
   'recording_start', 'recording_stop', 'recording_pause', 'recording_resume', 'recording_status', 'meeting_reanalyze',
-  'suggestions_list', 'suggestion_update', 'suggestion_accept', 'suggestion_dismiss', 'suggestions_accept_all', 'inbox_count',
+  'suggestions_list', 'suggestion_update', 'suggestion_accept', 'suggestion_dismiss', 'suggestion_restore', 'suggestions_accept_all', 'inbox_count',
   'activity_for_task', 'search_tasks',
 ] as const satisfies readonly CommandName[];
 
@@ -290,6 +291,8 @@ export const clueless = {
     /** Creates the task on the suggestion's board. Errors: `board_required`, `board_archived`, `suggestion_not_pending`. */
     accept: (id: string) => call('suggestion_accept', { id }),
     dismiss: (id: string) => call('suggestion_dismiss', { id }),
+    /** Undo a dismissal. Errors: `suggestion_not_dismissed`, `not_found`. */
+    restore: (id: string) => call('suggestion_restore', { id }),
     /** Accepts every pending suggestion with a usable board; the rest stay pending. */
     acceptAll: (meetingId: string) => call('suggestions_accept_all', { meetingId }),
     /** Pending suggestions in all meetings (the inbox badge). */

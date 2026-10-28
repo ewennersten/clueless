@@ -384,7 +384,10 @@
     "added": "Added to {{board}}",
     "addedMany": "Added {{added}}",
     "addedSkipped": "Added {{added}}, skipped {{skipped}} without a board",
-    "dismissedMany": "Dismissed {{count}}",
+    "dismissed": "Dismissed",
+    "dismissedMany": "{{count}} dismissed",
+    "undo": "Undo",
+    "acceptFailed": "{{count}} could not be added",
     "open": "Open",
     "keys": {
       "accept": "accept",
@@ -519,7 +522,8 @@
     "recording_failed": "The recording could not be started.",
     "invalid_speaker": "Only people on the call can be named, not you.",
     "suggestion_not_pending": "That suggestion has already been handled.",
-    "board_required": "Choose a board first."
+    "board_required": "Choose a board first.",
+    "suggestion_not_dismissed": "That suggestion was not dismissed."
   },
   "firstRun": {
     "title": "Every client gets a folder",

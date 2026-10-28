@@ -82,7 +82,20 @@ export function InboxPage() {
     const gone = new Set(removed.map((s) => s.id));
     const from = Math.max(0, suggestions.findIndex((s) => s.id === focusId));
     const next = suggestions.slice(from).find((s) => !gone.has(s.id)) ?? [...suggestions.slice(0, from)].reverse().find((s) => !gone.has(s.id));
-    setFocusId(next?.id ?? null);
+    // Only when focus is still on a row that goes (the user may have moved meanwhile).
+    setFocusId((cur) => (cur && gone.has(cur) ? (next?.id ?? null) : cur));
+  };
+
+  /** Suggestions with a command in flight: a second key press must not repeat the command. */
+  const busy = useRef(new Set<string>());
+  const exclusive = async (rows: Suggestion[], work: (free: Suggestion[]) => Promise<void>) => {
+    const free = rows.filter((s) => !busy.current.has(s.id));
+    free.forEach((s) => busy.current.add(s.id));
+    try {
+      await work(free);
+    } finally {
+      free.forEach((s) => busy.current.delete(s.id));
+    }
   };
 
   const accepted = (boardId: string, taskId: string) => {
@@ -102,25 +115,47 @@ export function InboxPage() {
       openBoardPicker(s.id);
       return;
     }
-    focusAfter([s]);
-    const detail = await mutate(() => clueless.suggestions.accept(s.id));
-    if (detail) accepted(boardId, detail.task.id);
+    await exclusive([s], async ([free]) => {
+      if (!free) return;
+      const detail = await mutate(() => clueless.suggestions.accept(free.id));
+      if (!detail) return;
+      focusAfter([free]);
+      accepted(boardId, detail.task.id);
+    });
   };
 
   const acceptMany = async (rows: Suggestion[]) => {
-    const withBoard = rows.filter((s) => s.boardId);
-    focusAfter(withBoard);
-    let added = 0;
-    for (const s of withBoard) if (await mutate(() => clueless.suggestions.accept(s.id))) added += 1;
-    setMarked(new Set());
-    toast(rows.length > added ? t('inbox.addedSkipped', { added, skipped: rows.length - added }) : t('inbox.addedMany', { added }));
+    await exclusive(rows, async (free) => {
+      const withBoard = free.filter((s) => s.boardId);
+      focusAfter(withBoard);
+      let added = 0;
+      for (const s of withBoard) if (await mutate(() => clueless.suggestions.accept(s.id))) added += 1;
+      setMarked(new Set());
+      const skipped = free.length - withBoard.length;
+      const failed = withBoard.length - added;
+      toast(skipped > 0 ? t('inbox.addedSkipped', { added, skipped }) : t('inbox.addedMany', { added }));
+      // The reason for each failure was already shown by the command.
+      if (failed > 0) toast.error(t('inbox.acceptFailed', { count: failed }));
+    });
   };
 
+  const restore = async (rows: Suggestion[]) => {
+    for (const s of rows) await mutate(() => clueless.suggestions.restore(s.id));
+  };
+
+  /** Dismissing can be undone from the toast. */
   const dismiss = async (rows: Suggestion[]) => {
-    focusAfter(rows);
-    for (const s of rows) await mutate(() => clueless.suggestions.dismiss(s.id));
-    setMarked(new Set());
-    if (rows.length > 1) toast(t('inbox.dismissedMany', { count: rows.length }));
+    await exclusive(rows, async (free) => {
+      focusAfter(free);
+      const done: Suggestion[] = [];
+      for (const s of free) if ((await mutate(() => clueless.suggestions.dismiss(s.id))) !== undefined) done.push(s);
+      setMarked(new Set());
+      if (!done.length) return;
+      toast(done.length > 1 ? t('inbox.dismissedMany', { count: done.length }) : t('inbox.dismissed'), {
+        duration: 8000,
+        action: { label: t('inbox.undo'), onClick: () => void restore(done) },
+      });
+    });
   };
 
   const setBoard = async (s: Suggestion, boardId: string) => {

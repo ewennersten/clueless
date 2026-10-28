@@ -422,6 +422,7 @@ pub fn run() {
             clueless_commands::suggestion_update,
             meetings::commands::suggestion_accept,
             meetings::commands::suggestion_dismiss,
+            meetings::commands::suggestion_restore,
             meetings::commands::suggestions_accept_all,
             clueless_commands::inbox_count,
             clueless_commands::activity_for_task,

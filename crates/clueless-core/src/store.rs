@@ -433,6 +433,9 @@ impl Store {
     pub async fn suggestion_dismiss(&self, id: String) -> Result<()> {
         tx!(self, |c| suggestions::dismiss(c, &id).await?)
     }
+    pub async fn suggestion_restore(&self, id: String) -> Result<Suggestion> {
+        tx!(self, |c| suggestions::restore(c, &id).await?)
+    }
     pub async fn suggestions_accept_all(&self, meeting_id: String) -> Result<Vec<TaskDetail>> {
         tx!(self, |c| suggestions::accept_all(c, &meeting_id).await?)
     }

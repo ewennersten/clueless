@@ -3,7 +3,7 @@
 //! [`super::recorder::Recorder`] and the `Store`; the typed client is
 //! `frontend/src/lib/api/clueless.ts`.
 
-use clueless_core::model::{Meeting, RecordingStatus, TaskDetail};
+use clueless_core::model::{Meeting, RecordingStatus, Suggestion, TaskDetail};
 use clueless_core::CommandError;
 use tauri::AppHandle;
 
@@ -51,6 +51,13 @@ pub async fn suggestion_dismiss(app: AppHandle, id: String) -> Result<(), Comman
     with_inbox(&app, "suggestion_dismiss", result).await
 }
 
+/// Undo a dismissal. Errors: `not_found`, `suggestion_not_dismissed`.
+#[tauri::command]
+pub async fn suggestion_restore(app: AppHandle, id: String) -> Result<Suggestion, CommandError> {
+    let result = recorder::store(&app)?.suggestion_restore(id).await;
+    with_inbox(&app, "suggestion_restore", result).await
+}
+
 #[tauri::command]
 pub async fn suggestions_accept_all(app: AppHandle, meeting_id: String) -> Result<Vec<TaskDetail>, CommandError> {
     let result = recorder::store(&app)?.suggestions_accept_all(meeting_id).await;
@@ -95,5 +102,6 @@ pub const COMMAND_NAMES: &[&str] = &[
     "meeting_delete",
     "suggestion_accept",
     "suggestion_dismiss",
+    "suggestion_restore",
     "suggestions_accept_all",
 ];
