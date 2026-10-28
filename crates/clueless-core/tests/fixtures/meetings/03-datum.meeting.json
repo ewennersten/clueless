@@ -1,0 +1,84 @@
+{
+  "name": "03-datum",
+  "meetingDate": "2026-10-19",
+  "language": "sv",
+  "people": [
+    { "name": "Jonas Ek", "me": true },
+    { "name": "Maria Svensson" },
+    { "name": "Erik Dahl" }
+  ],
+  "boards": ["Ekonomi", "Kontor"],
+  "speakers": [
+    { "ordinal": 1, "person": "Maria Svensson" },
+    { "ordinal": 2, "person": "Erik Dahl" }
+  ],
+  "segments": [
+    [0, "God morgon. Ja, måndag igen. Ska vi bara gå igenom veckan snabbt?"],
+    [1, "Ja. Budgeten först, för den brinner lite. Jag skickar budgetunderlaget till dig imorgon, Jonas, jag behöver bara siffrorna från Erik."],
+    [2, "Ja, de, eh, de har jag nästan. Det är bara resekostnaderna som saknas."],
+    [0, "Okej. Och momsen, den måste ju in."],
+    [0, "Jag lämnar in momsredovisningen senast den 12 november, det är mitt ansvar."],
+    [1, "Bra. Och revisorn då, har någon pratat med henne?"],
+    [0, "Nej, inte än. Men jag pratar med revisorn om bokslutet på fredag."],
+    [2, "Sen är det kontoret. Elen i köket har gått igen, säkringen löser ut hela tiden."],
+    [1, "Igen? Det var ju samma sak i somras."],
+    [2, "Ja. Jag ringer elfirman på torsdag, tidigare än så kan de inte."],
+    [0, "Okej. Och flytten, hur gör vi med den?"],
+    [1, "Alltså, jag tycker vi kör den första december, då hinner vi packa i lugn och ro."],
+    [2, "Ja, det funkar för mig."],
+    [0, "Då bestämmer vi att kontorsflytten blir den första december."],
+    [1, "Erik, kan du beställa nya stolar till det nya kontoret nästa vecka?"],
+    [2, "Mm, absolut."],
+    [2, "Och fakturan till Holmgrens, den har ju legat ett tag. Jag skickar fakturan till Holmgrens på måndag."],
+    [1, "Måndag nästa vecka alltså?"],
+    [2, "Ja, nästa måndag."],
+    [0, "När kommer egentligen det nya hyresavtalet? Vi har ju inte sett något papper."],
+    [1, "Ingen aning. Hyresvärden har inte hört av sig."],
+    [0, "Nej. Okej, vi får se. Tack, då kör vi!"]
+  ],
+  "expected": {
+    "decisions": [
+      { "quote": "Då bestämmer vi att kontorsflytten blir den första december" }
+    ],
+    "questions": [
+      { "quote": "När kommer egentligen det nya hyresavtalet?" }
+    ],
+    "tasks": [
+      {
+        "quote": "Jag skickar budgetunderlaget till dig imorgon, Jonas",
+        "owner": "Maria Svensson",
+        "due": "2026-10-20",
+        "board": "Ekonomi"
+      },
+      {
+        "quote": "Jag lämnar in momsredovisningen senast den 12 november",
+        "owner": "Jonas Ek",
+        "due": "2026-11-12",
+        "board": "Ekonomi"
+      },
+      {
+        "quote": "jag pratar med revisorn om bokslutet på fredag",
+        "owner": "Jonas Ek",
+        "due": "2026-10-23",
+        "board": "Ekonomi"
+      },
+      {
+        "quote": "Jag ringer elfirman på torsdag",
+        "owner": "Erik Dahl",
+        "due": "2026-10-22",
+        "board": "Kontor"
+      },
+      {
+        "quote": "Erik, kan du beställa nya stolar till det nya kontoret nästa vecka?",
+        "owner": "Erik Dahl",
+        "board": "Kontor"
+      },
+      {
+        "quote": "Jag skickar fakturan till Holmgrens på måndag",
+        "owner": "Erik Dahl",
+        "due": "2026-10-26",
+        "board": "Ekonomi"
+      }
+    ]
+  }
+}

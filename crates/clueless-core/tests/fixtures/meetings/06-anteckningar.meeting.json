@@ -1,0 +1,68 @@
+{
+  "name": "06-anteckningar",
+  "meetingDate": "2026-10-23",
+  "language": "sv",
+  "people": [
+    { "name": "Jonas Ek", "me": true },
+    { "name": "Petra Ström" },
+    { "name": "Ali Hassan" }
+  ],
+  "boards": ["Kontor", "IT"],
+  "speakers": [
+    { "ordinal": 1, "person": "Petra Ström" },
+    { "ordinal": 2, "person": "Ali Hassan" }
+  ],
+  "segments": [
+    [0, "Hej! Fredagsmöte, kort idag hoppas jag."],
+    [1, "Ja, snälla. Jag ska gå tidigt."],
+    [2, "Ska vi ta wifit först? För det är ju katastrof i stora rummet."],
+    [1, "Ja, verkligen. Jag tappade uppkopplingen tre gånger igår mitt i ett kundsamtal."],
+    [2, "Jag tror det är routern, den är typ sju år gammal."],
+    [0, "Sju år? Ja men då är det inte konstigt."],
+    [2, "Jag kan titta på inställningarna i routern efter lunch idag, så ser vi om det hjälper lite."],
+    [1, "Toppen. Och städningen, det funkar inte med måndagar, det är ju fullt med folk då."],
+    [0, "Nej. Torsdagar är lugnare."],
+    [1, "Ja. Då bestämmer vi att städningen flyttas till torsdagar från och med nästa vecka."],
+    [2, "Bra. Sen ventilationen. Det är fortfarande jättevarmt i mötesrummen."],
+    [0, "Ja, jag har skrivit upp det."],
+    [1, "När ska hyresvärden egentligen byta filtren i ventilationen?"],
+    [0, "Ingen aning, de svarar ju inte på mejl. Det är det som är problemet."],
+    [2, "Och nycklarna, vi har ju bara två extranycklar kvar."],
+    [1, "Mm, jag skrev upp det också."],
+    [0, "Okej, bra. Något mer?"],
+    [2, "Nej, inte från mig."],
+    [1, "Trevlig helg allihopa!"]
+  ],
+  "notesMd": "## Fredagsmöte\n- Wifi i stora rummet är fortfarande dåligt\n- Ali beställer en ny router senast 30/10\n- Ring hyresvärden om ventilationen\n- Bara två extranycklar kvar\n- Petra beställer fem nya nycklar till kontoret",
+  "expected": {
+    "decisions": [
+      { "quote": "Då bestämmer vi att städningen flyttas till torsdagar från och med nästa vecka" }
+    ],
+    "questions": [
+      { "quote": "När ska hyresvärden egentligen byta filtren i ventilationen?" }
+    ],
+    "tasks": [
+      {
+        "quote": "Jag kan titta på inställningarna i routern efter lunch idag",
+        "owner": "Ali Hassan",
+        "due": "2026-10-23",
+        "board": "IT"
+      },
+      {
+        "quote": "Ali beställer en ny router senast 30/10",
+        "owner": "Ali Hassan",
+        "due": "2026-10-30",
+        "board": "IT"
+      },
+      {
+        "quote": "Ring hyresvärden om ventilationen",
+        "board": "Kontor"
+      },
+      {
+        "quote": "Petra beställer fem nya nycklar till kontoret",
+        "owner": "Petra Ström",
+        "board": "Kontor"
+      }
+    ]
+  }
+}

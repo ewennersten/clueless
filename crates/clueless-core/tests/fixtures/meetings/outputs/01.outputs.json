@@ -1,0 +1,20 @@
+[
+  {
+    "summary": "Mötet gick igenom betan av appen, där inloggningen strular på Android, och en ny prissida. Säljmaterialet ska uppdateras före mässan, där betan visas i montern.",
+    "decisions": [
+      { "text": "Appen släpps inte till alla förrän inloggningen är fixad", "quote": "vi släpper inte appen till alla förrän inloggningen är fixad" },
+      { "text": "Betan visas i montern på mässan", "quote": "Då kör vi på att vi har med betan i montern" }
+    ],
+    "questions": [
+      { "text": "Ska årspriset vara kvar?", "quote": "Ska vi ha kvar årspriset förresten, eller?" },
+      { "text": "Behövs fler surfplattor till montern?", "quote": "Behöver vi fler surfplattor till montern då?" }
+    ],
+    "tasks": [
+      { "title": "Felsöka inloggningen på Android", "description": "", "owner": "speaker", "due": "imorgon", "board": "App", "quote": "Jag kan ta felsökningen av inloggningen på Android" },
+      { "title": "Nytt utkast på prissidan", "description": "", "owner": "speaker", "due": "på fredag", "board": "Webb", "quote": "Jag gör ett nytt utkast på prissidan och skickar det till er på fredag" },
+      { "title": "Uppdatera säljpresentationen", "description": "Med de nya skärmbilderna, före mässan.", "owner": "speaker", "due": "", "board": "Sälj", "quote": "Jag uppdaterar säljpresentationen med de nya skärmbilderna" },
+      { "title": "Kolla surfplattorna i förrådet", "description": "", "owner": "speaker", "due": "", "board": "", "quote": "Jag kollar hur många surfplattor vi har i förrådet" },
+      { "title": "Boka möte med leverantören", "description": "", "owner": "Lisa", "due": "nästa vecka", "board": "", "quote": "Lisa bokar ett möte med leverantören nästa vecka" }
+    ]
+  }
+]

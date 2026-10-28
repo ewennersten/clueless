@@ -75,7 +75,9 @@ impl ConfiguredLlm {
         Self::new(&setting.provider, &setting.model, setting.ollama_endpoint, app_data_dir)
     }
 
-    pub(crate) fn new(
+    /// `provider` as stored in settings ("builtin-ai", "ollama"); the evaluation
+    /// harness builds one without an app.
+    pub fn new(
         provider: &str,
         model: &str,
         ollama_endpoint: Option<String>,

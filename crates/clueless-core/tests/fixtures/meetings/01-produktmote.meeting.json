@@ -1,0 +1,76 @@
+{
+  "name": "01-produktmote",
+  "meetingDate": "2026-10-13",
+  "language": "sv",
+  "people": [
+    { "name": "Jonas Ek", "me": true },
+    { "name": "Anna Berg" },
+    { "name": "Karl Nilsson" },
+    { "name": "Lisa Holm" }
+  ],
+  "boards": ["App", "Webb", "Sälj"],
+  "speakers": [
+    { "ordinal": 1, "person": "Anna Berg" },
+    { "ordinal": 2, "person": "Karl Nilsson" }
+  ],
+  "segments": [
+    [0, "Okej, ska vi köra? Eh, jag tänkte att vi tar appen först och sen det där med prissidan."],
+    [1, "Ja, kör. Alltså, betan har ju varit ute en vecka nu och, ja, folk verkar gilla den, men inloggningen strular fortfarande för vissa."],
+    [2, "Mm, det är Android, va? Det är bara på Android som det strular?"],
+    [1, "Ja, mest. Några på iPad också faktiskt, men mest Android."],
+    [0, "Okej. Men då, eh, vi släpper inte appen till alla förrän inloggningen är fixad. Det bestämmer vi nu."],
+    [2, "Ja, absolut. Jag kan ta felsökningen av inloggningen på Android, jag sätter mig med det imorgon."],
+    [1, "Och iPad då?"],
+    [2, "Det är nog samma grej, tror jag. Det ser jag när jag är inne i koden."],
+    [0, "Bra. Sen prissidan. Anna, du hade ju lite tankar där?"],
+    [1, "Ja, alltså, den gamla tabellen är, ja, den är ganska rörig. Folk fattar inte skillnaden mellan paketen."],
+    [1, "Jag gör ett nytt utkast på prissidan och skickar det till er på fredag."],
+    [2, "Ska vi ha kvar årspriset förresten, eller?"],
+    [0, "Hm, bra fråga. Det vet jag faktiskt inte. Det får vi, ja, det får vi ta en annan gång."],
+    [1, "Okej."],
+    [0, "Och så det här med säljmaterialet. Jag uppdaterar säljpresentationen med de nya skärmbilderna, det tar jag."],
+    [2, "Gör du det före mässan?"],
+    [0, "Ja, ja, absolut före mässan."],
+    [1, "Mässan är ju den tjugosjätte, eller hur?"],
+    [2, "Ja, tjugosjätte oktober. Måndag."],
+    [1, "Då kör vi på att vi har med betan i montern, alltså att folk får testa appen på plats."],
+    [0, "Ja, det låter bra. Kör på det."],
+    [2, "Behöver vi fler surfplattor till montern då?"],
+    [1, "Mm, kanske. Jag vet inte hur många vi har kvar, några försvann ju i våras."],
+    [2, "Jag kollar hur många surfplattor vi har i förrådet."],
+    [0, "Toppen. Något mer? Nej? Okej, tack allihopa!"]
+  ],
+  "expected": {
+    "decisions": [
+      { "quote": "vi släpper inte appen till alla förrän inloggningen är fixad" },
+      { "quote": "Då kör vi på att vi har med betan i montern, alltså att folk får testa appen på plats" }
+    ],
+    "questions": [
+      { "quote": "Ska vi ha kvar årspriset förresten, eller?" },
+      { "quote": "Behöver vi fler surfplattor till montern då?" }
+    ],
+    "tasks": [
+      {
+        "quote": "Jag kan ta felsökningen av inloggningen på Android, jag sätter mig med det imorgon",
+        "owner": "Karl Nilsson",
+        "due": "2026-10-14",
+        "board": "App"
+      },
+      {
+        "quote": "Jag gör ett nytt utkast på prissidan och skickar det till er på fredag",
+        "owner": "Anna Berg",
+        "due": "2026-10-16",
+        "board": "Webb"
+      },
+      {
+        "quote": "Jag uppdaterar säljpresentationen med de nya skärmbilderna, det tar jag",
+        "owner": "Jonas Ek",
+        "board": "Sälj"
+      },
+      {
+        "quote": "Jag kollar hur många surfplattor vi har i förrådet",
+        "owner": "Karl Nilsson"
+      }
+    ]
+  }
+}

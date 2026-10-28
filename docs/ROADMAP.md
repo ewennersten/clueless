@@ -52,7 +52,7 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [ ] Menu bar status and recording shortcut
 - [ ] Swedish models (KB-Whisper) and per-meeting language
 - [ ] Transcripts in FTS5
-- [ ] Extraction evaluation harness with synthetic Swedish meetings
+- [x] Extraction evaluation harness with synthetic Swedish meetings
 
 ## Phase 3 — the rest
 - [ ] Calendar integration (EventKit) and "Record this meeting?" prompt

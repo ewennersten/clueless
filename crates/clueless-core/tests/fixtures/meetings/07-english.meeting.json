@@ -1,0 +1,72 @@
+{
+  "name": "07-english",
+  "meetingDate": "2026-10-26",
+  "language": "en",
+  "people": [
+    { "name": "Jonas Ek", "me": true },
+    { "name": "Emma Clarke" },
+    { "name": "David Moore", "aliases": ["Dave"] }
+  ],
+  "boards": ["Platform", "Sales"],
+  "speakers": [
+    { "ordinal": 1, "person": "Emma Clarke" },
+    { "ordinal": 2 }
+  ],
+  "segments": [
+    [0, "Hi everyone, uh, Dave can't make it today, so it's just the three of us."],
+    [1, "Okay, no worries. Shall we start with the contract?"],
+    [0, "Yeah, go ahead."],
+    [1, "So, legal had a few comments, nothing major. I'll send the revised contract to legal on Wednesday, once I've gone through them."],
+    [2, "Great. And the old export thing, are we still, like, supporting that?"],
+    [1, "Honestly, nobody uses it. I checked the logs, it's maybe two customers."],
+    [0, "Then we agreed to drop the legacy export feature. Let's just make that official."],
+    [2, "Fine by me."],
+    [0, "The demo for Nordic Freight is next week, right? I'll set up the demo environment by Friday."],
+    [2, "Cool. I can draft the release notes tomorrow, I've got most of it in my head already."],
+    [1, "Nice. Billing, though. Do we offer yearly plans or not?"],
+    [0, "Let's go with monthly billing only for now, we can add yearly later."],
+    [1, "Okay, monthly only."],
+    [2, "We should probably look at the onboarding flow at some point. It's a bit clunky."],
+    [1, "Yeah, it would be nice if someone cleaned up the backlog too, honestly."],
+    [0, "Oh, and Dave is reviewing the API docs by November 5, he said yes on Friday."],
+    [2, "He'll be fine with that, he wrote most of them."],
+    [1, "One more thing. Who owns the support inbox after I leave in December?"],
+    [0, "Hmm. Good question. I really don't know yet."],
+    [2, "Me neither. Okay, I think that's it?"],
+    [0, "Yep. Thanks, everyone!"]
+  ],
+  "expected": {
+    "decisions": [
+      { "quote": "we agreed to drop the legacy export feature" },
+      { "quote": "Let's go with monthly billing only for now" }
+    ],
+    "questions": [
+      { "quote": "Who owns the support inbox after I leave in December?" }
+    ],
+    "tasks": [
+      {
+        "quote": "I'll send the revised contract to legal on Wednesday",
+        "owner": "Emma Clarke",
+        "due": "2026-10-28"
+      },
+      {
+        "quote": "I'll set up the demo environment by Friday",
+        "owner": "Jonas Ek",
+        "due": "2026-10-30",
+        "board": "Sales"
+      },
+      {
+        "quote": "I can draft the release notes tomorrow",
+        "owner": "Talare 2",
+        "due": "2026-10-27",
+        "board": "Platform"
+      },
+      {
+        "quote": "Dave is reviewing the API docs by November 5",
+        "owner": "David Moore",
+        "due": "2026-11-05",
+        "board": "Platform"
+      }
+    ]
+  }
+}

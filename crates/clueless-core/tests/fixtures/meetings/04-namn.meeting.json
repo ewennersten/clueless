@@ -1,0 +1,70 @@
+{
+  "name": "04-namn",
+  "meetingDate": "2026-10-21",
+  "language": "sv",
+  "people": [
+    { "name": "Jonas Ek", "me": true },
+    { "name": "Anna Berg" },
+    { "name": "Johan Lindqvist", "aliases": ["Jojje"] },
+    { "name": "Petra Ström" }
+  ],
+  "boards": ["Ombyggnad", "Sälj"],
+  "speakers": [
+    { "ordinal": 1, "person": "Anna Berg" },
+    { "ordinal": 2 }
+  ],
+  "segments": [
+    [0, "Hej hej. Vi är ju bara tre idag, Jojje är på kurs."],
+    [1, "Ja, han sa det. Men vi kan ju köra ändå."],
+    [2, "Absolut. Ska jag börja med ombyggnaden?"],
+    [0, "Gärna."],
+    [2, "Alltså, vi har två offerter nu, en från Bergs Bygg och en från, eh, vad heter de, Nordbygg. Bergs är billigare och de kan börja tidigare."],
+    [1, "Då tycker jag vi tar Bergs, ärligt talat."],
+    [0, "Ja. Vi kör på Bergs Bygg för ombyggnaden, det är bestämt."],
+    [2, "Bra. Då behöver de en beställning från oss. Jag fixar beställningen till Bergs Bygg på fredag."],
+    [1, "Och leveranstiderna på materialet, vem kollar dem?"],
+    [0, "Jojje tar kontakt med leverantören om leveranstiderna, det har jag redan pratat med honom om."],
+    [1, "Okej, bra."],
+    [2, "Sen skyltarna till entrén. Mikael på inköp sköter beställningen av de nya skyltarna, han har redan en leverantör."],
+    [0, "Mikael, är det han från Malmökontoret?"],
+    [2, "Ja, precis han."],
+    [1, "Kunderna måste ju också få veta att vi bygger om. Så att ingen står där och undrar."],
+    [0, "Anna, du uppdaterar kundlistan med de nya kontaktuppgifterna innan vi skickar ut något, eller hur?"],
+    [1, "Mm, visst."],
+    [2, "Och fakturorna från bygget, vem ska egentligen godkänna dem när Fredrik är på semester?"],
+    [1, "Hm. Det vet jag inte. Fredrik brukar ju ta allt sånt."],
+    [0, "Nej, det får vi lösa sen. Petra kanske vet, men hon är inte här."],
+    [2, "Nej. Okej, var det allt?"],
+    [0, "Ja, jag tror det. Tack!"]
+  ],
+  "expected": {
+    "decisions": [
+      { "quote": "Vi kör på Bergs Bygg för ombyggnaden, det är bestämt" }
+    ],
+    "questions": [
+      { "quote": "vem ska egentligen godkänna dem när Fredrik är på semester?" }
+    ],
+    "tasks": [
+      {
+        "quote": "Jag fixar beställningen till Bergs Bygg på fredag",
+        "owner": "Talare 2",
+        "due": "2026-10-23",
+        "board": "Ombyggnad"
+      },
+      {
+        "quote": "Jojje tar kontakt med leverantören om leveranstiderna",
+        "owner": "Johan Lindqvist",
+        "board": "Ombyggnad"
+      },
+      {
+        "quote": "Mikael på inköp sköter beställningen av de nya skyltarna",
+        "board": "Ombyggnad"
+      },
+      {
+        "quote": "Anna, du uppdaterar kundlistan med de nya kontaktuppgifterna innan vi skickar ut något",
+        "owner": "Anna Berg",
+        "board": "Sälj"
+      }
+    ]
+  }
+}

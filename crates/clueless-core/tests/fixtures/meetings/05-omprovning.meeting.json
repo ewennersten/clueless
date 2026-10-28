@@ -1,0 +1,61 @@
+{
+  "name": "05-omprovning",
+  "meetingDate": "2026-10-22",
+  "language": "sv",
+  "people": [
+    { "name": "Jonas Ek", "me": true },
+    { "name": "Karin Ahl" },
+    { "name": "Oskar Berg" }
+  ],
+  "boards": ["Lansering", "Marknad"],
+  "speakers": [
+    { "ordinal": 1, "person": "Karin Ahl" },
+    { "ordinal": 2, "person": "Oskar Berg" }
+  ],
+  "segments": [
+    [1, "Okej, lanseringen. Vi har ju pratat om december hela hösten nu."],
+    [0, "Ja, och utvecklarna säger att de är klara i slutet av november."],
+    [1, "Då bestämmer vi att lanseringen blir den första december. Skönt att få det spikat."],
+    [2, "Mm. Och kampanjen, vi kör med det gröna färgtemat, va? Det som byrån visade."],
+    [1, "Ja, vi tar det gröna."],
+    [0, "Jag beställer trycket av affischerna på fredag då, så är det gjort."],
+    [2, "Vänta, vänta. Jag kollade nyss med översättningsbyrån. Översättningarna blir inte klara till december, de har för mycket."],
+    [1, "Va? Nej men, seriöst?"],
+    [2, "Ja, tyvärr. Tidigast i januari, sa de."],
+    [1, "Okej. Ja, men då ändrar vi oss. Lanseringen flyttas till mitten av januari istället."],
+    [0, "Ja, det blir nog bäst. Hellre det än en halv lansering."],
+    [0, "Och då skippar jag tryckbeställningen tills vidare, det är ju ingen idé nu."],
+    [2, "Nej, vänta med den. Och färgerna förresten, byrån ringde och sa att det gröna inte funkar i tryck."],
+    [1, "Asså, allt händer idag. Okej, vi stryker det gröna och går på det blåa temat istället."],
+    [2, "Bra. Jag pratar med översättningsbyrån om en ny tidsplan imorgon."],
+    [0, "Och jag uppdaterar lanseringsplanen med det nya datumet, så alla ser det."],
+    [1, "Hinner vi testa betalflödet ordentligt innan januari, med jul och allt?"],
+    [0, "Hm. Svårt att säga. Det beror på när testarna är tillbaka."],
+    [2, "Webbinariet för kunderna, det ligger kvar som planerat, eller?"],
+    [1, "Ja, webbinariet kör vi som planerat den tionde december, det påverkas inte."],
+    [0, "Okej. Tack, det här blev ju rörigare än tänkt."]
+  ],
+  "expected": {
+    "decisions": [
+      { "quote": "Lanseringen flyttas till mitten av januari istället" },
+      { "quote": "vi stryker det gröna och går på det blåa temat istället" },
+      { "quote": "webbinariet kör vi som planerat den tionde december" }
+    ],
+    "questions": [
+      { "quote": "Hinner vi testa betalflödet ordentligt innan januari, med jul och allt?" }
+    ],
+    "tasks": [
+      {
+        "quote": "Jag pratar med översättningsbyrån om en ny tidsplan imorgon",
+        "owner": "Oskar Berg",
+        "due": "2026-10-23",
+        "board": "Lansering"
+      },
+      {
+        "quote": "jag uppdaterar lanseringsplanen med det nya datumet",
+        "owner": "Jonas Ek",
+        "board": "Lansering"
+      }
+    ]
+  }
+}

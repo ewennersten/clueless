@@ -6,6 +6,7 @@
 mod chunk;
 mod dates;
 mod echo;
+pub mod eval;
 mod merge;
 mod normalize;
 mod owner;

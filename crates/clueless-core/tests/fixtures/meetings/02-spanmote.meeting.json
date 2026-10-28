@@ -1,0 +1,40 @@
+{
+  "name": "02-spanmote",
+  "meetingDate": "2026-10-15",
+  "language": "sv",
+  "people": [
+    { "name": "Jonas Ek", "me": true },
+    { "name": "Sara Lund" }
+  ],
+  "boards": ["Marknad", "Event"],
+  "speakers": [
+    { "ordinal": 1, "person": "Sara Lund" },
+    { "ordinal": 2 }
+  ],
+  "segments": [
+    [0, "Ja, alltså, det här är ju mest ett spånmöte, inget vi behöver bestämma idag."],
+    [1, "Precis. Jag har bara massa lösa idéer, typ, som jag velat få ur mig."],
+    [2, "Kör, kör."],
+    [1, "Alltså, vi borde kanske göra någon slags podd? Eller, ja, nåt i den stilen."],
+    [0, "Mm. Det vore ju kul med en egen podd, men vem skulle ha tid med det liksom."],
+    [2, "Man skulle kunna göra korta klipp istället, typ till Linkedin, det går ju snabbare."],
+    [1, "Ja, eller ett nyhetsbrev. Det vore bra om någon tittade på det där någon gång."],
+    [0, "Någon gång, ja."],
+    [2, "Vi kanske skulle ha ett event till våren också? Typ en kundträff eller nåt."],
+    [1, "Åh, det vore mysigt. Kanske i Göteborg?"],
+    [0, "Eller Malmö. Jag vet inte, vi får väl se hur budgeten ser ut."],
+    [2, "Hur mycket har vi i budget för sånt egentligen?"],
+    [1, "Ingen aning, faktiskt."],
+    [0, "Nej, inte jag heller. Det beror nog på hur det går i höst."],
+    [1, "Man kunde ju också tänka sig att vi gör om hemsidan lite, den känns lite trött."],
+    [2, "Ja, typ nya bilder kanske. Fast det är ju inte bråttom."],
+    [0, "Nej. Vi tar med oss allt det här och funderar lite, liksom."],
+    [1, "Ja, det låter bra. Skönt att bara prata av sig lite."],
+    [2, "Mm, tack för idag."]
+  ],
+  "expected": {
+    "questions": [
+      { "quote": "Hur mycket har vi i budget för sånt egentligen?" }
+    ]
+  }
+}

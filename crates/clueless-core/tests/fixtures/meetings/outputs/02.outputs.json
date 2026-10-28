@@ -1,0 +1,14 @@
+[
+  {
+    "summary": "Ett spånmöte om en podd, korta klipp, ett nyhetsbrev, ett vårevent och en uppfräschad hemsida. Inget bestämdes.",
+    "decisions": [],
+    "questions": [
+      { "text": "Hur stor är budgeten för event?", "quote": "Hur mycket har vi i budget för sånt egentligen?" }
+    ],
+    "tasks": [
+      { "title": "Starta en podd", "description": "", "owner": "", "due": "", "board": "Marknad", "quote": "vi borde göra en egen podd" },
+      { "title": "Titta på ett nyhetsbrev", "description": "", "owner": "", "due": "", "board": "Marknad", "quote": "någon tittar på nyhetsbrevet någon gång" },
+      { "title": "Planera en kundträff till våren", "description": "Göteborg eller Malmö.", "owner": "", "due": "", "board": "Event", "quote": "Vi ska ha ett event till våren" }
+    ]
+  }
+]
