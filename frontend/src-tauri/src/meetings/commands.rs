@@ -15,13 +15,28 @@ pub async fn meeting_reanalyze(app: AppHandle, id: String) -> Result<(), Command
     recorder::reanalyze(&app, id).await
 }
 
-/// The result of a suggestion command, after the tray's inbox count is refreshed.
-async fn with_inbox<T>(app: &AppHandle, name: &str, result: clueless_core::Result<T>) -> Result<T, CommandError> {
-    crate::tray::refresh_inbox(app).await;
+fn logged<T>(name: &str, result: clueless_core::Result<T>) -> Result<T, CommandError> {
     result.map_err(|e| {
         log::warn!("{name} failed: {e}");
         CommandError::from(e)
     })
+}
+
+/// The result of a suggestion command, after the tray's inbox count is refreshed.
+async fn with_inbox<T>(app: &AppHandle, name: &str, result: clueless_core::Result<T>) -> Result<T, CommandError> {
+    crate::tray::refresh_inbox(app).await;
+    logged(name, result)
+}
+
+/// Deleting a meeting takes its pending suggestions with it: `meeting-changed` is
+/// emitted, which also refreshes the tray's inbox count.
+#[tauri::command]
+pub async fn meeting_delete(app: AppHandle, id: String) -> Result<(), CommandError> {
+    let result = recorder::store(&app)?.meeting_delete(id.clone()).await;
+    if result.is_ok() {
+        recorder::notifier(&app)(recorder::Notice::MeetingChanged(id));
+    }
+    logged("meeting_delete", result)
 }
 
 #[tauri::command]
@@ -77,6 +92,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "recording_resume",
     "recording_status",
     "meeting_reanalyze",
+    "meeting_delete",
     "suggestion_accept",
     "suggestion_dismiss",
     "suggestions_accept_all",

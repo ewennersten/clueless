@@ -493,6 +493,47 @@ fn self_commitment_goes_to_speaker() {
 }
 
 #[test]
+fn own_speaker_label_counts_as_speaker() {
+    let ctx = ctx();
+    let quote = locate("någon måste skicka offerten", &ctx).unwrap();
+    for label in ["Talare 2", "talare 2", "SPEAKER 2", "Talare 2."] {
+        assert_eq!(
+            resolve_owner(label, &quote, &ctx),
+            Owner::Speaker("sp-2".into()),
+            "{label}"
+        );
+    }
+    // A named speaker's label gives the person, as "speaker" does.
+    let quote = locate("vem startar budgetarbetet", &ctx).unwrap();
+    assert_eq!(
+        resolve_owner("Talare 1", &quote, &ctx),
+        Owner::Person("p-karl".into())
+    );
+    // The same certainty gate as "speaker": a quote across two speakers.
+    let quote = locate("flyttas till november någon måste", &ctx).unwrap();
+    assert_eq!(resolve_owner("Talare 1", &quote, &ctx), Owner::Unknown);
+}
+
+#[test]
+fn other_speaker_label_is_unknown() {
+    let ctx = ctx();
+    let quote = locate("någon måste skicka offerten", &ctx).unwrap();
+    for label in ["Talare 1", "Talare 3", "Speaker 0", "Talare 0"] {
+        assert_eq!(
+            resolve_owner(label, &quote, &ctx),
+            Owner::Unknown,
+            "{label}"
+        );
+    }
+    // A mic quote: the mic has no "Talare" label.
+    let quote = locate("jag tar det", &ctx).unwrap();
+    assert_eq!(resolve_owner("Talare 0", &quote, &ctx), Owner::Unknown);
+    // A notes quote has no speaker at all.
+    let quote = locate("boka lokal till workshop", &ctx).unwrap();
+    assert_eq!(resolve_owner("Talare 2", &quote, &ctx), Owner::Unknown);
+}
+
+#[test]
 fn named_owner_matches_alias() {
     let ctx = ctx();
     let quote = locate("jag tar det", &ctx).unwrap();

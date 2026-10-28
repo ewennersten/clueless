@@ -499,6 +499,11 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   check(rerun.length === 1 && rerun[0].title === canned[1].title, 're-analysis applies the canned analysis again; a dismissed suggestion stays gone');
   check(c.meeting_get({ id: rec.id }).meeting.status === 'ready', 're-analysis in the browser finishes at once');
   expectCode(() => c.meeting_reanalyze({ id: 'missing' }), 'not_found');
+  for (const busy of ['waiting', 'processing'] as const) {
+    e.meeting(rec.id).status = busy;
+    expectCode(() => c.meeting_reanalyze({ id: rec.id }), 'busy');
+  }
+  e.meeting(rec.id).status = 'ready';
   passed.push('recording');
 
   return { ok: true, checks: passed };

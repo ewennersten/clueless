@@ -52,7 +52,7 @@ Tasks
 Decisions: only explicit agreements ("vi bestämmer att…", "då kör vi på…").
 Open questions: only questions asked in the meeting that were left unanswered.
 
-"summary": 2–4 sentences on what this part covered, in {lang}, with nothing that is not in the text.
+"summary": 2–4 sentences on what this part covered, in {lang}, with nothing that is not in the text. {SUMMARY_RULE}
 
 When nothing qualifies, return empty lists. An empty list is better than a guess.
 
@@ -63,11 +63,15 @@ Boards: {boards}"#,
     )
 }
 
+/// The summary is the one output without a quote check, so it must not upgrade talk
+/// into decisions or assignments.
+const SUMMARY_RULE: &str = "Describe what was discussed. Say that something was decided, agreed or assigned only when the text explicitly says so; never turn a suggestion or a question into a decision.";
+
 /// The system prompt that joins the parts' summaries (`Shape::Summary`).
 pub fn summarize(language: &str) -> String {
     let lang = language_name(language);
     format!(
-        r#"You write the summary of a whole meeting from the summaries of its parts, given in order. Write 2–4 sentences in {lang}. Never translate. Use only what the part summaries say: no new facts, names, dates or numbers. Answer with JSON only: {{"summary": "..."}}."#
+        r#"You write the summary of a whole meeting from the summaries of its parts, given in order. Write 2–4 sentences in {lang}. Never translate. Use only what the part summaries say: no new facts, names, dates or numbers. {SUMMARY_RULE} Answer with JSON only: {{"summary": "..."}}."#
     )
 }
 
@@ -97,5 +101,12 @@ mod tests {
         assert!(prompt.contains("Boards: (none)"));
         assert!(prompt.contains("character for character"));
         assert!(summarize("en").contains("in English"));
+    }
+
+    #[test]
+    fn summaries_never_present_talk_as_decided() {
+        assert!(SUMMARY_RULE.contains("never turn a suggestion or a question into a decision"));
+        assert!(extract("sv", &[], &[]).contains(SUMMARY_RULE));
+        assert!(summarize("sv").contains(SUMMARY_RULE));
     }
 }

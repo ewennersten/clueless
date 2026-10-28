@@ -2091,7 +2091,8 @@ export function commands(e: Engine): CommandImpl {
 
     // The browser has no queue: the canned analysis is applied again at once and the meeting stays ready.
     meeting_reanalyze: ({ id }) => {
-      if (e.meeting(id).status === 'recording') fail('busy', 'the meeting is recording');
+      const status = e.meeting(id).status;
+      if (status !== 'ready') fail('busy', `the meeting is ${status}`);
       const canned = db.analyses[id];
       if (canned) e.applyAnalysis(id, canned);
       return null;

@@ -98,7 +98,7 @@ commands! {
     meeting_get(id: String) -> MeetingDetail;
     meeting_update(id: String, input: UpdateMeetingInput) -> Meeting;
     speaker_assign(id: String, person_id: Option<String>) -> MeetingSpeaker;
-    meeting_delete(id: String) -> ();
+    // meeting_delete lives in meetings::commands (it emits meeting-changed for the tray)
     meetings_search(query: String, limit: Option<i64>) -> Vec<MeetingHit>;
     // suggestions
     suggestions_list(meeting_id: Option<String>) -> Vec<Suggestion>;

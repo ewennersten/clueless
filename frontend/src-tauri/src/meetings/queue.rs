@@ -110,6 +110,14 @@ impl Pause<'_> {
     }
 }
 
+/// Analysis pauses before each model call too.
+#[async_trait::async_trait]
+impl analysis::Checkpoint for Pause<'_> {
+    async fn wait(&mut self) {
+        Pause::wait(self).await
+    }
+}
+
 pub struct Worker {
     pub store: Store,
     pub audio_root: PathBuf,
@@ -183,7 +191,7 @@ impl Worker {
         // Also without a transcript: notes alone are analysed (`analyze` skips an
         // empty meeting, and one deleted during the pause).
         pause.wait().await;
-        if let Err(e) = analysis::analyze(&self.store, &self.llm, &id).await {
+        if let Err(e) = analysis::analyze(&self.store, &self.llm, &id, &mut pause).await {
             log::warn!("analysis of meeting {id} not stored: {e}");
         }
         if let Some(meeting) = self.set_state(&id, MeetingStatus::Ready, None).await {
@@ -638,6 +646,60 @@ mod tests {
         let meeting = store.meeting_get(id).await.unwrap().meeting;
         assert_eq!(meeting.transcript, TranscriptQuality::Fine);
         assert!(fake.seen.lock().unwrap().len() >= 2);
+    }
+
+    #[tokio::test]
+    async fn analysis_pauses_between_chunks_while_recording() {
+        let mut s = setup(false).await;
+        let filler = "Vi pratar vidare om hur arbetet med planeringen ska gå till framöver.";
+        let segments = (0..250)
+            .map(|i| FineSegment {
+                channel: Channel::System,
+                speaker: Some(1),
+                start_ms: i * 4_000,
+                end_ms: i * 4_000 + 3_000,
+                text: filler.into(),
+            })
+            .collect();
+        let input = CreateMeetingInput { title: None, language: "sv".into() };
+        let id = s.store.meeting_create(input).await.unwrap().id;
+        s.store.transcript_replace(id.clone(), segments).await.unwrap();
+        s.store.meeting_set_state(id.clone(), MeetingStatus::Waiting, None).await.unwrap();
+        let ctx = analysis::context(&s.store, &id).await.unwrap().unwrap();
+        let n = clueless_core::extract::chunks(&ctx, analysis::CHUNK_CHARS, analysis::CHUNK_OVERLAP).len();
+        assert!(n >= 2, "{n} chunks");
+
+        let empty = r#"{"summary":"","decisions":[],"questions":[],"tasks":[]}"#;
+        let llm = FakeLlm::new(&vec![empty; n]);
+        let queue = Arc::new(ProcessingQueue::new().0);
+        let recording = queue.clone();
+        // A new recording starts while chunk 1 is with the model.
+        *llm.on_first_call.lock().unwrap() = Some(Box::new(move || recording.set_recording(true)));
+        s.worker.llm = llm.loader();
+        let mut gate = queue.gate();
+        let Setup { worker, store, .. } = s;
+        let task = tokio::spawn({
+            let id = id.clone();
+            async move { worker.process(Job::AnalysisOnly(id), &mut gate).await }
+        });
+
+        let calls = || llm.calls.load(std::sync::atomic::Ordering::SeqCst);
+        let mut paused = false;
+        for _ in 0..500 {
+            if calls() == 1 && status(&store, &id).await == MeetingStatus::Waiting {
+                paused = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(paused, "the meeting waits after chunk 1 while recording");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(calls(), 1, "chunk 2 is not sent while recording");
+
+        queue.set_recording(false);
+        task.await.unwrap();
+        assert_eq!(status(&store, &id).await, MeetingStatus::Ready);
+        assert_eq!(calls(), n);
     }
 
     #[tokio::test]

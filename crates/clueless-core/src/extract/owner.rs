@@ -20,14 +20,21 @@ pub fn resolve_owner(owner: &str, quote: &Quote, ctx: &ExtractContext) -> Owner 
     if name.is_empty() {
         return Owner::Unknown;
     }
-    if name == "speaker" {
+    let speaker = quote
+        .speaker_id
+        .as_ref()
+        .and_then(|id| ctx.speakers.iter().find(|s| &s.id == id));
+    // A speaker label ("Talare 2") counts as "speaker" only for the quote's own speaker.
+    let label = speaker_label(&name);
+    let own_label = label.is_some()
+        && speaker.is_some_and(|s| s.channel == Channel::System && label == Some(s.ordinal));
+    if label.is_some() && !own_label {
+        return Owner::Unknown;
+    }
+    if name == "speaker" || own_label {
         if quote.source == QuoteSource::Notes || !speaker_is_certain(quote, ctx) {
             return Owner::Unknown;
         }
-        let speaker = quote
-            .speaker_id
-            .as_ref()
-            .and_then(|id| ctx.speakers.iter().find(|s| &s.id == id));
         return match speaker {
             Some(s) if s.channel == Channel::Mic => Owner::Person(ctx.me_person_id.clone()),
             Some(s) => match &s.person_id {
@@ -51,5 +58,13 @@ pub fn resolve_owner(owner: &str, quote: &Quote, ctx: &ExtractContext) -> Owner 
     match matches[..] {
         [id] => Owner::Person(id.to_string()),
         _ => Owner::Unknown,
+    }
+}
+
+/// The ordinal in a normalized "talare 2" / "speaker 2".
+fn speaker_label(name: &str) -> Option<i64> {
+    match name.split_once(' ')? {
+        ("talare" | "speaker", ordinal) => ordinal.parse().ok(),
+        _ => None,
     }
 }

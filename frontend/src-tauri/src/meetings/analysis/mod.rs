@@ -6,6 +6,7 @@ pub mod prompts;
 
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use chrono::{DateTime, Local};
 use clueless_core::extract::{self, ChunkExtraction, Dropped, ExtractContext, SummaryOutput};
 use clueless_core::model::Analysis;
@@ -17,8 +18,8 @@ use tauri::{AppHandle, Runtime};
 pub use llm::{ConfiguredLlm, Llm, Shape};
 
 /// Characters per chunk, and transcript lines shared by consecutive chunks.
-const CHUNK_CHARS: usize = 12_000;
-const CHUNK_OVERLAP: usize = 3;
+pub(crate) const CHUNK_CHARS: usize = 12_000;
+pub(crate) const CHUNK_OVERLAP: usize = 3;
 
 /// The summary model chosen in settings, loaded when a meeting is analysed (the
 /// choice may change between meetings).
@@ -31,13 +32,29 @@ pub fn configured_llm<R: Runtime>(app: AppHandle<R>) -> LlmLoader {
     })
 }
 
+/// Awaited before every model call: the queue pauses there while a recording runs.
+#[async_trait]
+#[allow(clippy::double_must_use)] // async_trait adds #[must_use] to the boxed futures
+pub trait Checkpoint: Send {
+    async fn wait(&mut self);
+}
+
+/// Never pauses (tests, the evaluation harness).
+pub struct NoPause;
+
+#[async_trait]
+impl Checkpoint for NoPause {
+    async fn wait(&mut self) {}
+}
+
 /// Every chunk through the model, then the rules. Chunks whose answer is not valid
 /// JSON (a cut-off answer included) are skipped and counted; when all are, it fails.
-/// A model error fails the whole run.
+/// A model error fails the whole run. `pause` is awaited before each model call.
 pub async fn run_extraction(
     llm: &dyn Llm,
     ctx: &ExtractContext,
     language: &str,
+    pause: &mut dyn Checkpoint,
 ) -> Result<(Analysis, Dropped, usize), String> {
     let chunks = extract::chunks(ctx, CHUNK_CHARS, CHUNK_OVERLAP);
     if chunks.is_empty() {
@@ -47,6 +64,7 @@ pub async fn run_extraction(
     let system = prompts::extract(language, &ctx.people, &ctx.boards);
     let mut parsed = Vec::new();
     for (i, chunk) in chunks.iter().enumerate() {
+        pause.wait().await;
         let answer = llm.complete_json(&system, chunk, Shape::Chunk).await?;
         match serde_json::from_str::<ChunkExtraction>(&answer) {
             Ok(extraction) => parsed.push(extraction),
@@ -64,7 +82,10 @@ pub async fn run_extraction(
     let summary = match summaries[..] {
         [] => String::new(),
         [one] => one.to_string(),
-        _ => summarize(llm, language, &summaries).await,
+        _ => {
+            pause.wait().await;
+            summarize(llm, language, &summaries).await
+        }
     };
     Ok((Analysis { summary, items, suggestions }, dropped, failed))
 }
@@ -112,8 +133,13 @@ pub async fn context(store: &Store, meeting_id: &str) -> Result<Option<ExtractCo
 
 /// Analyse the meeting's current transcript and notes and store the result (or the
 /// failure). A meeting deleted meanwhile, or one with no text and no notes, is left
-/// alone without loading the model.
-pub async fn analyze(store: &Store, load_llm: &LlmLoader, meeting_id: &str) -> Result<(), String> {
+/// alone without loading the model. `pause` is awaited before each model call.
+pub async fn analyze(
+    store: &Store,
+    load_llm: &LlmLoader,
+    meeting_id: &str,
+    pause: &mut dyn Checkpoint,
+) -> Result<(), String> {
     let Some(ctx) = context(store, meeting_id).await? else {
         log::info!("meeting {meeting_id} is gone; not analysed");
         return Ok(());
@@ -122,7 +148,7 @@ pub async fn analyze(store: &Store, load_llm: &LlmLoader, meeting_id: &str) -> R
         return Ok(());
     }
     let result = match load_llm().await {
-        Ok(llm) => run_extraction(&*llm, &ctx, &ctx.language).await,
+        Ok(llm) => run_extraction(&*llm, &ctx, &ctx.language, pause).await,
         Err(e) => Err(e),
     };
     let stored = match result {
@@ -157,6 +183,8 @@ pub(crate) mod tests {
         answers: Mutex<VecDeque<String>>,
         pub calls: AtomicUsize,
         pub loads: AtomicUsize,
+        /// Runs once, during the first call.
+        pub on_first_call: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     }
 
     impl FakeLlm {
@@ -179,6 +207,10 @@ pub(crate) mod tests {
     impl Llm for FakeLlm {
         async fn complete_json(&self, _system: &str, _user: &str, _shape: Shape) -> Result<String, String> {
             self.calls.fetch_add(1, Ordering::SeqCst);
+            let hook = self.on_first_call.lock().unwrap().take();
+            if let Some(hook) = hook {
+                hook();
+            }
             Ok(self.answers.lock().unwrap().pop_front().expect("an unexpected model call"))
         }
     }
@@ -237,14 +269,14 @@ pub(crate) mod tests {
         let fake = FakeLlm::new(&[&answer]);
 
         let ctx = context(&store, &id).await.unwrap().unwrap();
-        let (analysis, dropped, failed) = run_extraction(&*fake, &ctx, "sv").await.unwrap();
+        let (analysis, dropped, failed) = run_extraction(&*fake, &ctx, "sv", &mut NoPause).await.unwrap();
         assert_eq!((dropped.quote_not_found, failed), (2, 0));
         assert_eq!(analysis.items.len(), 1);
         assert_eq!(analysis.suggestions.len(), 1);
         assert_eq!(analysis.summary, "Offerten och lanseringen.");
 
         let fake = FakeLlm::new(&[&answer]);
-        analyze(&store, &fake.loader(), &id).await.unwrap();
+        analyze(&store, &fake.loader(), &id, &mut NoPause).await.unwrap();
         let detail = store.meeting_get(id.clone()).await.unwrap();
         assert_eq!(detail.meeting.summary.as_deref(), Some("Offerten och lanseringen."));
         assert_eq!(detail.items.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(), ["Lanseringen flyttas till november"]);
@@ -275,7 +307,7 @@ pub(crate) mod tests {
         answers.push(&last);
         let fake = FakeLlm::new(&answers);
 
-        let (analysis, _, failed) = run_extraction(&*fake, &ctx, "sv").await.unwrap();
+        let (analysis, _, failed) = run_extraction(&*fake, &ctx, "sv", &mut NoPause).await.unwrap();
         assert_eq!(failed, 1);
         assert_eq!(fake.calls.load(Ordering::SeqCst), n, "one summary: no summary call");
         assert_eq!(analysis.summary, "Offerten.");
@@ -287,7 +319,7 @@ pub(crate) mod tests {
         let store = store().await;
         let id = meeting(&store, vec![seg(Channel::Mic, None, 0, "Jag skickar offerten på fredag.")]).await;
         let fake = FakeLlm::new(&["inte json"]);
-        analyze(&store, &fake.loader(), &id).await.unwrap();
+        analyze(&store, &fake.loader(), &id, &mut NoPause).await.unwrap();
 
         let meeting = store.meeting_get(id).await.unwrap().meeting;
         assert_eq!(meeting.analysis_error.as_deref(), Some("analysis_failed: 1 of 1 chunks invalid"));
@@ -299,7 +331,7 @@ pub(crate) mod tests {
         let store = store().await;
         let id = meeting(&store, Vec::new()).await;
         let fake = FakeLlm::new(&[]);
-        analyze(&store, &fake.loader(), &id).await.unwrap();
+        analyze(&store, &fake.loader(), &id, &mut NoPause).await.unwrap();
         assert_eq!(fake.loads.load(Ordering::SeqCst), 0, "the model is not even loaded");
         let meeting = store.meeting_get(id.clone()).await.unwrap().meeting;
         assert_eq!((meeting.summary, meeting.analysis_error), (None, None));
@@ -308,7 +340,7 @@ pub(crate) mod tests {
         let notes = UpdateMeetingInput { notes_md: Some("- Anna skickar offerten på fredag".into()), ..Default::default() };
         store.meeting_update(id.clone(), notes).await.unwrap();
         let fake = FakeLlm::new(&[&chunk_json("Offerten.", &[], &[])]);
-        analyze(&store, &fake.loader(), &id).await.unwrap();
+        analyze(&store, &fake.loader(), &id, &mut NoPause).await.unwrap();
         assert_eq!(fake.calls.load(Ordering::SeqCst), 1);
     }
 
@@ -372,7 +404,7 @@ pub(crate) mod tests {
         store.meeting_update(id.clone(), notes).await.unwrap();
 
         let ctx = context(&store, &id).await.unwrap().unwrap();
-        let (analysis, dropped, failed) = run_extraction(&llm, &ctx, "sv").await.unwrap();
+        let (analysis, dropped, failed) = run_extraction(&llm, &ctx, "sv", &mut NoPause).await.unwrap();
         println!("=== summary: {}", analysis.summary);
         for item in &analysis.items {
             println!("=== {:?}: {} | quote: {}", item.kind, item.text, item.quote.text);
@@ -392,7 +424,7 @@ pub(crate) mod tests {
         let id = meeting(&store, vec![seg(Channel::Mic, None, 0, "Jag skickar offerten på fredag.")]).await;
         store.meeting_delete(id.clone()).await.unwrap();
         let fake = FakeLlm::new(&[]);
-        analyze(&store, &fake.loader(), &id).await.unwrap();
+        analyze(&store, &fake.loader(), &id, &mut NoPause).await.unwrap();
         assert_eq!(fake.loads.load(Ordering::SeqCst), 0);
     }
 }

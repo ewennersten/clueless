@@ -347,11 +347,12 @@ impl<C: Capture> Recorder<C> {
     }
 
     /// "Run analysis again": the meeting waits for the queue to analyse its current
-    /// transcript and notes. Errors: `not_found`, `busy` (it is recording).
+    /// transcript and notes. Errors: `not_found`, `busy` (recording, or already
+    /// waiting for or in processing).
     pub async fn reanalyze(&self, store: &Store, id: String) -> Result<(), CommandError> {
         let meeting = store.meeting_get(id.clone()).await?.meeting;
-        if meeting.status == MeetingStatus::Recording {
-            return Err(error("busy", "the meeting is recording"));
+        if meeting.status != MeetingStatus::Ready {
+            return Err(error("busy", format!("the meeting is {:?}", meeting.status)));
         }
         store.meeting_set_state(id.clone(), MeetingStatus::Waiting, None).await?;
         self.queue.enqueue(Job::AnalysisOnly(id.clone()));
@@ -675,6 +676,12 @@ mod tests {
 
         s.recorder.stop(&s.store).await.unwrap();
         assert_eq!(s.jobs.try_recv().unwrap(), Job::Full(id.clone()));
+        // Waiting for the queue, then processing: still busy.
+        assert_eq!(s.recorder.reanalyze(&s.store, id.clone()).await.unwrap_err().code, "busy");
+        s.store.meeting_set_state(id.clone(), MeetingStatus::Processing, None).await.unwrap();
+        assert_eq!(s.recorder.reanalyze(&s.store, id.clone()).await.unwrap_err().code, "busy");
+        assert!(s.jobs.try_recv().is_err(), "nothing queued while busy");
+
         s.store.meeting_set_state(id.clone(), MeetingStatus::Ready, None).await.unwrap();
         s.recorder.reanalyze(&s.store, id.clone()).await.unwrap();
         assert_eq!(s.store.meeting_get(id.clone()).await.unwrap().meeting.status, MeetingStatus::Waiting);

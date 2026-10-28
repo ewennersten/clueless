@@ -270,7 +270,7 @@ export const clueless = {
     assignSpeaker: (id: string, personId: string | null) => call('speaker_assign', { id, personId }),
     remove: (id: string) => call('meeting_delete', { id }),
     search: (query: string, limit: number | null = null) => call('meetings_search', { query, limit }),
-    /** "Run analysis again": the meeting waits for the queue. Errors: `not_found`, `busy` (recording). */
+    /** "Run analysis again": the meeting waits for the queue. Errors: `not_found`, `busy` (not ready: recording, waiting or processing). */
     reanalyze: (id: string) => call('meeting_reanalyze', { id }),
   },
   recording: {
