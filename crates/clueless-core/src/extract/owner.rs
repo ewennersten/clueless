@@ -13,8 +13,9 @@ pub enum Owner {
 /// Who a suggested task is for. `"speaker"` (the quote's speaker commits) is the mic
 /// → Me, a named system speaker → that person, an unnamed one → the speaker. A name
 /// must match exactly one person by display name, first name or alias (any case), and
-/// that person must be mentioned near the quote (see [`surroundings`]); a name other
-/// than the quote's own certain, named speaker is a guess too. Everything else is
+/// that person must be mentioned: in the quote itself (accepted whoever said it), or
+/// only near it (see [`surroundings`]), then not when the quote's certain speaker is
+/// another named person. Everything else is
 /// `Unknown`: a notes quote, and a quote that spans two speakers or is said again by
 /// someone else, have no certain speaker.
 pub fn resolve_owner(owner: &str, quote: &Quote, ctx: &ExtractContext) -> Owner {
@@ -60,17 +61,23 @@ pub fn resolve_owner(owner: &str, quote: &Quote, ctx: &ExtractContext) -> Owner 
     let [person] = matches[..] else {
         return Owner::Unknown;
     };
-    let around = format!(" {} ", surroundings(quote, ctx));
-    let mentioned = names(person)
-        .iter()
-        .any(|n| !n.is_empty() && around.contains(&format!(" {n} ")));
+    let mentioned_in = |text: String| {
+        let text = format!(" {text} ");
+        names(person)
+            .iter()
+            .any(|n| !n.is_empty() && text.contains(&format!(" {n} ")))
+    };
+    // Addressed in the quote itself ("Anna, kan du …"): whoever said it.
+    if mentioned_in(normalize(&quote.text)) {
+        return Owner::Person(person.id.clone());
+    }
     let speaker_person = speaker.and_then(|s| match s.channel {
         Channel::Mic => Some(&ctx.me_person_id),
         Channel::System => s.person_id.as_ref(),
     });
     let someone_else_said_it =
         speaker_person.is_some_and(|p| p != &person.id) && speaker_is_certain(quote, ctx);
-    if !mentioned || someone_else_said_it {
+    if !mentioned_in(surroundings(quote, ctx)) || someone_else_said_it {
         return Owner::Unknown;
     }
     Owner::Person(person.id.clone())

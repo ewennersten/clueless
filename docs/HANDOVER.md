@@ -31,11 +31,11 @@ gotchas. Replace it at the end of each phase.
   `assignee_speaker_id`, so `speaker_assign` re-fills (or, unnamed, clears) every
   pending suggestion of that speaker. Picking an assignee by hand clears the speaker id,
   so naming the speaker later leaves it alone.
-- **Named owners need evidence:** a name is accepted only if the person's display name,
-  first name or an alias occurs as a whole word in the quote's segments ±2 (or its
-  notes line), and not when the quote's speaker is certain and is another named person
-  (the mic counts as Me). Consequence: "Anna, kan du…" said by Me with owner Anna is now
-  Unknown (ruled).
+- **Named owners need evidence:** the person's display name, first name or an alias
+  must occur as a whole word (a) in the quote itself — accepted whoever said it, so
+  "Anna, kan du…" said by Me gives Anna — or (b) only in the quote's segments ±2 (or
+  its notes line) — then accepted only when the quote's speaker is not a certain,
+  differently named person (the mic counts as Me); (c) otherwise Unknown.
 - **Privacy in `activity_log`:** notes edits log `{"notesMd": {"chars": n}}`; deleting a
   meeting deletes its own and its suggestions' activity rows and logs a bare
   `deleted` (`{}`).

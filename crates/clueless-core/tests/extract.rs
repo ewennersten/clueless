@@ -589,6 +589,26 @@ fn named_owner_needs_a_mention_near_the_quote() {
 }
 
 #[test]
+fn addressed_by_name_in_quote_is_accepted() {
+    let mut ctx = ctx();
+    ctx.people.retain(|p| p.id != "p-anna2"); // one Anna
+    ctx.segments.push(segment(
+        "s10",
+        Some("sp-mic"),
+        40_000,
+        44_000,
+        "Anna, kan du skicka offerten till Region Skåne?",
+    ));
+    // Me says it (a certain, other speaker), but the quote names Anna.
+    let quote = locate("Anna, kan du skicka offerten till Region Skåne?", &ctx).unwrap();
+    assert_eq!(quote.speaker_id.as_deref(), Some("sp-mic"));
+    assert_eq!(
+        resolve_owner("Anna", &quote, &ctx),
+        Owner::Person("p-anna".into())
+    );
+}
+
+#[test]
 fn named_owner_other_than_the_certain_speaker_is_unknown() {
     let mut ctx = ctx();
     ctx.segments.push(segment(
