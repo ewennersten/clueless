@@ -21,7 +21,7 @@ pub async fn get(conn: &mut SqliteConnection, id: &str) -> Result<Task> {
 }
 
 /// A due value is a date (`YYYY-MM-DD`) or, with `has_time`, an RFC 3339 date-time.
-fn validate_due(due_at: Option<&str>, has_time: bool) -> Result<()> {
+pub(crate) fn validate_due(due_at: Option<&str>, has_time: bool) -> Result<()> {
     let Some(due) = due_at else { return Ok(()) };
     let ok = if has_time {
         chrono::DateTime::parse_from_rfc3339(due).is_ok()

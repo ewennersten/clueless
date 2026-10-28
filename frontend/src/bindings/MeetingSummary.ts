@@ -4,6 +4,6 @@ import type { TranscriptQuality } from "./TranscriptQuality";
 
 export type MeetingSummary = { id: string, title: string | null, status: MeetingStatus, transcript: TranscriptQuality, startedAt: string, endedAt: string | null, 
 /**
- * Suggestions waiting for review; 0 until suggestions exist.
+ * Suggestions waiting for review.
  */
 pendingSuggestions: number, };

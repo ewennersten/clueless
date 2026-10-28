@@ -12,7 +12,7 @@ use crate::model::*;
 use crate::order::Placement;
 use crate::repo::{
     board_tasks, boards, cards, checklist, columns, comments, completion, meetings, people,
-    properties, search, tasks, views,
+    properties, search, suggestions, tasks, views,
 };
 use crate::Result;
 
@@ -390,6 +390,54 @@ impl Store {
             limit.unwrap_or(50)
         )
         .await?)
+    }
+
+    // --- decisions, questions and suggestions -------------------------------
+
+    /// Replace summary, decisions, questions and pending suggestions; clears the error.
+    pub async fn meeting_apply_analysis(
+        &self,
+        meeting_id: String,
+        analysis: Analysis,
+    ) -> Result<()> {
+        tx!(self, |c| suggestions::apply_analysis(
+            c,
+            &meeting_id,
+            &analysis
+        )
+        .await?)
+    }
+    pub async fn meeting_analysis_failed(&self, meeting_id: String, message: String) -> Result<()> {
+        tx!(self, |c| suggestions::analysis_failed(
+            c,
+            &meeting_id,
+            &message
+        )
+        .await?)
+    }
+    /// Pending suggestions, newest meeting first, then by quote time.
+    pub async fn suggestions_list(&self, meeting_id: Option<String>) -> Result<Vec<Suggestion>> {
+        tx!(self, |c| suggestions::list(c, meeting_id.as_deref())
+            .await?)
+    }
+    pub async fn suggestion_update(
+        &self,
+        id: String,
+        input: UpdateSuggestionInput,
+    ) -> Result<Suggestion> {
+        tx!(self, |c| suggestions::update(c, &id, &input).await?)
+    }
+    pub async fn suggestion_accept(&self, id: String) -> Result<TaskDetail> {
+        tx!(self, |c| suggestions::accept(c, &id).await?)
+    }
+    pub async fn suggestion_dismiss(&self, id: String) -> Result<()> {
+        tx!(self, |c| suggestions::dismiss(c, &id).await?)
+    }
+    pub async fn suggestions_accept_all(&self, meeting_id: String) -> Result<Vec<TaskDetail>> {
+        tx!(self, |c| suggestions::accept_all(c, &meeting_id).await?)
+    }
+    pub async fn inbox_count(&self) -> Result<i64> {
+        tx!(self, |c| suggestions::inbox_count(c).await?)
     }
 
     // --- activity and search ----------------------------------------------

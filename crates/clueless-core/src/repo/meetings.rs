@@ -7,7 +7,7 @@ use crate::model::{
     MeetingStatus, MeetingSummary, NewSegment, Pass, Segment, TranscriptQuality,
     UpdateMeetingInput,
 };
-use crate::repo::{people, required};
+use crate::repo::{people, required, suggestions};
 use crate::util::{new_id, now_iso};
 use crate::{CoreError, Result};
 
@@ -29,7 +29,9 @@ pub async fn get(conn: &mut SqliteConnection, id: &str) -> Result<Meeting> {
 /// Newest first.
 pub async fn list(conn: &mut SqliteConnection) -> Result<Vec<MeetingSummary>> {
     Ok(sqlx::query_as::<_, MeetingSummary>(
-        "SELECT id, title, status, transcript, started_at, ended_at, 0 AS pending_suggestions
+        "SELECT id, title, status, transcript, started_at, ended_at,
+                (SELECT COUNT(*) FROM suggestions s
+                 WHERE s.meeting_id = meetings.id AND s.status = 'pending') AS pending_suggestions
          FROM meetings ORDER BY started_at DESC, rowid DESC",
     )
     .fetch_all(conn)
@@ -85,10 +87,14 @@ pub async fn detail(conn: &mut SqliteConnection, id: &str) -> Result<MeetingDeta
     for s in &mut speakers {
         s.lines = lines_for(&s.id, &segments);
     }
+    let items = suggestions::items_for_meeting(conn, id).await?;
+    let pending_suggestions = suggestions::pending_count(conn, id).await?;
     Ok(MeetingDetail {
         meeting,
         speakers,
         segments,
+        items,
+        pending_suggestions,
     })
 }
 
@@ -352,6 +358,22 @@ pub async fn assign_speaker(
         .bind(id)
         .execute(&mut *conn)
         .await?;
+    // Naming a speaker fills the assignee of their pending suggestions; accepted tasks
+    // and assignees picked by hand stay.
+    let filled = match person_id {
+        Some(person_id) => sqlx::query(
+            "UPDATE suggestions SET assignee_person_id = ?, updated_at = ?
+                 WHERE assignee_speaker_id = ? AND assignee_person_id IS NULL
+                   AND status = 'pending'",
+        )
+        .bind(person_id)
+        .bind(now_iso())
+        .bind(id)
+        .execute(&mut *conn)
+        .await?
+        .rows_affected(),
+        None => 0,
+    };
     let meeting = get(conn, &speaker.meeting_id).await?;
     let segments = current_segments(conn, &meeting).await?;
     let unnamed: Vec<String> = sqlx::query_scalar(
@@ -378,7 +400,12 @@ pub async fn assign_speaker(
         "meeting",
         &meeting.id,
         "speaker_assigned",
-        json!({ "speakerId": id, "personId": person_id, "speakersDone": done }),
+        json!({
+            "speakerId": id,
+            "personId": person_id,
+            "speakersDone": done,
+            "suggestionsFilled": filled,
+        }),
     )
     .await?;
     speaker.person_id = person_id.map(String::from);

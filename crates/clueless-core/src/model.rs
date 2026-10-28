@@ -782,7 +782,7 @@ pub struct MeetingSummary {
     pub transcript: TranscriptQuality,
     pub started_at: String,
     pub ended_at: Option<String>,
-    /// Suggestions waiting for review; 0 until suggestions exist.
+    /// Suggestions waiting for review.
     #[ts(type = "number")]
     pub pending_suggestions: i64,
 }
@@ -827,6 +827,10 @@ pub struct MeetingDetail {
     pub meeting: Meeting,
     pub speakers: Vec<MeetingSpeaker>,
     pub segments: Vec<Segment>,
+    /// Decisions and open questions of the last analysis, in order.
+    pub items: Vec<MeetingItem>,
+    #[ts(type = "number")]
+    pub pending_suggestions: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -968,6 +972,72 @@ pub struct Analysis {
     pub summary: String,
     pub items: Vec<NewItem>,
     pub suggestions: Vec<NewSuggestion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MeetingItem {
+    pub id: String,
+    pub meeting_id: String,
+    pub kind: ItemKind,
+    pub text: String,
+    pub quote: Quote,
+    #[ts(type = "number")]
+    pub position: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, TS)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+#[ts(export)]
+pub enum SuggestionStatus {
+    Pending,
+    Accepted,
+    Dismissed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Suggestion {
+    pub id: String,
+    pub meeting_id: String,
+    pub title: String,
+    pub description_md: Option<String>,
+    pub assignee_person_id: Option<String>,
+    pub assignee_speaker_id: Option<String>,
+    /// Date only, `YYYY-MM-DD`.
+    pub due_at: Option<String>,
+    pub board_id: Option<String>,
+    pub quote: Quote,
+    pub status: SuggestionStatus,
+    /// The task an accepted suggestion became.
+    pub task_id: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// Edits to a pending suggestion; `null` clears an optional field.
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UpdateSuggestionInput {
+    #[serde(default)]
+    #[ts(optional)]
+    pub title: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[ts(optional)]
+    pub description_md: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[ts(optional)]
+    pub assignee_person_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[ts(optional)]
+    pub due_at: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[ts(optional)]
+    pub board_id: Option<Option<String>>,
 }
 
 /// Live and fine-pass transcription model for one language group (model names, as

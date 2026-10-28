@@ -15,6 +15,7 @@ pub mod meetings;
 pub mod people;
 pub mod properties;
 pub mod search;
+pub mod suggestions;
 pub mod tasks;
 pub mod views;
 

@@ -960,7 +960,8 @@ export class Engine {
       .filter((s) => s.meetingId === id && (s.channel === 'mic' || segments.some((g) => g.speakerId === s.id)))
       .sort((a, b) => Number(b.channel === 'mic') - Number(a.channel === 'mic') || a.ordinal - b.ordinal)
       .map((s) => ({ ...s, lines: this.speakerLines(s.id, segments) }));
-    return { meeting, speakers, segments };
+    // Task 17 mocks decisions and suggestions.
+    return { meeting, speakers, segments, items: [], pendingSuggestions: 0 };
   }
 
   /** Not a command: meetings are created by the recorder. Mirrors meetings::create plus the pipeline's writes. */

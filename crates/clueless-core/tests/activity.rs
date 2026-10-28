@@ -565,6 +565,84 @@ async fn every_mutation_writes_activity() {
         "speaker_assign",
         s.speaker_assign(speaker.id, Some(anna.id.clone()))
     );
+    // Decisions, questions and suggestions
+    let quote = |text: &str| Quote {
+        text: text.into(),
+        source: QuoteSource::Notes,
+        segment_id: None,
+        speaker_id: None,
+        start_ms: None,
+        end_ms: None,
+        note_line: Some(1),
+    };
+    let new_suggestion = |title: &str| NewSuggestion {
+        title: title.into(),
+        description_md: None,
+        assignee_person_id: None,
+        assignee_speaker_id: None,
+        due_at: None,
+        board_id: Some(b2.id.clone()),
+        quote: quote(title),
+    };
+    logged!(
+        s,
+        "meeting",
+        "meeting_analysis_failed",
+        s.meeting_analysis_failed(m.id.clone(), "boom".into())
+    );
+    logged!(
+        s,
+        "meeting",
+        "meeting_apply_analysis",
+        s.meeting_apply_analysis(
+            m.id.clone(),
+            Analysis {
+                summary: "S".into(),
+                items: vec![NewItem {
+                    kind: ItemKind::Decision,
+                    text: "D".into(),
+                    quote: quote("D"),
+                }],
+                suggestions: vec![
+                    new_suggestion("alpha"),
+                    new_suggestion("beta"),
+                    new_suggestion("gamma"),
+                    new_suggestion("delta"),
+                ],
+            }
+        )
+    );
+    let pending = s.suggestions_list(Some(m.id.clone())).await.unwrap();
+    logged!(
+        s,
+        "suggestion",
+        "suggestion_update",
+        s.suggestion_update(
+            pending[0].id.clone(),
+            UpdateSuggestionInput {
+                title: Some("alpha 2".into()),
+                ..Default::default()
+            }
+        )
+    );
+    logged!(
+        s,
+        "suggestion",
+        "suggestion_accept",
+        s.suggestion_accept(pending[0].id.clone())
+    );
+    logged!(
+        s,
+        "suggestion",
+        "suggestion_dismiss",
+        s.suggestion_dismiss(pending[1].id.clone())
+    );
+    logged!(
+        s,
+        "suggestion",
+        "suggestions_accept_all",
+        s.suggestions_accept_all(m.id.clone())
+    );
     logged!(
         s,
         "meeting",
