@@ -334,6 +334,7 @@
       "summary": "Sammanfattning",
       "decisions": "Beslut",
       "questions": "Öppna frågor",
+      "goTo": "Gå till {{stamp}} i transkriptet",
       "fromNotes": "från dina anteckningar",
       "none": "Inga beslut eller frågor hittades",
       "waiting_one": "{{count}} förslag väntar i inkorgen",

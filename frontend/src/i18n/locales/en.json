@@ -334,6 +334,7 @@
       "summary": "Summary",
       "decisions": "Decisions",
       "questions": "Open questions",
+      "goTo": "Go to {{stamp}} in the transcript",
       "fromNotes": "from your notes",
       "none": "No decisions or questions found",
       "waiting_one": "{{count}} suggestion waiting in the inbox",

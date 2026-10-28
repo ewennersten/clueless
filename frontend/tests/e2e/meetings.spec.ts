@@ -223,12 +223,12 @@ test('timestamp highlights the transcript line', async ({ page }) => {
   await expect(page.getByText('Genomgång av offerten till Region Skåne, onboarding')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Decisions' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Open questions' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Vem äger exporten?' }).getByText('“Sist ut är exporten. Det är flera som har klagat.”')).toBeVisible();
 
   const decision = page.getByRole('listitem').filter({ hasText: 'Två prisalternativ i offerten' });
-  const stamp = decision.getByRole('button', { name: '09:30' });
-  // The quote is the evidence; it is on the stamp for hover and in the accessible description.
-  await expect(stamp).toHaveAttribute('title', /ett med fast pris och ett med pris per användare/);
-  await stamp.click();
+  // The quote is the evidence and is always shown, with the way to its line.
+  await expect(decision.getByText('“Då gör vi ett med fast pris och ett med pris per användare.”')).toBeVisible();
+  await decision.getByRole('button', { name: 'Go to 09:30 in the transcript' }).click();
   const line = lines(page).filter({ hasText: 'Då gör vi ett med fast pris' });
   await expect(line).toHaveAttribute('data-highlight', 'true');
   await expect(line).toBeInViewport();

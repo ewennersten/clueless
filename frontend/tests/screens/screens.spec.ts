@@ -108,7 +108,7 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await page.getByRole('list', { name: 'Meetings' }).getByRole('link').first().click();
       await expect(page.getByRole('list', { name: 'Transcript' })).toBeVisible();
       // The analysis on the left; a timestamp marks its line in the transcript.
-      await page.getByRole('button', { name: '09:30' }).click();
+      await page.getByRole('button', { name: 'Go to 09:30 in the transcript' }).click();
     },
   },
   {

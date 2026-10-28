@@ -2,7 +2,7 @@
 
 /**
  * The analysis of a meeting: summary, decisions and open questions, each with its quote as
- * evidence (a `mm:ss` button that jumps to the transcript line, or "from your notes"), the
+ * evidence (always shown, with a `mm:ss` button that jumps to the transcript line, or "from your notes"), the
  * failure line, and "Run analysis again". The inbox link is `InboxLink`, shown below the notes.
  */
 import Link from 'next/link';
@@ -22,27 +22,29 @@ const H2 = 'text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle
 function ItemList({ items, onJump }: { items: MeetingItem[]; onJump: (ms: number) => void }) {
   const { t } = useTranslation();
   return (
-    <ul className="flex list-disc flex-col gap-1 pl-4 marker:text-fg-subtle">
+    <ul className="flex list-disc flex-col gap-2 pl-4 marker:text-fg-subtle">
       {items.map((item) => {
         const { quote } = item;
-        const jump = quote.source === 'transcript' && quote.startMs !== null ? quote.startMs : null;
         return (
           <li key={item.id}>
-            {item.text}{' '}
-            {jump !== null ? (
-              <button
-                type="button"
-                title={quote.text}
-                onClick={() => onJump(jump)}
-                className="rounded-md px-0.5 text-[12px] tabular-nums text-fg-subtle hover:text-fg"
-              >
-                {stampLabel(jump)}
-              </button>
-            ) : (
-              <span tabIndex={0} title={quote.text} className="rounded-md text-[12px] text-fg-subtle">
-                {t('meetings.analysis.fromNotes')}
-              </span>
-            )}
+            {item.text}
+            <p className="text-[12px] italic text-fg-muted">
+              {t('meetings.whoIsWho.quote', { text: quote.text })}
+              {quote.source === 'notes' ? (
+                <span className="ml-1.5 whitespace-nowrap not-italic text-fg-subtle">{t('meetings.analysis.fromNotes')}</span>
+              ) : (
+                quote.startMs !== null && (
+                  <button
+                    type="button"
+                    aria-label={t('meetings.analysis.goTo', { stamp: stampLabel(quote.startMs) })}
+                    onClick={() => onJump(quote.startMs as number)}
+                    className="ml-1.5 whitespace-nowrap rounded-md not-italic tabular-nums text-fg-muted hover:text-fg"
+                  >
+                    {stampLabel(quote.startMs)} ↗
+                  </button>
+                )
+              )}
+            </p>
           </li>
         );
       })}
@@ -65,7 +67,7 @@ export function Analysis({ detail, onJump }: { detail: MeetingDetail; onJump: (m
   };
   const button = (
     <span title={ready ? undefined : t('meetings.analysis.rerunNotReady')} className="inline-flex">
-      <Button size="sm" variant="ghost" disabled={!ready} onClick={() => setConfirm(true)}>
+      <Button size="sm" disabled={!ready} onClick={() => setConfirm(true)}>
         {t('meetings.analysis.rerun')}
       </Button>
     </span>
@@ -101,7 +103,7 @@ export function Analysis({ detail, onJump }: { detail: MeetingDetail; onJump: (m
       {ready && !meeting.summary && items.length === 0 && meeting.analysisError === null && (
         <p className="text-fg-subtle">{t('meetings.analysis.none')}</p>
       )}
-      {meeting.analysisError === null && <div className="-ml-2.5">{button}</div>}
+      {meeting.analysisError === null && <div>{button}</div>}
 
       <Modal open={confirm} onOpenChange={setConfirm} title={t('meetings.analysis.rerunTitle')} closeLabel={t('common.close')}>
         <p className="text-fg-muted">{t('meetings.analysis.rerunBody')}</p>
