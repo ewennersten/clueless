@@ -1,3 +1,4 @@
+use super::quote::speaker_is_certain;
 use super::{normalize, ExtractContext};
 use crate::model::{Channel, Quote, QuoteSource};
 
@@ -12,14 +13,15 @@ pub enum Owner {
 /// Who a suggested task is for. `"speaker"` (the quote's speaker commits) is the mic
 /// → Me, a named system speaker → that person, an unnamed one → the speaker. A name
 /// must match exactly one person by display name, first name or alias (any case).
-/// Everything else, and any notes quote said by "speaker", is `Unknown`.
+/// Everything else is `Unknown`: a notes quote, and a quote that spans two speakers
+/// or is said again by someone else, have no certain speaker.
 pub fn resolve_owner(owner: &str, quote: &Quote, ctx: &ExtractContext) -> Owner {
     let name = normalize(owner);
     if name.is_empty() {
         return Owner::Unknown;
     }
     if name == "speaker" {
-        if quote.source == QuoteSource::Notes {
+        if quote.source == QuoteSource::Notes || !speaker_is_certain(quote, ctx) {
             return Owner::Unknown;
         }
         let speaker = quote

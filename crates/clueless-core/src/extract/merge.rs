@@ -27,8 +27,9 @@ pub fn dedupe_items(items: Vec<NewItem>) -> Vec<NewItem> {
 }
 
 /// Merges suggestions with the same normalized title or overlapping quotes into the
-/// earliest, which takes its empty fields (description, assignee, due, board) from
-/// the later ones.
+/// earliest. Only a same-title duplicate fills the earliest's empty fields
+/// (description, assignee, due, board): a different title over an overlapping quote
+/// may be another task, and its fields would be borrowed.
 pub fn dedupe_tasks(tasks: Vec<NewSuggestion>) -> Vec<NewSuggestion> {
     let mut kept: Vec<NewSuggestion> = Vec::new();
     for task in tasks {
@@ -37,6 +38,7 @@ pub fn dedupe_tasks(tasks: Vec<NewSuggestion>) -> Vec<NewSuggestion> {
             .iter_mut()
             .find(|k| normalize(&k.title) == title || overlaps(&k.quote, &task.quote))
         {
+            Some(k) if normalize(&k.title) != title => {}
             Some(k) => {
                 k.description_md = k.description_md.take().or(task.description_md);
                 // The assignee is one field: a person or a speaker, never both.

@@ -606,17 +606,17 @@ fn duplicate_tasks_merge() {
                 "skicka offerten till kunden",
             )]),
             chunk(vec![
-                // Its quote contains the first one's: same task, said again.
+                // Same title after normalization: fills the earliest's empty fields.
                 task(
-                    "Mejla offerten till kunden",
+                    "skicka offerten!",
                     "speaker",
                     "fredag",
                     "Försäljning",
                     "någon måste skicka offerten till kunden före fredag",
                 ),
-                // Same title after normalization.
+                // Same title again: the assignee is taken already.
                 task(
-                    "skicka offerten!",
+                    "Skicka offerten.",
                     "Kalle",
                     "",
                     "",
@@ -644,6 +644,92 @@ fn duplicate_tasks_merge() {
     assert_eq!(t.due_at.as_deref(), Some("2026-10-23"));
     assert_eq!(t.board_id.as_deref(), Some("b-sales"));
     assert_eq!(tasks[1].title, "Ring leverantören");
+}
+
+#[test]
+fn containment_merge_does_not_borrow_fields() {
+    let (_, tasks, dropped) = postprocess(
+        &[chunk(vec![
+            task("Skicka offerten", "", "", "", "skicka offerten till kunden"),
+            // Overlapping quote, other title: merged, but maybe another task, so
+            // its owner, due and board are not borrowed.
+            task(
+                "Mejla offerten till kunden",
+                "speaker",
+                "fredag",
+                "Försäljning",
+                "någon måste skicka offerten till kunden före fredag",
+            ),
+        ])],
+        &ctx(),
+    );
+    assert_eq!(dropped.duplicates, 1);
+    assert_eq!(tasks.len(), 1);
+    let t = &tasks[0];
+    assert_eq!(t.title, "Skicka offerten");
+    assert_eq!(
+        (&t.assignee_person_id, &t.assignee_speaker_id),
+        (&None, &None)
+    );
+    assert_eq!((&t.due_at, &t.board_id), (&None, &None));
+}
+
+#[test]
+fn repeated_phrase_by_two_speakers_gives_unknown_owner() {
+    let mut ctx = ctx();
+    // Karl says it first, Me later (s5, s8): whose commitment is a guess.
+    ctx.segments
+        .push(segment("s10", Some("sp-1"), 1_000, 2_000, "Jag tar det."));
+    let quote = locate("jag tar det", &ctx).unwrap();
+    assert_eq!(quote.segment_id.as_deref(), Some("s10"));
+    assert_eq!(resolve_owner("speaker", &quote, &ctx), Owner::Unknown);
+    // Said again later by someone else counts the same.
+    let mut ctx = self::ctx();
+    ctx.segments
+        .push(segment("s10", Some("sp-1"), 40_000, 42_000, "Jag tar det."));
+    let quote = locate("jag tar det", &ctx).unwrap();
+    assert_eq!(quote.segment_id.as_deref(), Some("s5"));
+    assert_eq!(resolve_owner("speaker", &quote, &ctx), Owner::Unknown);
+    // A name still resolves.
+    assert_eq!(
+        resolve_owner("Kalle", &quote, &ctx),
+        Owner::Person("p-karl".into())
+    );
+}
+
+#[test]
+fn quote_spanning_two_speakers_gives_unknown_owner() {
+    let ctx = ctx();
+    // s2 (Karl) + s3 (Talare 2).
+    let quote = locate("flyttas till november någon måste", &ctx).unwrap();
+    assert_eq!(quote.speaker_id.as_deref(), Some("sp-1"));
+    assert_eq!(resolve_owner("speaker", &quote, &ctx), Owner::Unknown);
+    // Within one speaker's two segments it is that speaker.
+    let quote = locate("skicka offerten till kunden", &ctx).unwrap();
+    assert_eq!(
+        resolve_owner("speaker", &quote, &ctx),
+        Owner::Speaker("sp-2".into())
+    );
+}
+
+#[test]
+fn stopword_only_quote_is_rejected() {
+    let mut ctx = ctx();
+    ctx.segments.push(segment(
+        "s10",
+        Some("sp-1"),
+        40_000,
+        42_000,
+        "Och det är så, okej.",
+    ));
+    for (quote, found) in [
+        ("och det är", false),
+        ("Och det är så", false),
+        ("det är så okej", false),
+        ("jag tar det", true),
+    ] {
+        assert_eq!(locate(quote, &ctx).is_some(), found, "{quote:?}");
+    }
 }
 
 #[test]
