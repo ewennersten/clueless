@@ -17,12 +17,48 @@ gotchas. Replace it at the end of each phase.
 - The full design with its reasoning, the model table and the maintainer's decisions:
   `docs/superpowers/specs/2026-10-23-phase-2-meetings-design.md`; the plan:
   `docs/superpowers/plans/2026-10-23-phase-2-meetings.md`.
-- Green at the docs commit: `cargo test -p clueless-core` (174: 82 unit + 92
-  integration), `cargo test -p clueless --lib` (164, 4 ignored: they need real models
-  or audio hardware), `cargo clippy --workspace --all-targets` (core clean under
-  `-D warnings`; the app crate has 60 lib warnings, all pre-existing kinds, down from 80
-  after the cleanup), `pnpm build`, `pnpm lint`, `pnpm check:style`, `pnpm check:i18n`
-  (620 keys), `pnpm test:e2e` (61), `pnpm test:screens` (35).
+- Green after the final-review fix wave: `cargo test -p clueless-core` (181: 82 unit +
+  99 integration), `cargo test -p clueless --lib` (171 passed, 4 ignored: they need
+  real models or audio hardware), `cargo clippy --workspace --all-targets` (core clean
+  under `-D warnings`; the app crate has 60 lib warnings, all pre-existing kinds, none
+  in the files the wave touched), `pnpm build`, `pnpm lint`, `pnpm check:style`,
+  `pnpm check:i18n` (629 keys), `pnpm test:e2e` (61), `pnpm test:screens` (35).
+
+## Final-review fix wave (2026-10-28)
+- **Assignees from speakers:** `apply_analysis` fills `assignee_person_id` from
+  `meeting_speakers` for pending suggestions that only have a speaker (a speaker named
+  while the analysis ran). A suggestion filled from a named system speaker keeps
+  `assignee_speaker_id`, so `speaker_assign` re-fills (or, unnamed, clears) every
+  pending suggestion of that speaker. Picking an assignee by hand clears the speaker id,
+  so naming the speaker later leaves it alone.
+- **Named owners need evidence:** a name is accepted only if the person's display name,
+  first name or an alias occurs as a whole word in the quote's segments ±2 (or its
+  notes line), and not when the quote's speaker is certain and is another named person
+  (the mic counts as Me). Consequence: "Anna, kan du…" said by Me with owner Anna is now
+  Unknown (ruled).
+- **Privacy in `activity_log`:** notes edits log `{"notesMd": {"chars": n}}`; deleting a
+  meeting deletes its own and its suggestions' activity rows and logs a bare
+  `deleted` (`{}`).
+- **Recording failures are visible:** AppShell toasts `recording-error`,
+  `mic-unavailable`, `transcription-error`, `mic-recovery-exhausted` (errors) and
+  `mic-swap-failed`, `transcription-warning` (warnings); names live in `lib/desktop.ts`
+  and a Rust test checks them against the emit sites. A tray/shortcut start that fails
+  opens `/settings#models` on `model_missing`, otherwise emits
+  `clueless://recording-start-failed` (`CommandError`), toasted as `errors.<code>`.
+- **Queue:** quit (`RunEvent::Exit` → `queue::quit`) ends a running recording, marks
+  meetings whose audio still waits rough and deletes `recording-tmp`. The startup
+  sweep marks a live transcript rough only when its audio directory was left, so
+  never-keep-audio meetings stay `live` (decided from the directory, no migration).
+  A pause point before diarization. An analysis the store can't save is recorded as
+  failed (`analysis_not_stored: …`), and the ready notification says "— analysis
+  failed" / "– analysen misslyckades".
+- **UI:** the recording view warns when the summary model is missing
+  (`summary_model_ready` desktop command; link to `/settings#summary`); the summary has
+  a "check against the transcript" hint. `accept_all` skips boards without columns.
+- **Cleanup:** the unused ffmpeg sidecar is gone (module, build step, `externalBin`,
+  CI cache, NETWORK hosts). `LANGUAGE_PREFERENCE` stays: the live Whisper/provider
+  path in `audio/transcription/worker.rs` still reads it (always "sv").
+- The browser mock now throws for a command without a stub (was `null`).
 
 ## What exists (phase 2)
 - **clueless-core:** migrations `20261023000000…000200` (drop the legacy meeting
@@ -151,6 +187,13 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
 
 ## Open items / follow-ups
 - The manual check above; the KB-Whisper style is revisited after it.
+- **Refetch storm:** every stored live segment emits `meeting-changed`, and AppShell
+  calls `notifyDataChanged()`, so every open query (lists, counts, the meeting page)
+  refetches once per segment while recording. Scope the refresh to the meeting (or
+  throttle it) — known, not fixed in the fix wave.
+- **Language change after stop:** changing the meeting language once recording has
+  stopped does not re-run the fine pass in the new language; the transcript keeps the
+  language it was transcribed in. Known, not fixed.
 - **Windows was not compiled** after the cleanup (macOS only). The deleted modules had
   no `cfg(windows)` users left that grep could find, but a Windows build is unverified.
 - Crates kept although no code names them: `tauri-plugin-log` and `objc`,
@@ -171,7 +214,7 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   - Quote matching misses NFD text and some date forms ("den 4:e", "i fredag",
     "imorn"); overlapping speakers are interleaved by start time.
   - A swept meeting (crash while recording) keeps `ended_at` empty, so its length is
-    unknown; `speakers_done` is not reset by a later fine pass.
+    unknown (a normal quit ends it); `speakers_done` is not reset by a later fine pass.
   - Diarization: overlapping speech feeds both embeddings; downloads of the
     diarization models emit no progress.
   - The model size is stored only in MiB (±10 %); the partial-offload layer estimate
@@ -202,7 +245,8 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   (+ the `lib.rs` handler list), `CluelessCommands` + `COMMAND_NAMES` in
   `clueless.ts`, and the mock (`engine.ts` + `clueless-mock.ts`); a Rust test catches
   drift for both modules. Desktop-only commands (Settings, devices) live in
-  `src/lib/desktop.ts` with stubs in `mocks/tauri/core.ts`. New mutations get a step
+  `src/lib/desktop.ts` with stubs in `mocks/tauri/core.ts` (a missing stub throws in
+  the browser, so e2e fails). New mutations get a step
   in `tests/activity.rs`. Bump `MOCK_DB_VERSION` when the mock DB shape changes.
 - Real-model checks are `#[ignore]` tests or the `eval_extraction` example, never CI.
 - Run `cargo fmt -p clueless-core`, not `--all` (the legacy crate is unformatted).
