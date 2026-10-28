@@ -92,17 +92,22 @@ async fn main() -> ExitCode {
     println!("P/R = precision/recall (matched/predicted/expected). owner and due: share of matched tasks whose");
     println!("field equals the label; an unlabelled field is right only when left empty.");
     println!(
-        "{:<24} {:<20} {:<20} {:<20} {:>5} {:>5}  dropped q/dup/empty",
+        "{:<24} {:<20} {:<20} {:<20} {:>5} {:>5}  dropped q/dup/empty  time",
         "fixture", "tasks P/R (m/p/e)", "decisions P/R", "questions P/R", "owner", "due"
     );
     let mut reports = Vec::new();
     let mut failed = false;
+    let mut total_secs = 0.0;
     for meeting in &meetings {
         let ctx = meeting.context();
-        match run_extraction(&llm, &ctx, &meeting.language, &mut NoPause).await {
+        let started = std::time::Instant::now();
+        let result = run_extraction(&llm, &ctx, &meeting.language, &mut NoPause).await;
+        let secs = started.elapsed().as_secs_f64();
+        total_secs += secs;
+        match result {
             Ok((analysis, dropped, invalid)) => {
                 let report = score(meeting, &analysis.items, &analysis.suggestions, dropped);
-                println!("{}", row(&meeting.name, &report));
+                println!("{}  {secs:.0}s", row(&meeting.name, &report));
                 if invalid > 0 {
                     println!("    ({invalid} chunk answers were not valid JSON)");
                 }
@@ -129,7 +134,9 @@ async fn main() -> ExitCode {
         }
     }
     let total = Report::total(&reports);
-    println!("{}", row("TOTAL", &total));
+    // The first fixture includes loading the model.
+    let per_fixture = total_secs / meetings.len().max(1) as f64;
+    println!("{}  {total_secs:.0}s ({per_fixture:.0}s/fixture)", row("TOTAL", &total));
 
     if matches!(args.provider, Provider::Builtin) {
         let _ = app_lib::summary::summary_engine::force_shutdown_sidecar().await;
