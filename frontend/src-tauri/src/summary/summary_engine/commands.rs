@@ -9,9 +9,15 @@ use tokio::sync::Mutex;
 use super::model_manager::{DownloadProgress, ModelInfo, ModelManager};
 
 const QWEN35_4B_RECOMMENDED_RAM_GB: u64 = 14;
+/// Gemma 4 12B is the only model that passed the extraction precision gate twice
+/// (spec §7); below this, Qwen 3.5 4B is the small-Mac fallback.
+const GEMMA4_12B_RECOMMENDED_RAM_GB: u64 = 24;
 
 pub(crate) fn summary_model_priority(model_name: &str) -> u8 {
     match model_name {
+        "gemma4:12b" => 7,
+        "qwen3.6:35b-a3b" => 6,
+        "qwen3.5:9b" => 5,
         "qwen3.5:4b" => 4,
         "qwen3.5:2b" => 3,
         "gemma3:4b" => 2,
@@ -21,7 +27,9 @@ pub(crate) fn summary_model_priority(model_name: &str) -> u8 {
 }
 
 pub(crate) fn recommend_summary_model(_is_macos: bool, system_ram_gb: u64) -> &'static str {
-    if system_ram_gb >= QWEN35_4B_RECOMMENDED_RAM_GB {
+    if system_ram_gb >= GEMMA4_12B_RECOMMENDED_RAM_GB {
+        "gemma4:12b"
+    } else if system_ram_gb >= QWEN35_4B_RECOMMENDED_RAM_GB {
         "qwen3.5:4b"
     } else {
         "qwen3.5:2b"
@@ -382,10 +390,8 @@ pub async fn init_model_manager_at_startup<R: Runtime>(
 }
 
 
-/// Get recommended summary model based on platform and system RAM.
-/// macOS → qwen3.5:4b
-/// non-macOS + <8GB RAM → qwen3.5:2b
-/// non-macOS + >=8GB RAM → qwen3.5:4b
+/// Get recommended summary model based on system RAM:
+/// >= 24 GB → gemma4:12b, >= 14 GB → qwen3.5:4b, else qwen3.5:2b.
 #[tauri::command]
 pub async fn builtin_ai_get_recommended_model() -> Result<String, String> {
     let recommended = get_recommended_summary_model_for_current_system()?;
@@ -420,7 +426,16 @@ mod tests {
     #[test]
     fn recommended_summary_model_uses_qwen4b_at_effective_16gb_floor() {
         assert_eq!(recommend_summary_model(true, 14), "qwen3.5:4b");
-        assert_eq!(recommend_summary_model(false, 14), "qwen3.5:4b");
+        assert_eq!(recommend_summary_model(false, 23), "qwen3.5:4b");
+    }
+
+    #[test]
+    fn recommended_summary_model_is_gemma4_from_24gb() {
+        assert_eq!(recommend_summary_model(true, 24), "gemma4:12b");
+        assert_eq!(recommend_summary_model(true, 48), "gemma4:12b");
+        assert!(super::super::models::get_model_by_name(recommend_summary_model(true, 48)).is_some());
+        assert!(summary_model_priority("gemma4:12b") > summary_model_priority("qwen3.6:35b-a3b"));
+        assert!(summary_model_priority("qwen3.5:9b") > summary_model_priority("qwen3.5:4b"));
     }
 
     #[test]

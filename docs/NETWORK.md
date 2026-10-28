@@ -23,13 +23,14 @@ under the same URL.
 | same | Pianissimo (Swedish live transcription, int8 ONNX) from `moonhouse/pianissimo-sv-onnx`, revision `72c38267654dadd538bceac7a851de00fb55f11a`: `encoder-model.int8.onnx` (904,177,058 B), `decoder_joint-model.int8.onnx` (18,300,628 B), `vocab.txt` (93,939 B). `nemo128.onnx` (139,764 B) comes from the v3 repo above. Checked against size and SHA-256. | `parakeet_engine/parakeet_engine.rs` (`PIANISSIMO_SV_ARTIFACTS`) |
 | same | KB-Whisper (Swedish fine pass, GGML Q5_0, `ggml-model-q5_0.bin`) from `KBLab/kb-whisper-large` at `d5d5984b4d8f7c4847a8ea203f1976285fb28300` (1,081,140,203 B) and `KBLab/kb-whisper-medium` at `0abe10b9d7f75d0902656e5c06c5c4d549604dc5` (539,212,484 B). These are the `main` commits, whose weights are the default "standard" style; the GGML files exist only there. Checked against SHA-256. | `whisper_engine/whisper_engine.rs` (`WHISPER_DOWNLOADS`) |
 | same | Speaker diarization (ONNX): pyannote segmentation-3.0 from `onnx-community/pyannote-segmentation-3.0`, revision `733a93b6473d019a773298e08cefa686894b1854`, `onnx/model.onnx` (5,986,908 B, MIT); WeSpeaker ResNet34-LM embeddings from `Wespeaker/wespeaker-voxceleb-resnet34-LM`, revision `f0c48c298fd835726c27956a5d617bad7115627e`, `voxceleb_resnet34_LM.onnx` (26,530,309 B, CC-BY-4.0). Written as `<file>.part` and moved into place only after the size and SHA-256 match. | `meetings/diarize/mod.rs` (`SEGMENTATION`, `EMBEDDING`) |
-| same | Built-in summary models (GGUF) from `unsloth/Qwen3.5-{2B,4B}-GGUF` and `bartowski/google_gemma-3-{1b,4b}-it-GGUF` | `summary/summary_engine/models.rs` |
+| same | Built-in summary models (GGUF) from `unsloth/Qwen3.5-{2B,4B}-GGUF` and `bartowski/google_gemma-3-{1b,4b}-it-GGUF`. Every file is pinned to a commit, written as `<file>.part` and moved into place only after its SHA-256 matches. | `summary/summary_engine/models.rs` |
+| same | Larger summary models (GGUF, Apache-2.0): `unsloth/Qwen3.5-9B-GGUF` at `3885219b6810b007914f3a7950a8d1b469d598a5`, `Qwen3.5-9B-Q4_K_M.gguf` (5,680,522,464 B); `unsloth/Qwen3.6-35B-A3B-GGUF` at `a483e9e6cbd595906af30beda3187c2663a1118c`, `Qwen3.6-35B-A3B-UD-Q4_K_M.gguf` (22,134,528,992 B); `google/gemma-4-12B-it-qat-q4_0-gguf` at `29d097773436b69ff9feafd636ab4cf873786537`, `gemma-4-12b-it-qat-q4_0.gguf` (6,975,879,296 B). Same checks. | `summary/summary_engine/models.rs` |
 
 Model licenses: Parakeet TDT (NVIDIA) is CC-BY-4.0; Pianissimo (Klang AI, ONNX by
 moonhouse) is CC-BY-4.0 (attribution in `frontend/public/licenses/CC-BY-4.0-Models.txt`);
 Whisper is MIT; KB-Whisper (KBLab) is Apache-2.0; pyannote segmentation-3.0 is MIT;
-WeSpeaker ResNet34-LM is CC-BY-4.0 (attribution in the same file); Qwen3.5 is Apache-2.0;
-Gemma 3 is under the Gemma Terms of Use.
+WeSpeaker ResNet34-LM is CC-BY-4.0 (attribution in the same file); Qwen3.5 and Qwen3.6 are Apache-2.0;
+Gemma 4 is Apache-2.0; Gemma 3 is under the Gemma Terms of Use.
 
 Meeting models are started from `meeting_model_download` (`meetings/models.rs`), which
 calls the same downloaders (the diarization models use their own small downloader in

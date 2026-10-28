@@ -139,8 +139,11 @@ pub struct ModelDef {
     /// Template name for prompt formatting (e.g., "gemma3")
     pub template: String,
 
-    /// Download URL (HuggingFace or other source)
+    /// Hugging Face URL pinned to a commit (`/resolve/<40-hex sha>/`)
     pub download_url: String,
+
+    /// SHA-256 of the GGUF (lowercase hex, the LFS oid on Hugging Face)
+    pub sha256: String,
 
     /// File size in MiB. The field name is kept for API compatibility.
     pub size_mb: u64,
@@ -170,6 +173,7 @@ pub fn get_available_models() -> Vec<ModelDef> {
             gguf_file: "Qwen3.5-2B-Q4_K_M.gguf".to_string(),
             template: "qwen3.5_nonthinking".to_string(),
             download_url: "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf".to_string(),
+            sha256: "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223".to_string(),
             size_mb: 1221,
             context_size: 32768,
             layer_count: 24,
@@ -183,11 +187,53 @@ pub fn get_available_models() -> Vec<ModelDef> {
             gguf_file: "Qwen3.5-4B-Q4_K_M.gguf".to_string(),
             template: "qwen3.5_nonthinking".to_string(),
             download_url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf".to_string(),
+            sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4".to_string(),
             size_mb: 2614,
             context_size: 32768,
             layer_count: 32,
             sampling: SamplingParams::qwen35_summary(vec!["<|im_end|>".to_string()]),
-            description: "High-quality Qwen 3.5 model for built-in summaries. Best local Qwen option in the current lineup.".to_string(),
+            description: "Small-Mac option (under 24 GB of memory). Suggested tasks and decisions are less reliable than with Gemma 4 12B.".to_string(),
+        },
+        // Larger models compared with the extraction harness (spec §7), all Apache-2.0.
+        // Only Gemma 4 12B passed the precision gate twice; the Qwens stay selectable.
+        ModelDef {
+            name: "qwen3.5:9b".to_string(),
+            display_name: "Qwen 3.5 9B".to_string(),
+            gguf_file: "Qwen3.5-9B-Q4_K_M.gguf".to_string(),
+            template: "qwen3.5_nonthinking".to_string(),
+            download_url: "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf".to_string(),
+            sha256: "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8".to_string(),
+            size_mb: 5417,
+            context_size: 32768,
+            layer_count: 32,
+            sampling: SamplingParams::qwen35_summary(vec!["<|im_end|>".to_string()]),
+            description: "Qwen 3.5 9B for meeting summaries and suggested tasks.".to_string(),
+        },
+        ModelDef {
+            name: "qwen3.6:35b-a3b".to_string(),
+            display_name: "Qwen 3.6 35B-A3B".to_string(),
+            gguf_file: "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
+            template: "qwen3.5_nonthinking".to_string(),
+            download_url: "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf".to_string(),
+            sha256: "ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61".to_string(),
+            size_mb: 21109,
+            context_size: 32768,
+            layer_count: 40,
+            sampling: SamplingParams::qwen35_summary(vec!["<|im_end|>".to_string()]),
+            description: "Qwen 3.6 35B-A3B (mixture of experts) for meeting summaries and suggested tasks. For Macs with 48 GB of memory or more.".to_string(),
+        },
+        ModelDef {
+            name: "gemma4:12b".to_string(),
+            display_name: "Gemma 4 12B (Recommended)".to_string(),
+            gguf_file: "gemma-4-12b-it-qat-q4_0.gguf".to_string(),
+            template: "gemma4".to_string(),
+            download_url: "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf".to_string(),
+            sha256: "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b".to_string(),
+            size_mb: 6653,
+            context_size: 32768,
+            layer_count: 48,
+            sampling: SamplingParams::gemma3_instruct(vec!["<turn|>".to_string()]),
+            description: "Recommended for meeting summaries and suggested tasks (24 GB of memory or more).".to_string(),
         },
         // Gemma 3 4B - Legacy alternative retained for users who prefer Gemma output.
         ModelDef {
@@ -196,6 +242,7 @@ pub fn get_available_models() -> Vec<ModelDef> {
             gguf_file: "gemma-3-4b-it-Q4_K_M.gguf".to_string(),
             template: "gemma3".to_string(),
             download_url: "https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/71506238f970075ca85125cd749c28b1b0eee84e/google_gemma-3-4b-it-Q4_K_M.gguf".to_string(),
+            sha256: "4996030242583a40aa151ff93f49ed787ac8c25e4120c3ae4588b2e2a7d1ae94".to_string(),
             size_mb: 2374,
             context_size: 32768,
             layer_count: 35,
@@ -209,6 +256,7 @@ pub fn get_available_models() -> Vec<ModelDef> {
             gguf_file: "gemma-3-1b-it-Q8_0.gguf".to_string(),
             template: "gemma3".to_string(),
             download_url: "https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF/resolve/116f76234503685a98f572982177b11d44ec8ff1/google_gemma-3-1b-it-Q8_0.gguf".to_string(),
+            sha256: "375e12a4a18929a641f9744b060d4a7cf4e279530750555828ec0c117870bc96".to_string(),
             size_mb: 1019,
             context_size: 32768,
             layer_count: 26,
@@ -275,8 +323,23 @@ pub const QWEN35_NONTHINKING_TEMPLATE: &str = "\
 
 ";
 
+/// Gemma 4 chat format with thinking off (the empty thought channel its own template
+/// adds when `enable_thinking` is false); llama-helper adds the BOS token.
+pub const GEMMA4_TEMPLATE: &str = "\
+<|turn>system
+{system_prompt}<turn|>
+<|turn>user
+{user_prompt}<turn|>
+<|turn>model
+<|channel>thought
+<channel|>";
+
 fn escape_user_prompt_control_markers(user_prompt: &str) -> String {
     user_prompt
+        .replace("<|turn>", "< |turn>")
+        .replace("<turn|>", "<turn| >")
+        .replace("<|channel>", "< |channel>")
+        .replace("<channel|>", "<channel| >")
         .replace("<|im_start|>", "< |im_start| >")
         .replace("<|im_end|>", "< |im_end| >")
         .replace("<start_of_turn>", "< start_of_turn >")
@@ -302,6 +365,7 @@ pub fn format_prompt(
     let template = match template_name {
         "gemma3" => GEMMA3_TEMPLATE,
         "qwen3.5_nonthinking" => QWEN35_NONTHINKING_TEMPLATE,
+        "gemma4" => GEMMA4_TEMPLATE,
         _ => return Err(anyhow!("Unknown template: {}", template_name)),
     };
 
@@ -358,6 +422,31 @@ mod tests {
         assert_eq!(qwen_4b.context_size, 32768);
         assert_eq!(qwen_4b.layer_count, 32);
         assert_eq!(qwen_4b.sampling, SamplingParams::qwen35_summary(vec!["<|im_end|>".to_string()]));
+    }
+
+    #[test]
+    fn every_model_is_pinned_to_a_commit_with_a_sha256() {
+        let hex = |s: &str, len: usize| s.len() == len && s.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'));
+        for model in get_available_models() {
+            let rest = model
+                .download_url
+                .strip_prefix("https://huggingface.co/")
+                .unwrap_or_else(|| panic!("{} is not on Hugging Face", model.name));
+            let parts: Vec<&str> = rest.split('/').collect();
+            assert_eq!(parts.len(), 5, "{}: <org>/<repo>/resolve/<commit>/<file>", model.name);
+            assert_eq!(parts[2], "resolve", "{}", model.name);
+            assert!(hex(parts[3], 40), "{} is not pinned to a commit", model.name);
+            assert!(hex(&model.sha256, 64), "{} has no SHA-256", model.name);
+            assert!(format_prompt(&model.template, "s", "u").is_ok(), "{}", model.name);
+        }
+    }
+
+    #[test]
+    fn gemma4_template_formats_and_escapes() {
+        let formatted = format_prompt("gemma4", "rules", "say <turn|> and <|channel>").unwrap();
+        assert!(formatted.starts_with("<|turn>system\nrules<turn|>\n<|turn>user\nsay <turn| > and < |channel><turn|>"));
+        assert!(formatted.ends_with("<|turn>model\n<|channel>thought\n<channel|>"));
+        assert_eq!(formatted.matches("<turn|>").count(), 2);
     }
 
     #[test]

@@ -389,6 +389,8 @@ impl ModelManager {
         }
 
         let file_path = self.models_dir.join(&model_def.gguf_file);
+        // Downloads land here; the model gets its real name only once the checksum matched.
+        let part_path = self.models_dir.join(format!("{}.part", model_def.gguf_file));
 
         // Check if model already exists and is valid (skip re-download)
         if file_path.exists() {
@@ -446,7 +448,10 @@ impl ModelManager {
                         file_size_mb,
                         expected_min
                     );
-                    // Continue to download/resume logic below
+                    // A partial file from before `.part` downloads: resume it there.
+                    if !part_path.exists() {
+                        let _ = fs::rename(&file_path, &part_path).await;
+                    }
                 }
             }
         }
@@ -460,8 +465,8 @@ impl ModelManager {
         }
 
         // Check for existing partial download to resume
-        let existing_size: u64 = if file_path.exists() {
-            fs::metadata(&file_path)
+        let existing_size: u64 = if part_path.exists() {
+            fs::metadata(&part_path)
                 .await
                 .map(|m| m.len())
                 .unwrap_or(0)
@@ -507,6 +512,10 @@ impl ModelManager {
             }
             (response.content_length().unwrap_or(0), false)
         } else {
+            // E.g. 416 for a range past a stale `.part`: the next attempt starts fresh.
+            if existing_size > 0 {
+                let _ = fs::remove_file(&part_path).await;
+            }
             let mut active = self.active_downloads.write().await;
             active.remove(model_name);
             return Err(anyhow!("Download failed with status: {}", response.status()));
@@ -519,11 +528,11 @@ impl ModelManager {
             OpenOptions::new()
                 .write(true)
                 .append(true)
-                .open(&file_path)
+                .open(&part_path)
                 .await
                 .map_err(|e| anyhow!("Failed to open file for append: {}", e))?
         } else {
-            fs::File::create(&file_path)
+            fs::File::create(&part_path)
                 .await
                 .map_err(|e| anyhow!("Failed to create file: {}", e))?
         };
@@ -730,11 +739,22 @@ impl ModelManager {
         // Small delay to ensure UI receives 100% event
         tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 
-        if let Err(e) = self.validate_gguf_file(&file_path).await {
+        // The checksum removes a mismatching file itself.
+        let mut verified =
+            crate::parakeet_engine::parakeet_engine::verify_sha256(&part_path, model_name, &model_def.sha256).await;
+        if verified.is_ok() {
+            verified = self.validate_gguf_file(&part_path).await;
+        }
+        if verified.is_ok() {
+            verified = fs::rename(&part_path, &file_path)
+                .await
+                .map_err(|e| anyhow!("Failed to move the downloaded model into place: {}", e));
+        }
+        if let Err(e) = verified {
             log::error!("Downloaded file failed validation: {}", e);
 
             // Clean up invalid file
-            let _ = fs::remove_file(&file_path).await;
+            let _ = fs::remove_file(&part_path).await;
 
             // Update status
             {
