@@ -222,6 +222,12 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   - The shortcut can't cancel a start that is still loading the live model.
   - Mock: `person_delete` doesn't clear speakers' person ids; ranking only
     approximates bm25.
+  - `transcription-error` is emitted once per failed chunk, so a run of failing chunks
+    stacks one toast each (give the toast a dedupe id).
+  - `LANGUAGE_PREFERENCE` is never set any more, so the live Whisper fallback always
+    transcribes "sv" (Pianissimo/Parakeet ignore it); pass the meeting language instead.
+  - Quitting while a job runs: `queue::quit` writes a status read a moment earlier, so
+    in a millisecond window at exit it can write back a stale status (no panic).
 - Older, still open: `@person`/`!priority` suggestions in quick add; the card
   description is plain text (Markdown shows as typed); a dropped card covers its new
   place for the 200 ms drop animation; there is no rich-text editor (BlockNote was
