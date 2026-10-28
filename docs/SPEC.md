@@ -30,9 +30,10 @@ back.
 - Ollama counts as local. Its endpoint defaults to `localhost`, and the app warns if a
   non-loopback host is configured.
 - There is no telemetry, no auto-updater, no cloud LLM provider and no licensing code.
-- Audio is never kept beyond processing. Recording preferences default to *not* saving
-  audio (`auto_save = false`). Phase 2 introduces short-lived temporary audio for the
-  high-accuracy pass, which is deleted afterwards.
+- Audio is never kept beyond processing. It is written only to
+  `<app cache dir>/recording-tmp/<meeting_id>/` for the high-accuracy pass and deleted
+  when that pass ends, fails or is cancelled (and at the next start after a crash).
+  With "Never keep audio" on, nothing is written at all (§4).
 - Every new network host must be added to [NETWORK.md](NETWORK.md) with a reason.
 
 ---
@@ -61,14 +62,14 @@ back.
 | Field | Notes |
 |---|---|
 | title | required, plain text |
-| description | rich text, stored as Markdown (edited with BlockNote) |
+| description | Markdown, edited as plain text (no rich-text editor yet) |
 | checklist | nested; items can have children |
 | comments | Markdown bodies, editable |
 | activity log | every change, append-only |
 | assignee | a person from the people registry |
 | due date | date only, or date and time (`due_has_time`) |
 | completed_at | set when the task is completed |
-| source | meeting id, a verbatim quote, start/end timestamps in ms (phase 2) |
+| source | meeting id, a verbatim quote, start/end timestamps in ms (set when a suggestion is accepted, §4) |
 
 ### Completion (global, symmetric)
 - **Completing** a task — via its checkbox, or by moving its card into a
@@ -180,22 +181,147 @@ roadmap.
 
 ---
 
-## 4. Meetings (phase 2 — summarized so the architecture accounts for it)
-- Live transcription during the meeting. Afterwards a high-accuracy pass with a better
-  model plus speaker diarization runs on temporary audio, which is then deleted.
-- The microphone channel is "Me". System audio is diarized into speakers that the user
-  maps to people. No voiceprints are stored across meetings.
-- The meeting page has a summary, decisions, open questions, a searchable transcript,
-  the user's own notes and the extracted tasks.
-- Extraction covers **everyone's** tasks in the meeting. They land in an **inbox**,
-  where the user accepts each onto one or more boards, edits it or dismisses it. There
-  is no automatic meeting → board mapping.
-- The language model runs in the built-in engine by default (the `llama-helper`
-  sidecar). Ollama is an optional provider.
-- Calendar (phase 3): read the current event's title and attendees locally, and notify
-  at event start: "Record this meeting?".
-- Transcript retention (phase 3): transcripts are kept by default, with a setting to
-  delete those older than N days. Summaries, tasks and quotes are kept.
+## 4. Meetings (phase 2)
+The goal: right after a meeting, the user gets a notification, names the speakers in a
+couple of minutes and triages the suggested tasks onto boards. **An invented task or
+decision is the worst failure, worse than a missed one: precision beats recall
+everywhere.** The full design and its reasoning are in
+`docs/superpowers/specs/2026-10-23-phase-2-meetings-design.md`.
+
+### Flow
+1. **Start** from the global shortcut (default ⌥⌘R, changeable in Settings, stored in
+   `ui.json`), the tray, or "Record" on the Meetings page. A meeting is created with
+   an editable default title (date and time); the tray icon and tooltip show that it
+   is recording.
+2. **During** the meeting the main window shows a recording view that works at
+   360 px wide (next to Teams/Zoom): elapsed time (wall clock, pauses included),
+   pause/resume, stop, a language picker, a notes field that saves continuously, and
+   the last live lines.
+3. **Live transcription** runs on the microphone and system audio as **separate
+   channels**. Mic segments are "Me"; system segments have no speaker yet. Segments
+   are stored as they arrive, so a crash loses at most the chunk in flight.
+4. **Temporary audio:** both channels are written as 16 kHz mono files under
+   `<app cache dir>/recording-tmp/<meeting_id>/` and **nowhere else**. With "Never
+   keep audio" on, nothing is written and the meeting keeps its live transcript.
+5. **On stop:** the fine pass transcribes both channels with the fine model, after
+   diarizing the system channel into speakers. The fine transcript replaces the live
+   one, and then **the audio is deleted**.
+6. **Failures:** if the fine pass fails or is cancelled, the audio is deleted, the live
+   transcript is kept and the meeting is marked **rough transcript**. At app start any
+   leftover `recording-tmp` directory is deleted and its meeting marked the same way;
+   no retry keeps audio around. A one-time cleanup removes the legacy
+   `~/Movies/clueless-recordings/` folder.
+7. **Back-to-back meetings:** while a recording runs, the fine pass and analysis of
+   earlier meetings pause (also between analysis chunks). Waiting meetings are then
+   processed oldest first; each keeps its temporary audio until its own fine pass ends.
+8. **Analysis** (below) runs on the final transcript plus the notes, then a
+   notification says "“Title” is ready" (Settings can turn it off; Do Not Disturb is
+   left to macOS).
+
+Meeting statuses: recording, waiting, processing, ready; the transcript is live, fine
+or rough.
+
+### Models and languages
+- Each meeting has a language (default **Swedish**, changeable in the recording view).
+  Settings map languages to a live and a fine model:
+
+  | Language | Live model | Fine model |
+  |---|---|---|
+  | Swedish | Pianissimo (Swedish Parakeet TDT, int8 ONNX) | KB-Whisper large (Q5_0) |
+  | every other language | Parakeet TDT 0.6B v3 (int8) | Whisper large-v3-turbo |
+
+  KB-Whisper medium is a selectable, faster fine model. The live model is fixed for
+  the recording, so a language change mid-meeting affects only the fine pass and the
+  analysis; after stop it affects only a re-run of the analysis.
+- Whisper runs with the language forced to the meeting's language.
+- Every model is downloaded only when the user clicks Download, from Hugging Face,
+  pinned to a revision and checked by size and SHA-256 (see NETWORK.md). CC BY models
+  are attributed in the bundled licenses file linked from Settings.
+- Recording refuses to start (`model_missing`) when the meeting's models aren't
+  downloaded, with a link to Settings → Models.
+- **Summary model** (built-in llama.cpp engine by default; Ollama optional). Defaults
+  for a new install, chosen with the evaluation harness: **Gemma 4 12B** with 24 GB of
+  memory or more, **Qwen 3.5 9B** below (decided 2026-10-28). Settings offers these
+  two, which passed the precision gate, and Qwen 3.5 4B (small, did not pass the
+  gate). A model or prompt becomes a default only at precision ≥ 0.9 for tasks and
+  for decisions on the synthetic set.
+
+### Speakers
+- The mic channel is always "Me" (the `is_me` person). The system channel is diarized
+  on-device (pyannote segmentation-3.0 + WeSpeaker ResNet34-LM embeddings, ONNX) into
+  "Speaker 1…n" ("Talare 1…n"). No voiceprints are stored across meetings.
+- A mic line that repeats a system line at the same time (echo without headphones) is
+  dropped, but only for lines of four words or more, so short commitments ("jag tar
+  det") survive. Headphones work best.
+- **"Who's who?"** sits on top of the meeting page until every system speaker has a
+  person or the user skips it. Each speaker shows up to three of their longest lines
+  as text (the audio is gone) and a person picker that can also create a person.
+- Naming a speaker fills the assignee of that meeting's pending suggestions where the
+  speaker committed. Accepted tasks are left alone.
+
+### Analysis
+- Pipeline: chunk (about 12,000 characters) → extract per chunk with schema-constrained
+  JSON (a GBNF grammar in llama-helper, `format` for Ollama) → merge and dedupe →
+  summarize. Output: a short summary, decisions, open questions and suggested tasks,
+  all in the meeting's language. Everyone's tasks are suggested, not only Me's.
+- **Evidence rule:** every decision, open question and task carries a quote that is
+  found **verbatim** in the transcript or in the user's notes (case, whitespace and
+  punctuation normalized; it may span adjacent segments). A quote needs at least three
+  words, one of them not a stopword. Anything that fails is dropped before it reaches
+  the database. A transcript quote keeps its segment, start/end and speaker; a notes
+  quote keeps "from your notes" and the line.
+- **Unsure fields stay empty.** The assignee is filled only when the quoted speaker
+  commits ("jag tar det", or the model names the quoted speaker's own label) or when a
+  person is clearly named and matches the people registry by name or alias. The due
+  date is filled only from an explicit date or weekday, resolved against the meeting
+  date, date only.
+- **Suggested board:** the model picks one of the board names or none; the user always
+  confirms.
+- Duplicates are merged; a merge fills empty fields from the duplicate only when the
+  normalized titles are equal.
+- **Re-runs:** the analysis runs once, automatically, after the fine pass. Editing notes
+  doesn't re-run it. "Run analysis again" on the meeting page (disabled while the
+  meeting is waiting or processing) uses the current transcript, notes, speaker names
+  and summary model, and **replaces** the summary, decisions, questions and **pending**
+  suggestions. Accepted and dismissed suggestions stay; a new suggestion whose quote
+  overlaps one of them (normalized, word boundaries) is not shown again. A failed
+  analysis shows a warning with the re-run button.
+
+### Screens
+- **Meetings list:** title, date, length, status (recording / waiting / processing /
+  ready / rough transcript), pending suggestion count; search over title, notes and
+  transcript (FTS5).
+- **Meeting page** (split view): "Who's who?" on top; left: summary, decisions and open
+  questions, each with its quote as a visible line and a timestamp that jumps to the
+  transcript, then "My notes" (editable), then "N suggestions waiting → Review"; right:
+  the searchable transcript with speaker names. Rename and delete. **Deleting a
+  meeting deletes** its transcript, notes, speakers, items, pending suggestions and FTS
+  rows; accepted tasks stay and lose their source link.
+- **Inbox** (global, and per meeting with `?meeting=`): suggestions grouped by meeting,
+  newest first. A row shows the title, assignee, due date and suggested board chips
+  (dashed when empty) and the quote with a timestamp that opens the meeting at that
+  line. Keys: `Enter` accepts onto the suggested board (no board → the board picker
+  opens), `B` changes the board with the quick-add `#board` picker, `E` edits the title,
+  `⌫` dismisses, `↑↓` move, `X` marks several (Enter/⌫ then act on all marked);
+  "Accept all" per meeting skips suggestions without a board. **Every dismiss shows
+  an "Undo" toast** (`suggestion_restore`), because a dismissed suggestion never
+  returns on a re-run. Held keys don't repeat the action.
+- Accepting creates a task with its source (meeting, quote, start/end ms) in the first
+  column of the chosen board; more boards can be added from the drawer. The task
+  drawer's source links to the meeting at the quote.
+- **Settings:** language, quick add, recording (shortcut, default meeting language,
+  devices, "Never keep audio", "Notify when a meeting is ready"), models (live and fine
+  per language, with size, license and download), summary model (provider, model with
+  download, Ollama endpoint with a warning when it is not on this computer, because
+  meeting text would then leave the machine).
+- **Tray:** recording state on the icon and tooltip, the inbox count, start / pause /
+  resume / stop.
+
+### Later (phase 3)
+- Calendar: read the current event's title and attendees locally, and notify at event
+  start: "Record this meeting?".
+- Transcript retention: transcripts are kept by default, with a setting to delete those
+  older than N days. Summaries, tasks and quotes are kept.
 
 ---
 
@@ -218,8 +344,9 @@ shadcn/ui + Radix.
 - Ordering uses **fractional index keys** (base-62 strings), so a reorder updates a
   single row. Callers pass neighbour ids; Rust computes the key.
 - Full-text search uses SQLite **FTS5** over task title and description
-  (`unicode61`, diacritics preserved so å/ä/ö stay distinct). Transcripts are added in
-  phase 2.
+  (`unicode61`, diacritics preserved so å/ä/ö stay distinct), and with the same
+  tokenizer over meeting titles and notes (`meetings_fts`) and transcript segments
+  (`segments_fts`).
 - The database opens at app start; meeting onboarding (permissions, model download) is
   only required for the Meetings area and never blocks the task manager.
 
@@ -241,6 +368,16 @@ shadcn/ui + Radix.
 - `people(id, display_name, organization, email, aliases_json, notes, is_me, created_at, updated_at)`
 - `tasks_fts` — FTS5 external-content index over `tasks(title, description_md)`
 
+### Schema (phase 2)
+- `meetings(id, title, language, status, transcript, started_at, ended_at, notes_md, summary, analysis_error, speakers_done, created_at, updated_at)` — status `recording|waiting|processing|ready`, transcript `live|fine|rough`
+- `meeting_speakers(id, meeting_id, channel, ordinal, person_id)` — ordinal 0 is the mic (Me), system speakers are 1..n
+- `transcript_segments(id, meeting_id, speaker_id, channel, pass, start_ms, end_ms, text)`
+- `meeting_items(id, meeting_id, kind, text, quote_*, position)` — kind `decision|question`
+- `suggestions(id, meeting_id, title, description_md, assignee_person_id, assignee_speaker_id, due_at, board_id, quote_*, status, task_id, created_at, updated_at)` — status `pending|accepted|dismissed`
+- `quote_*` = `quote_text, quote_source (transcript|notes), quote_segment_id, quote_speaker_id, quote_start_ms, quote_end_ms, quote_note_line`
+- `meetings_fts` (title, notes) and `segments_fts` (segment text), kept by triggers
+- `settings(provider, model, …)` holds the summary model; meeting preferences (language, models, shortcut, never keep audio, notify) live in `ui.json`
+
 ### Type-safe boundary
 - DTOs are generated to TypeScript with **ts-rs** into `frontend/src/bindings/`.
 - One hand-written typed client (`frontend/src/lib/api/clueless.ts`) exposes every
@@ -249,9 +386,11 @@ shadcn/ui + Radix.
 - Command errors are structured (`{ code, message }`) so the UI can translate them.
 
 ### Frontend
-- Drag and drop: `@dnd-kit`. Long lists: `@tanstack/react-virtual`.
+- Drag and drop: `@dnd-kit`.
 - i18n: `react-i18next` with bundled JSON resources (`en`, `sv`).
-- Rich text: BlockNote is the only editor.
+- Rich text: no editor library is bundled; descriptions, comments and notes are plain
+  text areas holding Markdown. (BlockNote came with Meetily and was removed unused in
+  phase 2.)
 - **Theming:** a semantic token layer of CSS variables in `globals.css`, mapped in
   `tailwind.config.js` and onto shadcn's variable names. Components never use raw
   colors; `scripts/check-style.mjs` enforces this (legacy Meetily files are listed in

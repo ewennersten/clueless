@@ -1,143 +1,205 @@
-# Handover — phase 1B done and manually tested (2026-10-20)
+# Handover — phase 2 (meetings) built, manual check pending (2026-10-28)
 
-Start here, then read CLAUDE.md, docs/SPEC.md and docs/ROADMAP.md. This note covers
-what those don't: state, deviations, open items and gotchas. Replace it at the end of
-each phase.
+Start here, then read CLAUDE.md, docs/SPEC.md (§4 is the meetings behavior) and
+docs/ROADMAP.md. This note covers what those don't: state, deviations, open items and
+gotchas. Replace it at the end of each phase.
 
 ## State
-- Phase 1B is built, manually tested by the user in `tauri:dev` and pushed
-  (`origin/main`). After the test, the fixes and additions listed under "Since the
-  manual test" were made; they're in ROADMAP too.
-- **Next:** phase 2 (meetings); the manual checks below passed. Phase 2 doesn't
-  start until the user says go.
-- Repo: `~/Developer/clueless` (moved out of iCloud-synced Documents; never put it
-  back — iCloud created "name 2.ext" conflict copies, even inside `.git`).
-- The design handoff is the Claude Design canvas
-  https://claude.ai/artifact/EHfHXovwbeuk3M52n8bDzy (read it with the Artifact tool;
-  `Handoff.dc.html` has the tokens, tab path and motion spec).
-- Green at `529f23d`: `cargo test -p clueless-core` (79), `cargo test -p clueless --lib`
-  (247), clippy (core `-D warnings`; the app crate has the same warnings as at the end
-  of 1A), `pnpm build`, `pnpm lint`, `pnpm check:style`, `pnpm check:i18n` (466 keys),
-  `pnpm test:e2e` (18 tests), `pnpm test:screens` (22 screenshots).
+- Phase 2 is built on `main` (not pushed): recording with a shortcut and the tray,
+  separate mic/system channels, temporary audio, the fine pass with KB-Whisper and
+  on-device diarization, "Who's who?", structured extraction with the verbatim-quote
+  rule, the inbox, the meeting page, Settings, and the default summary model chosen
+  with the evaluation harness. The last commit before the docs removed the legacy code
+  nothing used (see "Cleanup").
+- **Next:** the maintainer's manual check on a real ~1-hour Swedish meeting (below).
+  Its results may change two defaults (fine model, diarization threshold). Phase 3
+  doesn't start until the maintainer says go.
+- The full design with its reasoning, the model table and the maintainer's decisions:
+  `docs/superpowers/specs/2026-10-23-phase-2-meetings-design.md`; the plan:
+  `docs/superpowers/plans/2026-10-23-phase-2-meetings.md`.
+- Green at the docs commit: `cargo test -p clueless-core` (174: 82 unit + 92
+  integration), `cargo test -p clueless --lib` (164, 4 ignored: they need real models
+  or audio hardware), `cargo clippy --workspace --all-targets` (core clean under
+  `-D warnings`; the app crate has 60 lib warnings, all pre-existing kinds, down from 80
+  after the cleanup), `pnpm build`, `pnpm lint`, `pnpm check:style`, `pnpm check:i18n`
+  (620 keys), `pnpm test:e2e` (61), `pnpm test:screens` (35).
 
-## What exists (1B)
-- Tokens from the handoff (contrast A) in `globals.css`, mapped in Tailwind; fonts
-  vendored in `frontend/src/app/fonts/` with OFL texts in `public/licenses/`.
-- The board palette is ten keys (`plum` … `lime`), validated in clueless-core
-  (`invalid_color`); a migration mapped the old keys. Scope a color with
-  `data-color="<key>"` and use `bg-board`, `text-board-on`, `bg-board-mark`.
-- Shell: 64 px rail, title bar (date, New task N, Me), macOS overlay title bar.
-- Boards: folder tabs (`FolderTab.tsx`, `BoardTabs.tsx`), band, first run, new board
-  dialog, board settings inside the folder, property library (`PropertyLibrary.tsx`,
-  also on `/properties`).
-- Kanban (`KanbanView.tsx`, `KanbanDnd.tsx`): DragOverlay + dashed drop slot, drop on
-  another board's tab, column reorder by dragging the header (ids `lane:<id>`; cards
-  and lanes never collide with each other), column menu, composer, keyboard moves.
-- List view (`ListView.tsx`, `ListCells.tsx`, `ListToolbar.tsx`, `listFields.ts`) with
-  `ListSettings` saved per board in `board_view_settings`.
-- Task drawer (`TaskPanel.tsx`), checklist with cascade (`Checklist.tsx`), people
-  screens.
-- ⌘K palette (`features/palette`), quick add (`features/quickadd`) as an in-app dialog
-  and as its own Tauri window on a global shortcut (`src-tauri/src/quick_add.rs`,
-  `tauri-plugin-global-shortcut`, stored in `ui.json`, changeable in Settings).
-- Shortcut sheet (`?`), motion (CSS keyframes in `globals.css` + Framer Motion for the
-  band; `MotionConfig reducedMotion="user"`), undo toast on completion.
+## What exists (phase 2)
+- **clueless-core:** migrations `20261023000000…000200` (drop the legacy meeting
+  tables; `meetings`, `meeting_speakers`, `transcript_segments`, `meetings_fts`,
+  `segments_fts`; `speakers_done`; `meeting_items`, `suggestions`). Repos and `Store`
+  methods for meetings, speakers, segments, items and suggestions, each logging
+  activity. `extract/` holds the pure rules: `normalize`, `drop_echo`, the quote check,
+  date and owner resolution, merge/dedupe, chunking, and `eval` (the harness scoring)
+  with eight synthetic meetings (seven Swedish, one English) under
+  `tests/fixtures/meetings/`.
+- **App crate `src/meetings/`:** `recorder.rs` (start/stop/pause, live segments into the
+  DB, temp audio writers, the ⌥⌘R shortcut), `temp_audio.rs`
+  (`<cache>/recording-tmp/<id>/{mic,system}.f32`, the startup sweep, the legacy
+  `~/Movies` cleanup), `queue.rs` (one worker, oldest first, paused while recording),
+  `fine_pass.rs` (diarize system → slices per turn → Whisper → `drop_echo` →
+  `transcript_replace` → delete audio), `diarize/` (pyannote segmentation + WeSpeaker
+  embeddings via `ort`, Kaldi fbank in Rust, agglomerative clustering),
+  `analysis/` (prompts, GBNF/JSON schema, `run_extraction`, the built-in and Ollama
+  LLM behind one trait), `prefs.rs` (`MeetingPrefs` in `ui.json`), `models.rs`
+  (status and downloads of the meeting models), `commands.rs` (recording, reanalyze,
+  delete, suggestion accept/dismiss/restore/accept-all).
+- **llama-helper:** grammar-constrained generation (GBNF), and full GPU offload when the
+  whole model fits.
+- **Harness:** `cargo run -p clueless --example eval_extraction -- --help` runs the
+  real model over the fixtures and prints precision/recall per item type. CI never
+  downloads a model.
+- **Frontend `src/features/`:** `meetings/` (list, recording view, meeting page,
+  transcript, notes, "Who's who?", analysis column), `inbox/` (rows, keys, undo),
+  `settings/` (recording, models, summary model), the drawer's source link. The mock
+  implements every new command (`mocks/engine.ts`, `clueless-mock.ts`, seed meetings);
+  desktop-only commands are stubbed in `mocks/tauri/core.ts`.
+- **Tray:** recording icon and tooltip, the inbox count, start/pause/resume/stop.
 
-## Since the manual test (2026-10-18 – 10-20)
-- **Property default values** (`property_defs.default_json`, `property_update
-  { defaultValue }`, applied in `properties::apply_defaults` when a task is created on
-  a board that shows the property); edited in the library with the list view's cells.
-- **Column drag** by the header; the **completion strike draws** left to right
-  (`StrikeText`, `justCompleted`); **toasts** slide up as pills (`--ease-toast`).
-- **Fixes:** stale band/workspace copies on a board switch (duplicate React keys in
-  `BoardPage.tsx`); cards drop into empty columns (pointer-based collision in
-  `KanbanDnd.tsx`); a dropped card stays where it was dropped while the move saves
-  (`settling` keeps the dropped layout until the new `view` arrives); smoother drag
-  motion (`SETTLE` easing, `MeasuringStrategy.Always`).
-- **Quick add:** `#board` matches a whole name with spaces (`#Test 2`) before a
-  prefix; typing `#` suggests boards (arrows, Tab/Enter completes); the quick add
-  window reloads its data each time it is shown (`notifyDataChanged`).
-- **Drawer properties:** only those the task's boards chose, plus ones with a value,
-  plus "Add property" for the rest of the library.
-- **Card fields:** boards choose the built-in fields on their cards (assignee, due,
-  description, checklist; `board_card_settings`, `board_card_field_set`), next to the
-  properties' `show_on_card`. A task overrides any field on every board it is on
-  (`task_card_fields`, `task_card_field_set`; the eyes in the drawer, ↺ resets).
-  Shown fields without a value keep a dashed place; the description shows in full;
-  the checklist shows every item, nested, checkable on the card (shared
-  `useChecklistToggle`; `TaskSummary.checklist` carries the items). Resolution lives
-  in `features/tasks/cardFields.ts`.
+## Cleanup (Task 24, maintainer: "rensa upp allt som inte används")
+Removed after proving nothing calls them (no `invoke` in `frontend/src`, no Rust
+caller): the Whisper/Parakeet query commands (only init and download stay), parallel
+processing and system monitor, the Meetily notification manager (one
+`notifications::meeting_ready` helper stays; on desktop the plugin needs no permission
+call), console utils, level monitoring, system-audio detection and its commands,
+permission commands, audio backend commands, the playback monitor, transcript config
+commands and `transcript_settings` access (the table stays), templates and the summary
+processor, the audio file decoder (and `symphonia`), the post processor, Ollama
+pull/delete/context and its metadata cache, `open_external_url`,
+`set_language_preference`, `utils.rs`, and the uncompiled `audio_v2/`,
+`system_audio_stream.rs` and `_stderr_suppressor.rs`. Unused crates (`bytemuck`,
+`dashmap`, `rand`, `rayon`, `whatlang`, `dasp`, dev-only `criterion`, `infer`,
+`memory-stats`, `strsim`, `futures`, `tracing-subscriber`) and npm packages
+(BlockNote, TipTap, eleven Radix packages, `radix-ui`, form, markdown, date and
+class helpers, `@tauri-apps/plugin-fs`/`-notification`, `react-test-renderer`,
+`concurrently`, `wait-on`, `@types/bun`) are gone, with the ProseMirror overrides and
+aliases. The summary catalog keeps Gemma 4 12B, Qwen 3.5 9B and Qwen 3.5 4B; Qwen 3.5
+2B, Qwen 3.6 35B-A3B and Gemma 3 1B/4B were removed. Model files on disk were **not**
+touched; the list of files that are no longer needed is in the Task 24 report and goes
+to the maintainer.
 
-## Decisions taken with the user (also in SPEC/memory)
-- 1B design: contrast variant A, horizontal folder tabs, the design's ten colors for
-  boards and options; drag feedback (overlay on top, visible drop slot).
-- 2026-10-18: property types stay fixed; defaults apply to new tasks only; checking
-  the last checklist child does not check the parent; build column header drag, the
-  drawn strike and the design's toast motion.
-- 2026-10-20 (card fields): per-task settings apply on **all** boards the task is on;
-  a shown empty field shows an **empty place**; the description shows **in full**;
-  per-task settings are made **in the drawer** (eye per field). The checklist on a
-  card lists **every item** and can be checked there.
-- 2026-10-20: the drawer shows the properties of the task's boards (my proposal,
-  accepted when the user tested it).
+## Deviations from the design, with the rulings behind them
+- **R5** the recording timer counts wall-clock time, pauses included ("Paused" is shown).
+- **R7** "Notify when a meeting is ready" is one toggle (`notify_ready`, default on)
+  instead of the legacy consent/DND UI; macOS enforces Do Not Disturb.
+- **R8** fbank uses a Hamming window (what WeSpeaker uses), not the plan's povey.
+- **R9** echo removal only drops mic lines of ≥ 4 words, so "jag tar det" survives.
+- **R10** turn slices under 300 ms are merged into a neighbour or dropped (Whisper
+  hallucinates on slivers).
+- **R11** dedupe fills empty fields from a duplicate only when the normalized titles
+  are equal.
+- **R12** a quote needs ≥ 3 words and at least one non-stopword.
+- **R13** an owner equal to the quoted speaker's own label ("Talare n") counts as a
+  self-commitment.
+- **R14** owner/due accuracy in the harness counts an expected empty value as correct
+  only if the prediction is empty too.
+- **R15** dismiss has an "Undo" toast (`suggestion_restore`); the design had no undo.
+- **R16** decisions and questions show their quote as a visible line, not a tooltip.
+- **R17** the model candidates were refreshed to Qwen 3.5 9B, Qwen 3.8 27B, Qwen 3.6
+  35B-A3B and Gemma 4 12B; no llama-cpp-2 upgrade. Qwen 3.8 27B doesn't load in the
+  bundled llama.cpp.
+- **Default summary model:** Gemma 4 12B from 24 GB (maintainer's choice over the 9B,
+  which ranked slightly higher on mean recall; reasons in the design §7), Qwen 3.5 9B
+  below 24 GB, untested on 8 GB Macs.
+- KB-Whisper style: the harness works on text and can't rank the styles, so it stays
+  "standard" until the manual check.
+- Process rulings (R1–R4, R6, R18) only affected how tasks were split and reviewed.
 
-## Where the build deviates from the design (ask before changing)
-- **Property type changes** are not offered (decided): the type is shown read-only.
-- **"Checking the last child checks the parent"** is not done (decided).
-- The toast spring (500/30) is approximated with a cubic-bezier (`--ease-toast`); the
-  lime "Done" chip that slides in on completion is not built.
-- All tasks has no artboard; it follows the list view's look.
-- Card fields, empty places and the checklist on cards have no artboard; they follow
-  the card's chips and the drawer's checklist.
-- Quick add without `#board` uses the last board opened (`clueless.ui.lastBoard`).
+## Manual checks (maintainer, on a real ~1-hour Swedish meeting)
+Already installed in `~/Library/Application Support/io.github.ewennersten.clueless/models/`:
+Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
 
-## Manual checks (passed 2026-10-22)
-1. Quick add in the real window after the fixes: `#` suggestions, `Test #Test 2
-   imorgon` lands on "Test 2", a board created meanwhile is suggested, Esc closes the
-   suggestions first.
-2. Release build: `pnpm tauri build --bundles app -- --features metal` →
-   `target/release/bundle/macos/Clueless.app`; fonts, menus and window checked by the
-   user. It needs `@tauri-apps/api` on the `tauri` crate's minor — `tauri build`
-   refuses a mismatch, `tauri dev` doesn't. Quit `tauri:dev` first (same bundle id
-   and DB).
+0. Rebuild and copy the sidecar first (it changed in phase 2, see Gotchas), then
+   `pnpm --dir frontend tauri:dev`.
+1. **Settings → Summary model:** switch the model to **Gemma 4 12B** (the DB still has
+   `qwen3.5:4b`, which didn't pass the gate). Check that Settings → Models shows the
+   Swedish live and fine models as downloaded.
+2. Use headphones if you can. Record with **⌥⌘R** (or the tray, or "Record" on
+   Meetings), write a few notes during the meeting, stop with ⌥⌘R. Note the stop time.
+3. Check:
+   - **(a) Time:** the "is ready" notification arrives ≤ 30 min after stop (the
+     meeting list shows waiting → processing → ready). If it's slower, switch
+     Settings → Models → Swedish fine model to **KB-Whisper medium** (514 MB download)
+     and measure the next meeting; if that is the fix, the default in
+     `crates/clueless-core/src/model.rs` (`MeetingPrefs::default`) changes too.
+   - **(b) Pianissimo vs Parakeet v3:** save three ~30 s clips of the meeting yourself
+     (any recorder; these are your files, delete them afterwards), convert each with
+     `afconvert -f WAVE -d LEI16@16000 -c 1 clip.m4a clip.wav`, and run
+     `CLUELESS_PIANISSIMO_DIR=<models>/parakeet/pianissimo-sv-int8 CLUELESS_SV_AUDIO=clip.wav cargo test -p clueless --lib pianissimo_loads_and_transcribes -- --ignored --nocapture`,
+     then the same with `parakeet-tdt-0.6b-v3-int8`. Compare by eye.
+   - **(c) Diarization:** "Who's who?" shows as many speakers as there were people on
+     the other end. Too many → raise `THRESHOLD` (cosine distance, now 0.6) in
+     `frontend/src-tauri/src/meetings/diarize/mod.rs`, e.g. 0.7; people merged → lower
+     it. The same WAV clips work with `diarize_smoke` (see its doc comment) to try
+     values without a new meeting.
+   - **(d) "Who's who?"** takes at most about 2 minutes.
+   - **(e) Suggestions:** go through the inbox. **Any suggestion, decision or question
+     that nobody said or wrote is a bug** — report it with its quote. Missed ones are
+     less serious; note them too.
+   - **(f) No audio left:** `ls ~/Library/Caches/io.github.ewennersten.clueless/recording-tmp`
+     is empty (or missing) after the meeting is ready, and nothing new is in `~/Movies`.
 
 ## Open items / follow-ups
-- Offered, not decided: `@person` and `!priority` suggestions in quick add like `#`;
-  showing only the first few checklist items on a card (`+n more`).
-- The description on cards is plain text: Markdown shows as typed (`**bold**`).
-- A dropped card covers its new place for the 200 ms drop animation, so it can't be
-  picked up again until it ends.
-- Ollama non-loopback warning not shown in the settings UI (from 1A).
-- Whisper/GGUF downloads are revision-pinned but only size-checked (from 1A).
-- Swedish transcription with Parakeet is weak; KB-Whisper is phase 2.
-- Legacy Meetily screens (Meetings, Settings) still render light; rebuilt in phase 2.
+- The manual check above; the KB-Whisper style is revisited after it.
+- Deferred minors worth knowing (the notable ones from the build's review ledger):
+  - Ollama: `num_ctx` is not set for the ~12k-character chunks, so a small Ollama
+    context may truncate; Ollama's `format` was never tried against a real server.
+  - A partial chunk failure silently replaces the previous analysis; only a full
+    failure shows the warning.
+  - Free-text titles of items are not checked against the quote; the UI shows the
+    quote beside every item for that reason.
+  - Quote matching misses NFD text and some date forms ("den 4:e", "i fredag",
+    "imorn"); overlapping speakers are interleaved by start time.
+  - A swept meeting (crash while recording) keeps `ended_at` empty, so its length is
+    unknown; `speakers_done` is not reset by a later fine pass.
+  - Diarization: overlapping speech feeds both embeddings; downloads of the
+    diarization models emit no progress.
+  - The model size is stored only in MiB (±10 %); the partial-offload layer estimate
+    is a guess for models that don't fully fit.
+  - The shortcut can't cancel a start that is still loading the live model.
+  - Mock: `person_delete` doesn't clear speakers' person ids; ranking only
+    approximates bm25.
+- Older, still open: `@person`/`!priority` suggestions in quick add; the card
+  description is plain text (Markdown shows as typed); a dropped card covers its new
+  place for the 200 ms drop animation; there is no rich-text editor (BlockNote was
+  removed unused).
+- Qwen 3.8 27B: retry after a llama.cpp upgrade (multi-token-prediction layer).
 
 ## Gotchas
-- **The user often has `pnpm tauri:dev` running** (Next dev on port 3118). Check
+- **The maintainer often has `pnpm tauri:dev` running** (Next dev on port 3118). Check
   `lsof -nP -iTCP:3118 -sTCP:LISTEN` before anything that writes or deletes
-  `frontend/.next` (`pnpm build`, `rm -rf .next`, `next lint`): doing that under the
-  running server makes it serve 404s and the user has to restart. `pnpm test:e2e` and
-  `pnpm test:screens` reuse a server on 3118 and are safe. To build while it runs,
-  build in a detached `git worktree` in the scratchpad (`pnpm install
-  --frozen-lockfile --offline` takes seconds), then remove the worktree.
+  `frontend/.next` (`pnpm build`, `next lint`, `rm -rf .next`). `pnpm test:e2e` and
+  `test:screens` reuse a running server and are safe.
+- **The llama-helper sidecar binary is untracked.** After any change in `llama-helper/`
+  (phase 2 added grammars and full offload), rebuild and copy it, or the app runs the
+  old one: `cargo build -p llama-helper --release --features metal` and
+  `cp target/release/llama-helper frontend/src-tauri/binaries/llama-helper-aarch64-apple-darwin`.
+  `CLUELESS_LLAMA_HELPER=<path>` overrides the path for the harness.
+- **sqlx caches migrations:** after adding a migration file, `touch
+  crates/clueless-core/src/lib.rs` or the new file isn't picked up.
+- Never edit an applied migration; add one (R2).
+- New commands go in four places: `clueless_commands.rs` or `meetings/commands.rs`
+  (+ the `lib.rs` handler list), `CluelessCommands` + `COMMAND_NAMES` in
+  `clueless.ts`, and the mock (`engine.ts` + `clueless-mock.ts`); a Rust test catches
+  drift for both modules. Desktop-only commands (Settings, devices) live in
+  `src/lib/desktop.ts` with stubs in `mocks/tauri/core.ts`. New mutations get a step
+  in `tests/activity.rs`. Bump `MOCK_DB_VERSION` when the mock DB shape changes.
+- Real-model checks are `#[ignore]` tests or the `eval_extraction` example, never CI.
 - Run `cargo fmt -p clueless-core`, not `--all` (the legacy crate is unformatted).
+- ts-rs: `pnpm --dir frontend bindings`.
 - e2e timing: dnd-kit swallows clicks for 50 ms after a drop and the drop animation
-  covers the card for 200 ms, so the `drag` helper waits 250 ms; keys are handled on
-  the next frame, so tests pause between drag keys.
-- The mock answers instantly; set `window.__cluelessMockLatency` (ms) in a test to
-  stand in for the IPC round trip (used by the "stays where it was dropped" test).
-- New commands go in four places: `clueless_commands.rs` (+ `lib.rs` handler list),
-  `CluelessCommands` + `COMMAND_NAMES` in `clueless.ts`, the mock (`engine.ts` +
-  `clueless-mock.ts`); a Rust test catches drift. New mutations also get a step in
-  `tests/activity.rs`. Bump `MOCK_DB_VERSION` when the mock DB shape changes.
-- i18n edits: targeted inserts keep the JSON layout; re-dumping the whole file reflows
-  short objects. Literal strings in JSX (even field keys) trip `i18next/no-literal-string`;
-  use constants.
-- pnpm 11: settings/overrides live in `frontend/pnpm-workspace.yaml`.
-- Next 14 ignores flat ESLint configs; use `.eslintrc.json`.
-- ts-rs: run `pnpm bindings` (from the repo), never cargo from elsewhere.
-- Rust comes from Homebrew's keg-only rustup, linked with `brew link --force rustup`.
-- The user's real DB is `~/Library/Application Support/io.github.ewennersten.clueless/clueless.sqlite`;
-  read it with `sqlite3 -readonly` when a bug report needs the actual data.
-- Claude Code: `.claude/settings.local.json` uses `bypassPermissions`; only
-  `git push`/`sudo` ask. Use single commands with absolute paths. Ask before pushing.
+  covers the card for 200 ms (the `drag` helper waits 250 ms). Read values that change
+  during a board switch with `expect.poll`, not a one-off `textContent()`.
+- The mock answers instantly; `window.__cluelessMockLatency` (ms) adds a delay,
+  `__cluelessMockMissingModel`, `__cluelessMockStopStatus` and
+  `__cluelessMockAnalysisError` drive the error paths.
+- i18n edits: targeted inserts keep the JSON layout. Literal strings in JSX trip
+  `i18next/no-literal-string`; use constants.
+- pnpm 11: settings live in `frontend/pnpm-workspace.yaml`. Next 14 ignores flat
+  ESLint configs; use `.eslintrc.json`.
+- Rust comes from Homebrew's keg-only rustup (`brew link --force rustup`).
+- The real DB is `~/Library/Application Support/io.github.ewennersten.clueless/clueless.sqlite`;
+  read it with `sqlite3 'file:///…/clueless.sqlite?immutable=1'` (or `-readonly`).
+  The app cache (temporary audio) is `~/Library/Caches/io.github.ewennersten.clueless/`.
+- Claude Code: single commands with absolute paths, no `cd`, no `&&`; ask before
+  pushing.

@@ -13,7 +13,7 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [x] Remove cloud LLM providers and licensing; squash migrations into a clean baseline
 - [x] Network hardening: Hugging Face model sources with pinned revisions and checksums, strict CSP, Ollama loopback warning, [NETWORK.md](NETWORK.md)
 - [x] Rebrand to Clueless (product name, bundle id, tray, icons, README, privacy policy, license)
-- [x] Audio is not saved by default (`auto_save = false`)
+- [x] Audio is not saved by default (`auto_save = false`; replaced in phase 2 by temporary audio only)
 - [x] Remove unused editor dependencies (Remirror, TipTap extras)
 - [x] ffmpeg from the official source (minimal LGPL build on macOS, pinned BtbN builds elsewhere); no runtime download
 - [x] Docs: SPEC, ROADMAP, NETWORK, CLAUDE.md
@@ -45,14 +45,18 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [x] After the 1B manual test (2026-10-18 – 10-20): property default values, column drag by header, drawn completion strike and toast motion, drawer shows only the task's boards' properties, card fields per board and per task (incl. the whole checklist, checkable on the card), quick add `#board` suggestions
 
 ## Phase 2 — meetings
-- [ ] Fine pass, diarization and audio deletion (temporary audio, crash-safe cleanup, "never keep audio" option)
-- [ ] Meeting page (summary, decisions, open questions, transcript, notes, extracted tasks)
+- [x] Fine pass, diarization and audio deletion (temporary audio, crash-safe cleanup, "never keep audio" option)
+- [x] Meeting page (summary, decisions, open questions, transcript, notes, extracted tasks)
 - [x] LLM extraction with structured output (chunk → extract → merge/dedupe → summarize; verbatim quote check)
 - [x] Inbox (per meeting and global; accept onto boards, edit, dismiss, bulk, keyboard triage)
-- [ ] Menu bar status and recording shortcut
-- [ ] Swedish models (KB-Whisper) and per-meeting language
-- [ ] Transcripts in FTS5
+- [x] Menu bar status and recording shortcut
+- [x] Swedish models (KB-Whisper) and per-meeting language
+- [x] Transcripts in FTS5
 - [x] Extraction evaluation harness with synthetic Swedish meetings
+- [x] Default summary model chosen with the harness (Gemma 4 12B from 24 GB, Qwen 3.5 9B below)
+- [x] Settings, the "Who's who?" speaker naming and the drawer's source link in the Clueless UI
+- [x] Cleanup: unused Meetily commands, modules, catalog models and npm/Rust packages removed
+- [ ] Manual check on a real ~1-hour Swedish meeting (HANDOVER "Manual checks"): fine-pass time, Pianissimo vs Parakeet, diarization threshold, "Who's who?" time, no invented suggestions, no audio left
 
 ## Phase 3 — the rest
 - [ ] Calendar integration (EventKit) and "Record this meeting?" prompt
