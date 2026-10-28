@@ -1,0 +1,16 @@
+# One chunk's extraction, exactly `clueless_core::extract::ChunkExtraction`.
+# Keys in struct order, no extra keys; arrays may be empty.
+
+root ::= "{" ws "\"summary\":" ws string "," ws "\"decisions\":" ws items "," ws "\"questions\":" ws items "," ws "\"tasks\":" ws tasks ws "}"
+
+items ::= "[" ws ( item ( "," ws item )* ws )? "]"
+item  ::= "{" ws "\"text\":" ws string "," ws "\"quote\":" ws string ws "}"
+
+tasks ::= "[" ws ( task ( "," ws task )* ws )? "]"
+task  ::= "{" ws "\"title\":" ws string "," ws "\"description\":" ws string "," ws "\"owner\":" ws string "," ws "\"due\":" ws string "," ws "\"board\":" ws string "," ws "\"quote\":" ws string ws "}"
+
+# A JSON string: any character except '"', '\' and control characters, or an escape.
+string ::= "\"" ( [^"\\\x00-\x1F] | "\\" ( ["\\/bfnrt] | "u" [0-9a-fA-F]{4} ) )* "\""
+
+# Bounded so a weak model cannot loop on whitespace.
+ws ::= | " " | "\n" [ \t]{0,20}

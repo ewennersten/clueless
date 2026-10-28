@@ -37,14 +37,23 @@ pub struct ChatRequest {
     pub messages: Vec<ChatMessage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub response_format: Option<serde_json::Value>,
 }
 
+/// Sampling temperature for schema-constrained answers (both providers).
+pub const STRUCTURED_TEMPERATURE: f32 = 0.1;
+
 /// Build the OpenAI-compatible JSON body sent to Ollama. Reasoning is disabled so that
-/// thinking models return only the visible answer.
+/// thinking models return only the visible answer. With a `response_format` the answer
+/// is constrained to that JSON schema and sampled at `STRUCTURED_TEMPERATURE`.
 pub fn build_openai_compat_chat_body(
     model_name: &str,
     system_prompt: &str,
     user_prompt: &str,
+    response_format: Option<serde_json::Value>,
 ) -> serde_json::Value {
     serde_json::json!(ChatRequest {
         model: model_name.to_string(),
@@ -59,6 +68,8 @@ pub fn build_openai_compat_chat_body(
             }
         ],
         reasoning_effort: Some("none"),
+        temperature: response_format.as_ref().map(|_| STRUCTURED_TEMPERATURE),
+        response_format,
     })
 }
 
@@ -182,8 +193,11 @@ impl LLMProvider {
 /// * `ollama_endpoint` - Optional custom Ollama endpoint (defaults to localhost:11434)
 /// * `app_data_dir` - Optional app data directory (for BuiltInAI provider)
 /// * `cancellation_token` - Optional token to cancel the request
+/// * `response_format` - Optional OpenAI-style JSON schema format (Ollama only; the
+///   built-in engine takes a grammar through `generate_with_builtin` instead)
 ///
 /// The generated visible content and whether private reasoning was removed.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn generate_summary(
     client: &Client,
     provider: &LLMProvider,
@@ -193,6 +207,7 @@ pub(crate) async fn generate_summary(
     ollama_endpoint: Option<&str>,
     app_data_dir: Option<&PathBuf>,
     cancellation_token: Option<&CancellationToken>,
+    response_format: Option<serde_json::Value>,
 ) -> Result<LlmCompletion, String> {
     // Check if cancelled before starting
     if let Some(token) = cancellation_token {
@@ -212,6 +227,7 @@ pub(crate) async fn generate_summary(
             system_prompt,
             user_prompt,
             cancellation_token,
+            None,
         )
         .await
         .map(|content| LlmCompletion {
@@ -233,7 +249,8 @@ pub(crate) async fn generate_summary(
             .map_err(|_| "Invalid content type".to_string())?,
     );
 
-    let request_body = build_openai_compat_chat_body(model_name, system_prompt, user_prompt);
+    let request_body =
+        build_openai_compat_chat_body(model_name, system_prompt, user_prompt, response_format);
 
     info!("🐞 LLM Request to {}: model={}", provider_name(provider), model_name);
 
@@ -393,9 +410,21 @@ mod tests {
 
     #[test]
     fn ollama_request_disables_reasoning() {
-        let body = build_openai_compat_chat_body("model", "sys", "user");
+        let body = build_openai_compat_chat_body("model", "sys", "user", None);
         assert_eq!(body["reasoning_effort"], "none");
         assert!(body.get("max_tokens").is_none());
+    }
+
+    #[test]
+    fn response_format_is_serialized_only_when_set() {
+        let plain = build_openai_compat_chat_body("model", "sys", "user", None);
+        assert!(plain.get("response_format").is_none());
+        assert!(plain.get("temperature").is_none());
+
+        let format = json!({"type": "json_schema", "json_schema": {"name": "summary", "schema": {}}});
+        let structured = build_openai_compat_chat_body("model", "sys", "user", Some(format.clone()));
+        assert_eq!(structured["response_format"], format);
+        assert_eq!(structured["temperature"].as_f64(), Some(f64::from(STRUCTURED_TEMPERATURE)));
     }
 
     #[test]
@@ -517,6 +546,7 @@ mod tests {
             Some(&endpoint),
             None,
             Some(&cancellation_token),
+            None,
         );
         tokio::pin!(generation);
 
@@ -598,6 +628,7 @@ mod tests {
             Some(&endpoint),
             None,
             Some(&cancellation_token),
+            None,
         );
         tokio::pin!(generation);
 
@@ -671,6 +702,7 @@ mod tests {
                 Some(&endpoint),
                 None,
                 Some(&cancellation_token),
+                None,
             ),
         )
         .await;

@@ -13,6 +13,7 @@ use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::params::LlamaModelParams;
 use llama_cpp_2::model::{AddBos, LlamaModel};
+use llama_cpp_2::sampling::LlamaSampler;
 use serde::{Deserialize, Serialize};
 
 // ============================================================================
@@ -36,6 +37,8 @@ enum Request {
         repeat_penalty: Option<f32>,
         penalty_last_n: Option<i32>,
         stop_tokens: Option<Vec<String>>,
+        /// GBNF grammar with root rule `root`; the output must match it.
+        grammar: Option<String>,
     },
     Ping,
     Shutdown,
@@ -345,12 +348,19 @@ impl ModelState {
         Ok(())
     }
 
+    /// Needs the model: llama.cpp parses a grammar against its vocabulary.
+    fn grammar_sampler(&self, grammar: &str) -> Result<LlamaSampler> {
+        let model = self.model.as_ref().context("Model not loaded")?;
+        Ok(LlamaSampler::grammar(model, grammar, "root")?)
+    }
+
     fn generate(
         &mut self,
         prompt: String,
         max_tokens: i32,
         sampling: SamplingConfig,
         stop_tokens: Vec<String>,
+        grammar: Option<LlamaSampler>,
     ) -> Result<String> {
         let start_time = Instant::now();
         let model = self.model.as_ref().context("Model not loaded")?;
@@ -404,47 +414,31 @@ impl ModelState {
 
         eprintln!("🔄 Starting generation (max_tokens: {})", max_tokens);
 
-        use llama_cpp_2::sampling::LlamaSampler;
-
         let seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u32;
-        let sampler = if sampling.temperature <= 0.0 {
-            if sampling.uses_penalties() {
-                LlamaSampler::chain_simple([
-                    LlamaSampler::penalties(
-                        sampling.penalty_last_n,
-                        sampling.repeat_penalty,
-                        sampling.frequency_penalty,
-                        sampling.presence_penalty,
-                    ),
-                    LlamaSampler::greedy(),
-                ])
-            } else {
-                LlamaSampler::chain_simple([LlamaSampler::greedy()])
-            }
-        } else if sampling.uses_penalties() {
-            LlamaSampler::chain_simple([
-                LlamaSampler::penalties(
-                    sampling.penalty_last_n,
-                    sampling.repeat_penalty,
-                    sampling.frequency_penalty,
-                    sampling.presence_penalty,
-                ),
-                LlamaSampler::top_k(sampling.top_k),
-                LlamaSampler::top_p(sampling.top_p, 1),
-                LlamaSampler::temp(sampling.temperature),
-                LlamaSampler::dist(seed),
-            ])
+        // The grammar goes first so every later sampler only sees allowed tokens.
+        let mut samplers: Vec<LlamaSampler> = grammar.into_iter().collect();
+        if sampling.uses_penalties() {
+            samplers.push(LlamaSampler::penalties(
+                sampling.penalty_last_n,
+                sampling.repeat_penalty,
+                sampling.frequency_penalty,
+                sampling.presence_penalty,
+            ));
+        }
+        if sampling.temperature <= 0.0 {
+            samplers.push(LlamaSampler::greedy());
         } else {
-            LlamaSampler::chain_simple([
+            samplers.extend([
                 LlamaSampler::top_k(sampling.top_k),
                 LlamaSampler::top_p(sampling.top_p, 1),
                 LlamaSampler::temp(sampling.temperature),
                 LlamaSampler::dist(seed),
-            ])
-        };
+            ]);
+        }
+        let sampler = LlamaSampler::chain_simple(samplers);
         let mut sampler = pin!(sampler);
 
         loop {
@@ -454,8 +448,9 @@ impl ModelState {
                 break;
             }
 
+            // `sample` also accepts the token; accepting it again would advance the
+            // grammar twice and double-count penalties.
             let token = sampler.as_mut().sample(&ctx, batch.n_tokens() - 1);
-            sampler.as_mut().accept(token);
 
             if model.is_eog_token(token) {
                 eprintln!(
@@ -600,6 +595,7 @@ fn main() -> Result<()> {
                         repeat_penalty,
                         penalty_last_n,
                         stop_tokens,
+                        grammar,
                     }) => {
                         let max_tokens = max_tokens.unwrap_or(512);
                         let context_size = context_size.unwrap_or(2048);
@@ -627,12 +623,23 @@ fn main() -> Result<()> {
                             }
                         }
 
+                        let grammar = match grammar.map(|g| state.grammar_sampler(&g)).transpose() {
+                            Ok(grammar) => grammar,
+                            Err(e) => {
+                                send_response(&Response::Error {
+                                    message: format!("Invalid grammar: {e}"),
+                                })?;
+                                continue;
+                            }
+                        };
+
                         // Generate response with sampling parameters
                         match state.generate(
                             prompt,
                             max_tokens,
                             sampling,
                             stop_tokens,
+                            grammar,
                         ) {
                             Ok(text) => {
                                 send_response(&Response::Response { text, error: None })?;
@@ -746,5 +753,36 @@ mod tests {
         assert_eq!(sampling.repeat_penalty, 1.05);
         assert_eq!(sampling.penalty_last_n, 256);
         assert!(sampling.uses_penalties());
+    }
+
+    #[test]
+    fn grammar_field_is_optional() {
+        let old = r#"{"type":"generate","prompt":"summarize","temperature":0.5}"#;
+        let Request::Generate { grammar, .. } = serde_json::from_str(old).unwrap() else {
+            panic!("expected generate request");
+        };
+        assert_eq!(grammar, None);
+
+        let new = r#"{"type":"generate","prompt":"p","grammar":"root ::= \"x\""}"#;
+        let Request::Generate { grammar, .. } = serde_json::from_str(new).unwrap() else {
+            panic!("expected generate request");
+        };
+        assert_eq!(grammar.as_deref(), Some(r#"root ::= "x""#));
+    }
+
+    /// llama.cpp parses a grammar against a model's vocabulary, so this needs a GGUF:
+    /// `CLUELESS_GGUF=/path/model.gguf cargo test -p llama-helper -- --ignored`
+    #[test]
+    #[ignore = "needs a GGUF model in CLUELESS_GGUF"]
+    fn grammar_parses() {
+        let path = std::env::var("CLUELESS_GGUF").expect("set CLUELESS_GGUF to a .gguf file");
+        let mut state = ModelState::new().unwrap();
+        state.load_model_if_needed(PathBuf::from(path), 2048).unwrap();
+        let analysis = "../frontend/src-tauri/src/meetings/analysis";
+        for name in ["extract.gbnf", "summary.gbnf"] {
+            let text = std::fs::read_to_string(format!("{analysis}/{name}")).unwrap();
+            assert!(state.grammar_sampler(&text).is_ok(), "{name} does not parse");
+        }
+        assert!(state.grammar_sampler("root ::= undefined-rule").is_err());
     }
 }

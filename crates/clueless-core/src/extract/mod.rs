@@ -21,7 +21,7 @@ pub use merge::{dedupe_items, dedupe_tasks};
 pub use normalize::normalize;
 pub use owner::{resolve_owner, Owner};
 pub use quote::locate;
-pub use raw::{ChunkExtraction, RawItem, RawTask};
+pub use raw::{ChunkExtraction, RawItem, RawTask, SummaryOutput};
 
 use crate::model::{
     Board, ItemKind, MeetingSpeaker, NewItem, NewSuggestion, Person, Quote, Segment,

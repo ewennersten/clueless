@@ -1,7 +1,7 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// A decision or open question as the model returns it.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawItem {
     pub text: String,
@@ -9,7 +9,7 @@ pub struct RawItem {
 }
 
 /// A suggested task as the model returns it. Empty strings mean "not said".
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawTask {
     pub title: String,
@@ -24,11 +24,18 @@ pub struct RawTask {
 }
 
 /// The model's answer for one chunk of the transcript.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChunkExtraction {
     pub summary: String,
     pub decisions: Vec<RawItem>,
     pub questions: Vec<RawItem>,
     pub tasks: Vec<RawTask>,
+}
+
+/// The model's summary of the whole meeting.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SummaryOutput {
+    pub summary: String,
 }

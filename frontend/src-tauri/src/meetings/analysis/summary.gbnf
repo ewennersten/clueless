@@ -1,0 +1,9 @@
+# The meeting summary, exactly `clueless_core::extract::SummaryOutput`.
+
+root ::= "{" ws "\"summary\":" ws string ws "}"
+
+# A JSON string: any character except '"', '\' and control characters, or an escape.
+string ::= "\"" ( [^"\\\x00-\x1F] | "\\" ( ["\\/bfnrt] | "u" [0-9a-fA-F]{4} ) )* "\""
+
+# Bounded so a weak model cannot loop on whitespace.
+ws ::= | " " | "\n" [ \t]{0,20}

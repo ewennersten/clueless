@@ -1,3 +1,4 @@
+pub mod analysis;
 pub mod commands;
 pub mod diarize;
 pub mod fine_pass;

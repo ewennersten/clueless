@@ -406,7 +406,7 @@ pub(crate) async fn generate_meeting_summary(
                     for attempt in 1..=MAX_CHUNK_ATTEMPTS {
                         let result = match generate_summary(
                             client, provider, model_name, "You are an expert meeting summarizer.",
-                            &prompt, ollama_endpoint, app_data_dir, cancellation_token,
+                            &prompt, ollama_endpoint, app_data_dir, cancellation_token, None,
                         )
                         .await
                         {
@@ -469,7 +469,7 @@ pub(crate) async fn generate_meeting_summary(
                     let prompt = build_combine_summary_user_prompt(&chunk_summaries.join("\n---\n"));
                     let completion = generate_summary(
                         client, provider, model_name, "You are an expert at synthesizing meeting summaries.", &prompt,
-                        ollama_endpoint, app_data_dir, cancellation_token,
+                        ollama_endpoint, app_data_dir, cancellation_token, None,
                     )
                     .await?;
                     let cleaned = clean_llm_markdown_detailed(&completion.content);
@@ -496,7 +496,7 @@ pub(crate) async fn generate_meeting_summary(
             }
             let completion = generate_summary(
                 client, provider, model_name, &final_system_prompt, &final_user_prompt,
-                ollama_endpoint, app_data_dir, cancellation_token,
+                ollama_endpoint, app_data_dir, cancellation_token, None,
             )
             .await?;
             let cleaned = clean_llm_markdown_detailed(&completion.content);
@@ -561,7 +561,7 @@ async fn run_markdown_transform(
     }
     let completion = generate_summary(
         client, provider, model_name, system_prompt, user_prompt, ollama_endpoint,
-        app_data_dir, cancellation_token,
+        app_data_dir, cancellation_token, None,
     )
     .await
     .map_err(|error| format!("{failure_label} failed: {error}"))?;

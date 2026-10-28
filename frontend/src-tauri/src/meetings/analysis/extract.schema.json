@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "decisions", "questions", "tasks"],
+  "properties": {
+    "summary": { "type": "string" },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "quote"],
+        "properties": {
+          "text": { "type": "string" },
+          "quote": { "type": "string" }
+        }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "quote"],
+        "properties": {
+          "text": { "type": "string" },
+          "quote": { "type": "string" }
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "description", "owner", "due", "board", "quote"],
+        "properties": {
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "owner": { "type": "string" },
+          "due": { "type": "string" },
+          "board": { "type": "string" },
+          "quote": { "type": "string" }
+        }
+      }
+    }
+  }
+}

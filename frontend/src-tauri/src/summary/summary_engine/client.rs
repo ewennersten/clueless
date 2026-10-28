@@ -37,6 +37,9 @@ enum Request {
         repeat_penalty: Option<f32>,
         penalty_last_n: Option<i32>,
         stop_tokens: Option<Vec<String>>,
+        /// GBNF grammar (root rule `root`) the output must match.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        grammar: Option<String>,
     },
 }
 
@@ -127,6 +130,8 @@ fn get_cached_model_path(app_data_dir: &PathBuf, model_name: &str) -> Result<Pat
 /// * `system_prompt` - System instructions for the model
 /// * `user_prompt` - User message/task
 /// * `cancellation_token` - Optional token for cancellation
+/// * `grammar` - Optional GBNF grammar; the output then matches it and is sampled at
+///   `STRUCTURED_TEMPERATURE`
 ///
 /// # Returns
 /// Generated text
@@ -136,6 +141,7 @@ pub async fn generate_with_builtin(
     system_prompt: &str,
     user_prompt: &str,
     cancellation_token: Option<&CancellationToken>,
+    grammar: Option<&str>,
 ) -> Result<String> {
     // Check cancellation at start
     if let Some(token) = cancellation_token {
@@ -185,7 +191,11 @@ pub async fn generate_with_builtin(
         max_tokens: Some(models::DEFAULT_MAX_TOKENS),
         context_size: Some(model_def.context_size),
         model_path: Some(model_path.to_string_lossy().to_string()),
-        temperature: Some(sampling.temperature),
+        temperature: Some(if grammar.is_some() {
+            crate::summary::llm_client::STRUCTURED_TEMPERATURE
+        } else {
+            sampling.temperature
+        }),
         top_k: Some(sampling.top_k),
         top_p: Some(sampling.top_p),
         presence_penalty: Some(sampling.presence_penalty),
@@ -193,6 +203,7 @@ pub async fn generate_with_builtin(
         repeat_penalty: Some(sampling.repeat_penalty),
         penalty_last_n: Some(sampling.penalty_last_n),
         stop_tokens: Some(sampling.stop_tokens),
+        grammar: grammar.map(str::to_string),
     };
 
     let request_json = serde_json::to_string(&request)?;
@@ -317,9 +328,11 @@ mod tests {
             repeat_penalty: Some(1.05),
             penalty_last_n: Some(256),
             stop_tokens: Some(vec!["<end_of_turn>".to_string()]),
+            grammar: None,
         };
 
         let json = serde_json::to_string(&request).unwrap();
+        assert!(!json.contains("grammar"));
         assert!(json.contains("\"type\":\"generate\""));
         assert!(json.contains("\"prompt\":\"test prompt\""));
         assert!(json.contains("\"max_tokens\":512"));
