@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { MeetingPrefs } from '@/bindings/MeetingPrefs';
 import { MEETING_LANGUAGES } from '@/features/meetings/format';
-import { DeviceOptions } from '@/features/meetings/MicPicker';
+import { deviceOptions } from '@/features/meetings/MicPicker';
 import { useAudioDevices } from '@/features/meetings/useAudioDevices';
 import { Field, Select } from '@/features/ui';
 import { Section } from './Section';
@@ -27,9 +27,13 @@ function DeviceSelects() {
     <>
       {selects.map(({ id, label, devices, current, set }) => (
         <Field key={id} label={t(label)} htmlFor={id}>
-          <Select id={id} className="w-full sm:w-72" value={current ?? ''} onChange={(e) => void set(e.target.value || null)}>
-            <DeviceOptions devices={devices} current={current} />
-          </Select>
+          <Select
+            id={id}
+            className="w-full sm:w-72"
+            value={current ?? ''}
+            onValueChange={(value) => void set(value || null)}
+            options={deviceOptions(devices, current, t('settings.recording.systemDefault'))}
+          />
         </Field>
       ))}
     </>
@@ -79,18 +83,9 @@ export function RecordingSettings() {
               id="recording-default-language"
               className="w-full sm:w-72"
               value={prefs.defaultLanguage}
-              onChange={(e) => {
-                // Read the value now: the controlled select resets to the saved one before `save` gets to it.
-                const defaultLanguage = e.target.value;
-                void save((p) => ({ ...p, defaultLanguage }));
-              }}
-            >
-              {languages.map((code) => (
-                <option key={code} value={code}>
-                  {t(`languages.${code}`, { defaultValue: code })}
-                </option>
-              ))}
-            </Select>
+              onValueChange={(defaultLanguage) => void save((p) => ({ ...p, defaultLanguage }))}
+              options={languages.map((code) => ({ value: code, label: t(`languages.${code}`, { defaultValue: code }) }))}
+            />
           </Field>
 
           <DeviceSelects />

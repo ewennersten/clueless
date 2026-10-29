@@ -6,8 +6,9 @@
  * lemon focus ring from globals.css.
  */
 import * as Dialog from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import * as RadixSelect from '@radix-ui/react-select';
+import { Check, ChevronDown, ChevronUp, X } from 'lucide-react';
+import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 
 import type { Person } from '@/bindings/Person';
 
@@ -62,11 +63,81 @@ export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
   return <input ref={ref} className={`${FIELD} ${className}`} {...props} />;
 });
 
-export function Select({ className = '', children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+export type SelectOption = { value: string; label: string; disabled?: boolean };
+
+// Radix forbids "" as an item value; "" options ("System default", "None") go through this instead.
+const EMPTY = '__clueless_empty__';
+const toItem = (value: string) => (value === '' ? EMPTY : value);
+
+/**
+ * A dropdown styled like the app instead of the native (macOS) popup: a field with a
+ * chevron, and a menu like the popover menus that portals above dialogs and scrolls.
+ */
+export function Select({
+  value,
+  onValueChange,
+  options,
+  id,
+  'aria-label': ariaLabel,
+  className = '',
+  disabled,
+  onOpenChange,
+  placeholder,
+}: {
+  value: string;
+  onValueChange: (value: string) => void;
+  options: SelectOption[];
+  id?: string;
+  'aria-label'?: string;
+  className?: string;
+  disabled?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  placeholder?: string;
+}) {
+  const chevron = 'h-3.5 w-3.5 shrink-0 text-fg-muted';
   return (
-    <select className={`${FIELD} pr-7 ${className}`} {...props}>
-      {children}
-    </select>
+    <RadixSelect.Root value={toItem(value)} onValueChange={(next) => onValueChange(next === EMPTY ? '' : next)} onOpenChange={onOpenChange} disabled={disabled}>
+      <RadixSelect.Trigger
+        id={id}
+        aria-label={ariaLabel}
+        className={`${FIELD} inline-flex items-center justify-between gap-1.5 text-left data-[placeholder]:text-fg-subtle ${className}`}
+      >
+        <RadixSelect.Value placeholder={placeholder} className="min-w-0 truncate" />
+        <RadixSelect.Icon asChild>
+          <ChevronDown aria-hidden className={chevron} strokeWidth={1.75} />
+        </RadixSelect.Icon>
+      </RadixSelect.Trigger>
+      <RadixSelect.Portal>
+        <RadixSelect.Content
+          position="popper"
+          sideOffset={4}
+          collisionPadding={8}
+          className="z-50 max-h-[min(var(--radix-select-content-available-height),18rem)] min-w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-16px)] overflow-hidden rounded-tab border border-line-strong bg-surface-2 text-[13px] text-fg shadow-block"
+        >
+          <RadixSelect.ScrollUpButton className="flex h-5 shrink-0 items-center justify-center">
+            <ChevronUp aria-hidden className={chevron} strokeWidth={1.75} />
+          </RadixSelect.ScrollUpButton>
+          <RadixSelect.Viewport className="p-1">
+            {options.map((option) => (
+              <RadixSelect.Item
+                key={toItem(option.value)}
+                value={toItem(option.value)}
+                disabled={option.disabled}
+                className="flex h-7 cursor-default select-none items-center gap-2 rounded-input px-1.5 outline-none data-[disabled]:text-fg-disabled data-[highlighted]:bg-surface-3"
+              >
+                <RadixSelect.ItemText className="min-w-0 truncate">{option.label}</RadixSelect.ItemText>
+                <RadixSelect.ItemIndicator className="ml-auto">
+                  <Check aria-hidden className="h-3.5 w-3.5" strokeWidth={2} />
+                </RadixSelect.ItemIndicator>
+              </RadixSelect.Item>
+            ))}
+          </RadixSelect.Viewport>
+          <RadixSelect.ScrollDownButton className="flex h-5 shrink-0 items-center justify-center">
+            <ChevronDown aria-hidden className={chevron} strokeWidth={1.75} />
+          </RadixSelect.ScrollDownButton>
+        </RadixSelect.Content>
+      </RadixSelect.Portal>
+    </RadixSelect.Root>
   );
 }
 

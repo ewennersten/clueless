@@ -8,26 +8,19 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useMutate } from '@/features/data';
-import { Select } from '@/features/ui';
+import { Select, type SelectOption } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 import type { AudioDevice } from '@/lib/desktop';
 import { stored, useAudioDevices } from './useAudioDevices';
 import { useRecording } from './useRecording';
 
 /** "System default", then the devices. A saved device that is unplugged now keeps its place so the choice isn't silently lost. */
-export function DeviceOptions({ devices, current }: { devices: AudioDevice[]; current: string | null }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <option value="">{t('settings.recording.systemDefault')}</option>
-      {current && !devices.some((d) => stored(d) === current) && <option value={current}>{current.replace(/ \((input|output)\)$/, '')}</option>}
-      {devices.map((d) => (
-        <option key={d.name} value={stored(d)}>
-          {d.name}
-        </option>
-      ))}
-    </>
-  );
+export function deviceOptions(devices: AudioDevice[], current: string | null, systemDefault: string): SelectOption[] {
+  return [
+    { value: '', label: systemDefault },
+    ...(current && !devices.some((d) => stored(d) === current) ? [{ value: current, label: current.replace(/ \((input|output)\)$/, '') }] : []),
+    ...devices.map((d) => ({ value: stored(d), label: d.name })),
+  ];
 }
 
 export function MicPicker({ mode, id, className = '' }: { mode: 'before' | 'during'; id?: string; className?: string }) {
@@ -38,7 +31,7 @@ export function MicPicker({ mode, id, className = '' }: { mode: 'before' | 'duri
   // The choice while a switch runs (seconds on Bluetooth); null shows the open mic again.
   const [pending, setPending] = useState<string | null>(null);
 
-  // `during` needs no saved prefs: DeviceOptions lists the open mic even if the device list failed.
+  // `during` needs no saved prefs: deviceOptions lists the open mic even if the device list failed.
   if (mode === 'before' && (failed || !prefs)) return null;
 
   const current = (mode === 'during' ? status.micDevice : prefs?.preferred_mic_device) ?? null;
@@ -59,12 +52,10 @@ export function MicPicker({ mode, id, className = '' }: { mode: 'before' | 'duri
       className={className}
       disabled={pending !== null}
       value={pending ?? current ?? ''}
-      // Focus covers the keyboard; a select that already has focus doesn't refire it, so the pointer reloads too.
-      onFocus={reload}
-      onPointerDown={reload}
-      onChange={(e) => void choose(e.target.value)}
-    >
-      <DeviceOptions devices={inputs} current={current} />
-    </Select>
+      // Reload on open, so a headset plugged in since shows up in this same open list.
+      onOpenChange={(open) => open && reload()}
+      onValueChange={(value) => void choose(value)}
+      options={deviceOptions(inputs, current, t('settings.recording.systemDefault'))}
+    />
   );
 }

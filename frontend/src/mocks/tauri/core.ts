@@ -101,7 +101,8 @@ const DESKTOP: Record<string, Stub> = {
     return null;
   },
   // recording devices (recording itself is a Clueless command, see clueless-mock.ts)
-  get_audio_devices: () => MOCK_AUDIO_DEVICES,
+  // Tests: window.__cluelessMockPlugged = [device, …] adds devices plugged in after the page loaded.
+  get_audio_devices: () => [...MOCK_AUDIO_DEVICES, ...((globalThis as { __cluelessMockPlugged?: unknown[] }).__cluelessMockPlugged ?? [])],
   get_recording_preferences: () => mockDevicePrefs.current,
   // There is no tray in the browser.
   refresh_tray_menu: () => null,

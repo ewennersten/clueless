@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { pick } from './helpers';
+
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -28,17 +30,17 @@ test('changes the recording shortcut', async ({ page }) => {
 
 test('picks the meeting language and devices, and can keep no audio', async ({ page }) => {
   const recording = page.getByRole('region', { name: 'Recording', exact: true });
-  await recording.getByRole('combobox', { name: 'Default meeting language' }).selectOption('en');
-  await recording.getByRole('combobox', { name: 'Microphone' }).selectOption({ label: 'MacBook Pro-mikrofon' });
-  await recording.getByRole('combobox', { name: 'System audio' }).selectOption({ label: 'MacBook Pro Speakers' });
+  await pick(page, recording.getByRole('combobox', { name: 'Default meeting language' }), 'English');
+  await pick(page, recording.getByRole('combobox', { name: 'Microphone' }), 'MacBook Pro-mikrofon');
+  await pick(page, recording.getByRole('combobox', { name: 'System audio' }), 'MacBook Pro Speakers');
   const never = recording.getByRole('checkbox', { name: 'Never keep audio' });
   await expect(never).not.toBeChecked();
   await expect(recording.getByText("high-accuracy pass then can't run")).toBeVisible();
   await never.click();
   await expect(never).toBeChecked();
-  await expect(recording.getByRole('combobox', { name: 'Default meeting language' })).toHaveValue('en');
-  await expect(recording.getByRole('combobox', { name: 'Microphone' })).toHaveValue('MacBook Pro-mikrofon (input)');
-  await expect(recording.getByRole('combobox', { name: 'System audio' })).toHaveValue('MacBook Pro Speakers (output)');
+  await expect(recording.getByRole('combobox', { name: 'Default meeting language' })).toHaveText('English');
+  await expect(recording.getByRole('combobox', { name: 'Microphone' })).toHaveText('MacBook Pro-mikrofon');
+  await expect(recording.getByRole('combobox', { name: 'System audio' })).toHaveText('MacBook Pro Speakers');
 });
 
 test('downloads a model', async ({ page }) => {
@@ -47,7 +49,7 @@ test('downloads a model', async ({ page }) => {
   await expect(row.getByText('Downloaded')).toBeVisible();
 
   // A model that is not on disk yet shows its size and license and can be downloaded.
-  await row.getByRole('combobox').selectOption('kb-whisper-medium-q5_0');
+  await pick(page, row.getByRole('combobox'), 'kb-whisper-medium-q5_0');
   await expect(row.getByText('514 MB')).toBeVisible();
   await expect(row.getByText('Apache-2.0')).toBeVisible();
   await row.getByRole('button', { name: 'Download' }).click();
@@ -83,12 +85,13 @@ test('the ready notification can be turned off and stays off', async ({ page }) 
 
 test('warns about a non-local Ollama endpoint', async ({ page }) => {
   const summary = page.getByRole('region', { name: 'Summary model', exact: true });
-  await summary.getByRole('combobox', { name: 'Provider' }).selectOption('ollama');
+  await pick(page, summary.getByRole('combobox', { name: 'Provider' }), 'Ollama');
   const address = summary.getByRole('textbox', { name: 'Ollama address' });
 
   await address.fill('http://localhost:11434');
   await address.blur();
-  await expect(summary.getByRole('combobox', { name: 'Model' })).toContainText('llama3.2:3b');
+  await pick(page, summary.getByRole('combobox', { name: 'Model' }), 'llama3.2:3b');
+  await expect(summary.getByRole('combobox', { name: 'Model' })).toHaveText('llama3.2:3b');
   await expect(summary.getByText(/^Meeting text is sent to/)).toHaveCount(0);
 
   await address.fill('http://192.168.1.20:11434');
@@ -96,13 +99,13 @@ test('warns about a non-local Ollama endpoint', async ({ page }) => {
   await expect(summary.getByText('Meeting text is sent to 192.168.1.20:11434')).toBeVisible();
 
   // Built-in needs no warning.
-  await summary.getByRole('combobox', { name: 'Provider' }).selectOption('builtin-ai');
+  await pick(page, summary.getByRole('combobox', { name: 'Provider' }), 'Built-in');
   await expect(summary.getByText(/^Meeting text is sent to/)).toHaveCount(0);
 });
 
 test('downloads a built-in summary model', async ({ page }) => {
   const summary = page.getByRole('region', { name: 'Summary model', exact: true });
-  await summary.getByRole('combobox', { name: 'Model' }).selectOption('qwen3.5:9b');
+  await pick(page, summary.getByRole('combobox', { name: 'Model' }), /^Qwen 3\.5 9B/);
   await summary.getByRole('button', { name: 'Download' }).click();
   await expect(summary.getByRole('progressbar')).toBeVisible();
   await expect(summary.getByText('Downloaded')).toBeVisible();

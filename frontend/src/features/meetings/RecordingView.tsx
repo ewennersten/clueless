@@ -110,14 +110,9 @@ export function RecordingView({ detail }: { detail: MeetingDetail }) {
             id="recording-language"
             className="w-full sm:w-56"
             value={language}
-            onChange={(e) => void changeLanguage(e.target.value)}
-          >
-            {languages.map((code) => (
-              <option key={code} value={code}>
-                {t(`languages.${code}`, { defaultValue: code })}
-              </option>
-            ))}
-          </Select>
+            onValueChange={(code) => void changeLanguage(code)}
+            options={languages.map((code) => ({ value: code, label: t(`languages.${code}`, { defaultValue: code }) }))}
+          />
         </Field>
 
         <Field label={t('settings.recording.microphone')} htmlFor="recording-mic">

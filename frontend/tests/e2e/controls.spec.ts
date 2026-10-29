@@ -1,0 +1,85 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { pick } from './helpers';
+
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  (page as unknown as { __errors: string[] }).__errors = errors;
+  await page.goto('/?mock=reset');
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+});
+
+test.afterEach(async ({ page }) => {
+  expect((page as unknown as { __errors: string[] }).__errors, 'uncaught page errors').toEqual([]);
+});
+
+async function settings(page: Page) {
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+}
+
+test('select opens with the keyboard and type-ahead picks', async ({ page }) => {
+  await settings(page);
+  const language = page.getByRole('combobox', { name: 'Language', exact: true });
+  await expect(language).toHaveText('English');
+  await language.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('option', { name: 'English' })).toBeFocused();
+  await page.keyboard.type('Sv');
+  // Radix moves the focus on a timer; Enter right away (faster than a person types) would still pick English.
+  await expect(page.getByRole('option', { name: 'Svenska' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Språk', exact: true })).toHaveText('Svenska');
+  await expect(page.getByRole('link', { name: 'Alla uppgifter' })).toBeVisible();
+});
+
+test('escape closes without changing the value', async ({ page }) => {
+  await settings(page);
+  const language = page.getByRole('combobox', { name: 'Language', exact: true });
+  await language.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(language).toHaveText('English');
+  await expect(language).toBeFocused();
+  await expect(page.getByRole('link', { name: 'All tasks' })).toBeVisible();
+});
+
+test('an empty-value option is chosen and saved', async ({ page }) => {
+  await settings(page);
+  const mic = page.getByRole('region', { name: 'Recording', exact: true }).getByRole('combobox', { name: 'Microphone' });
+  await pick(page, mic, 'Jabra Evolve2 65');
+  await expect(mic).toHaveText('Jabra Evolve2 65');
+  await pick(page, mic, 'System default');
+  await expect(mic).toHaveText('System default');
+  await page.reload();
+  await expect(mic).toHaveText('System default');
+});
+
+test('select inside a dialog chooses without closing it', async ({ page }) => {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  await page.getByRole('button', { name: 'Board settings' }).click();
+  await page.getByRole('region', { name: 'Board settings' }).getByRole('button', { name: 'Delete Backlog' }).click();
+  const popover = page.getByRole('dialog');
+  const moveTo = popover.getByRole('combobox', { name: /^Move its \d+ tasks? to$/ });
+  await pick(page, moveTo, 'Done');
+  await expect(moveTo).toHaveText('Done');
+  await expect(popover).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Board settings' })).toBeVisible();
+});
+
+test('the mic picker reloads the devices when it opens', async ({ page }) => {
+  await page.getByRole('link', { name: 'Meetings', exact: true }).click();
+  const mic = page.getByRole('combobox', { name: 'Microphone' });
+  await expect(mic).toHaveText('System default');
+  // A headset plugged in after the page loaded.
+  await page.evaluate(() => {
+    (window as unknown as { __cluelessMockPlugged: unknown }).__cluelessMockPlugged = [{ name: 'AirPods Pro', device_type: 'Input' }];
+  });
+  await pick(page, mic, 'AirPods Pro');
+  await expect(mic).toHaveText('AirPods Pro');
+});

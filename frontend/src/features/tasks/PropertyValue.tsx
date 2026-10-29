@@ -121,14 +121,12 @@ export function PropertyValueEditor({
   switch (property.type) {
     case 'select':
       return (
-        <Select id={id} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value || null)}>
-          <option value="">{t('common.none')}</option>
-          {property.options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </Select>
+        <Select
+          id={id}
+          value={typeof value === 'string' ? value : ''}
+          onValueChange={(next) => onChange(next || null)}
+          options={[{ value: '', label: t('common.none') }, ...property.options.map((o) => ({ value: o.id, label: o.label }))]}
+        />
       );
     case 'multi_select': {
       const selected = Array.isArray(value) ? (value as string[]) : [];
@@ -200,14 +198,12 @@ export function PropertyValueEditor({
       );
     case 'person':
       return (
-        <Select id={id} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value || null)}>
-          <option value="">{t('common.none')}</option>
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {personName(p, t('people.me'))}
-            </option>
-          ))}
-        </Select>
+        <Select
+          id={id}
+          value={typeof value === 'string' ? value : ''}
+          onValueChange={(next) => onChange(next || null)}
+          options={[{ value: '', label: t('common.none') }, ...people.map((p) => ({ value: p.id, label: personName(p, t('people.me')) }))]}
+        />
       );
     case 'url':
     case 'text':

@@ -119,15 +119,14 @@ export function ModelSettings() {
                 percent={downloads.progress[name]}
                 onDownload={() => download(name)}
               >
-                <Select aria-label={text} className="w-64" value={name} onChange={(e) => void choose(slot, role, e.target.value)}>
-                  {/* A model that has left the catalog stays visible rather than the select jumping to another one. */}
-                  {!options.some((m) => m.name === name) && <option value={name}>{name}</option>}
-                  {options.map((m) => (
-                    <option key={m.name} value={m.name}>
-                      {m.name}
-                    </option>
-                  ))}
-                </Select>
+                <Select
+                  aria-label={text}
+                  className="w-64"
+                  value={name}
+                  onValueChange={(next) => void choose(slot, role, next)}
+                  // A model that has left the catalog stays visible rather than the select jumping to another one.
+                  options={[...(options.some((m) => m.name === name) ? [] : [name]), ...options.map((m) => m.name)].map((n) => ({ value: n, label: n }))}
+                />
               </Row>
             );
           })}

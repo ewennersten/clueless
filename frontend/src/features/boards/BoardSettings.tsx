@@ -141,13 +141,7 @@ function ColumnRow({ column, view, count }: { column: Column; view: BoardView; c
                 <label htmlFor={`delete-${column.id}`} className={LABEL}>
                   {t('board.deleteMoveTo', { count })}
                 </label>
-                <Select id={`delete-${column.id}`} value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
-                  {others.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
+                <Select id={`delete-${column.id}`} value={moveTo} onValueChange={setMoveTo} options={others.map((c) => ({ value: c.id, label: c.name }))} />
               </>
             )}
             <Button variant="danger" size="sm" onClick={() => mutate(() => clueless.columns.delete(column.id, count > 0 ? moveTo : null))}>

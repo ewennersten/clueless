@@ -135,11 +135,12 @@ export function SummarySettings() {
               id="summary-provider"
               className="w-full sm:w-72"
               value={config.provider}
-              onChange={(e) => void save({ ...config, provider: e.target.value as SummaryProvider, model: '' })}
-            >
-              <option value="builtin-ai">{t('settings.summary.builtin')}</option>
-              <option value="ollama">{t('settings.summary.ollama')}</option>
-            </Select>
+              onValueChange={(provider) => void save({ ...config, provider: provider as SummaryProvider, model: '' })}
+              options={[
+                { value: 'builtin-ai', label: t('settings.summary.builtin') },
+                { value: 'ollama', label: t('settings.summary.ollama') },
+              ]}
+            />
           </Field>
 
           {config.provider === 'ollama' && (
@@ -174,26 +175,17 @@ export function SummarySettings() {
                 id="summary-model"
                 className="w-full sm:w-72"
                 value={config.model}
-                onChange={(e) => void save({ ...config, model: e.target.value })}
-              >
-                {!config.model && <option value="">{t('settings.summary.chooseModel')}</option>}
-                {config.provider === 'builtin-ai' &&
-                  builtin.map((m) => (
-                    <option key={m.name} value={m.name}>
-                      {m.display_name} · {t('settings.models.size', { mb: m.size_mb })}
-                    </option>
-                  ))}
-                {config.provider === 'ollama' && (
-                  <>
-                    {config.model && !ollamaModels.some((m) => m.name === config.model) && <option value={config.model}>{config.model}</option>}
-                    {ollamaModels.map((m) => (
-                      <option key={m.name} value={m.name}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </>
-                )}
-              </Select>
+                onValueChange={(model) => void save({ ...config, model })}
+                options={[
+                  ...(!config.model ? [{ value: '', label: t('settings.summary.chooseModel') }] : []),
+                  ...(config.provider === 'builtin-ai'
+                    ? builtin.map((m) => ({ value: m.name, label: `${m.display_name} · ${t('settings.models.size', { mb: m.size_mb })}` }))
+                    : [
+                        ...(config.model && !ollamaModels.some((m) => m.name === config.model) ? [{ value: config.model, label: config.model }] : []),
+                        ...ollamaModels.map((m) => ({ value: m.name, label: m.name })),
+                      ]),
+                ]}
+              />
               {config.provider === 'builtin-ai' && selected && (
                 <DownloadStatus
                   downloaded={selected.status.type === 'available'}

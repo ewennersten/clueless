@@ -134,6 +134,14 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
     },
   },
   {
+    name: '16b-dropdown',
+    go: async (page) => {
+      await open(page, '/settings?mock=reset');
+      await page.getByRole('region', { name: 'Recording', exact: true }).getByRole('combobox', { name: 'Microphone' }).click();
+      await expect(page.getByRole('listbox')).toBeVisible();
+    },
+  },
+  {
     name: '17-inbox',
     go: async (page) => {
       await open(page, '/inbox?mock=reset');

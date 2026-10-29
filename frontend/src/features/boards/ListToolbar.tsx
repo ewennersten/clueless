@@ -142,23 +142,19 @@ export function ListToolbar({
                 aria-label={t('list.sortField')}
                 className="min-w-0 flex-1"
                 value={s.field}
-                onChange={(e) => setSort(settings.sort.map((x, i) => (i === index ? { ...x, field: e.target.value } : x)))}
-              >
-                {fields.map((f) => (
-                  <option key={f.key} value={f.key}>
-                    {labelOf(f)}
-                  </option>
-                ))}
-              </Select>
+                onValueChange={(key) => setSort(settings.sort.map((x, i) => (i === index ? { ...x, field: key } : x)))}
+                options={fields.map((f) => ({ value: f.key, label: labelOf(f) }))}
+              />
               {field && (
                 <Select
                   aria-label={t('list.sortDirection')}
                   value={s.descending ? 'desc' : 'asc'}
-                  onChange={(e) => setSort(settings.sort.map((x, i) => (i === index ? { ...x, descending: e.target.value === 'desc' } : x)))}
-                >
-                  <option value="asc">{dir(field, false)}</option>
-                  <option value="desc">{dir(field, true)}</option>
-                </Select>
+                  onValueChange={(next) => setSort(settings.sort.map((x, i) => (i === index ? { ...x, descending: next === 'desc' } : x)))}
+                  options={[
+                    { value: 'asc', label: dir(field, false) },
+                    { value: 'desc', label: dir(field, true) },
+                  ]}
+                />
               )}
               <button
                 type="button"
@@ -333,28 +329,20 @@ function FilterEditor({
       <Select
         aria-label={t('list.filterField')}
         value={fieldKey}
-        onChange={(e) => {
-          const next = fields.find((f) => f.key === e.target.value) ?? fields[0];
+        onValueChange={(key) => {
+          const next = fields.find((f) => f.key === key) ?? fields[0];
           setFieldKey(next.key);
           setOp(opsFor(next.kind)[0]);
           setValue(next.kind === 'checkbox' || next.kind === 'completed' ? true : null);
         }}
-      >
-        {fields
-          .filter((f) => f.kind !== 'boards' || view.cards.length > 0)
-          .map((f) => (
-            <option key={f.key} value={f.key}>
-              {labelOf(f)}
-            </option>
-          ))}
-      </Select>
-      <Select aria-label={t('list.filterOp')} value={op} onChange={(e) => setOp(e.target.value as FilterOp)}>
-        {opsFor(field.kind).map((o) => (
-          <option key={o} value={o}>
-            {opLabel(field, o)}
-          </option>
-        ))}
-      </Select>
+        options={fields.filter((f) => f.kind !== 'boards' || view.cards.length > 0).map((f) => ({ value: f.key, label: labelOf(f) }))}
+      />
+      <Select
+        aria-label={t('list.filterOp')}
+        value={op}
+        onValueChange={(next) => setOp(next as FilterOp)}
+        options={opsFor(field.kind).map((o) => ({ value: o, label: opLabel(field, o) }))}
+      />
       {needsValue &&
         (choices ? (
           <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto" role="group" aria-label={t('list.filterValue')}>
@@ -371,10 +359,15 @@ function FilterEditor({
             ))}
           </div>
         ) : field.kind === 'checkbox' || field.kind === 'completed' ? (
-          <Select aria-label={t('list.filterValue')} value={value ? 'yes' : 'no'} onChange={(e) => setValue(e.target.value === 'yes')}>
-            <option value="yes">{t('list.checked')}</option>
-            <option value="no">{t('list.notChecked')}</option>
-          </Select>
+          <Select
+            aria-label={t('list.filterValue')}
+            value={value ? 'yes' : 'no'}
+            onValueChange={(next) => setValue(next === 'yes')}
+            options={[
+              { value: 'yes', label: t('list.checked') },
+              { value: 'no', label: t('list.notChecked') },
+            ]}
+          />
         ) : (
           <input
             aria-label={t('list.filterValue')}

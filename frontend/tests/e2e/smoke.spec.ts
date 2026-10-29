@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { pick } from './helpers';
+
 /**
  * Drag with real pointer moves so dnd-kit's PointerSensor activates. Drops on the
  * target's center, or at `at` (relative to its top left).
@@ -225,15 +227,15 @@ test('list view: inline edits, sort, filter and grouping are saved per board', a
   // Sort by priority, highest first.
   await page.getByRole('button', { name: 'Sort', exact: true }).click();
   await page.getByRole('button', { name: 'Add sort' }).click();
-  await page.getByLabel('Sort by').selectOption({ label: 'Priority' });
-  await page.getByLabel('Direction').selectOption('desc');
+  await pick(page, page.getByLabel('Sort by'), 'Priority');
+  await pick(page, page.getByLabel('Direction'), 'highest first');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Sort: Priority, highest first' })).toBeVisible();
 
   // Filter: priority is not Low.
   await page.getByRole('button', { name: 'Filter', exact: true }).click();
-  await page.getByLabel('Field').selectOption({ label: 'Priority' });
-  await page.getByLabel('Condition').selectOption('isNot');
+  await pick(page, page.getByLabel('Field'), 'Priority');
+  await pick(page, page.getByLabel('Condition'), 'is not');
   await page.getByRole('group', { name: 'Value' }).getByLabel('Low').check();
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(page.getByRole('button', { name: 'Remove filter: Priority is not Low' })).toBeVisible();
@@ -469,7 +471,7 @@ test('folder tabs switch boards, by click and with the keyboard', async ({ page 
 
 test('switching the language to Swedish', async ({ page }) => {
   await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByRole('combobox', { name: 'Language', exact: true }).selectOption('sv');
+  await pick(page, page.getByRole('combobox', { name: 'Language', exact: true }), 'Svenska');
   await expect(page.getByRole('link', { name: 'Alla uppgifter' })).toBeVisible();
   await page.getByRole('link', { name: 'Alla uppgifter' }).click();
   await expect(page.getByRole('heading', { name: 'Alla uppgifter' })).toBeVisible();

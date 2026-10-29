@@ -13,14 +13,9 @@ export function LanguageSettings() {
       <Select
         aria-label={t('settings.language')}
         value={i18n.language}
-        onChange={(e) => isLanguage(e.target.value) && void setLanguage(e.target.value)}
-      >
-        {SUPPORTED_LANGUAGES.map((lang) => (
-          <option key={lang} value={lang}>
-            {t(`languages.${lang}`)}
-          </option>
-        ))}
-      </Select>
+        onValueChange={(lang) => isLanguage(lang) && void setLanguage(lang)}
+        options={SUPPORTED_LANGUAGES.map((lang) => ({ value: lang, label: t(`languages.${lang}`) }))}
+      />
     </Section>
   );
 }

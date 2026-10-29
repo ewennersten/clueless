@@ -213,13 +213,7 @@ export function ColumnMenu({
                 <label htmlFor={`move-${column.id}`} className="text-[12px] font-semibold text-fg-muted">
                   {t('board.deleteMoveTo', { count: cardCount })}
                 </label>
-                <Select id={`move-${column.id}`} value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
-                  {others.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
+                <Select id={`move-${column.id}`} value={moveTo} onValueChange={setMoveTo} options={others.map((c) => ({ value: c.id, label: c.name }))} />
                 <Button
                   variant="danger"
                   size="sm"
