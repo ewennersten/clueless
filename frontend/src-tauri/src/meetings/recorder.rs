@@ -390,6 +390,8 @@ impl<C: Capture> Recorder<C> {
     /// the status and the preference stay as they were. Errors: `not_recording`,
     /// `mic_unavailable`, `mic_switch_busy`.
     pub async fn switch_mic(&self, device: Option<String>) -> Result<RecordingStatus, CommandError> {
+        // Blank is the system default too, and is stored as `None`.
+        let device = device.filter(|d| !d.trim().is_empty());
         let meeting_id = self.active.lock().await.as_ref().ok_or_else(not_recording)?.meeting_id.clone();
         // Not under `active`: a slow device must not hold up stop or pause.
         let opened = self.capture.switch_mic(device.clone()).await?;
@@ -403,6 +405,15 @@ impl<C: Capture> Recorder<C> {
         let status = running.status();
         self.publish(status.clone());
         Ok(status)
+    }
+
+    /// The disconnect fallback opened `device` ("Name (input)"): the status follows;
+    /// the preference stays the user's choice. Does nothing when idle.
+    pub async fn follow_mic(&self, device: String) {
+        if let Some(running) = self.active.lock().await.as_mut() {
+            running.mic_device = Some(device);
+            self.publish(running.status());
+        }
     }
 }
 
@@ -534,6 +545,13 @@ pub async fn set_paused<R: Runtime>(app: &AppHandle<R>, paused: bool) -> Result<
 
 pub async fn switch_mic<R: Runtime>(app: &AppHandle<R>, device: Option<String>) -> Result<RecordingStatus, CommandError> {
     recorder(app)?.recorder.switch_mic(device).await
+}
+
+/// See [`Recorder::follow_mic`].
+pub async fn follow_mic<R: Runtime>(app: &AppHandle<R>, device: String) {
+    if let Ok(state) = recorder(app) {
+        state.recorder.follow_mic(device).await;
+    }
 }
 
 pub async fn reanalyze<R: Runtime>(app: &AppHandle<R>, id: String) -> Result<(), CommandError> {
@@ -861,6 +879,27 @@ mod tests {
         assert_eq!(s.recorder.switch_mic(Some(JABRA.into())).await.unwrap_err().code, "mic_switch_busy");
         assert_eq!(s.fake.switches.lock().unwrap().len(), 1, "not retried");
         assert_eq!(s.recorder.status().mic_device.as_deref(), Some(DEFAULT_MIC));
+    }
+
+    #[tokio::test]
+    async fn blank_device_is_the_system_default() {
+        let s = setup().await;
+        s.recorder.start(&s.store, &MeetingPrefs::default(), None, none_missing).await.unwrap();
+        let status = s.recorder.switch_mic(Some("  ".into())).await.unwrap();
+        assert_eq!(status.mic_device.as_deref(), Some(DEFAULT_MIC));
+        assert_eq!(*s.fake.switches.lock().unwrap(), vec![None]);
+        assert_eq!(*s.fake.saved.lock().unwrap(), vec![None], "saved as the system default, not \"\"");
+    }
+
+    #[tokio::test]
+    async fn status_follows_the_disconnect_fallback() {
+        let s = setup().await;
+        s.recorder.follow_mic(JABRA.into()).await;
+        assert_eq!(s.recorder.status(), RecordingStatus::default(), "idle: nothing to follow");
+        s.recorder.start(&s.store, &MeetingPrefs::default(), None, none_missing).await.unwrap();
+        s.recorder.follow_mic(JABRA.into()).await;
+        assert_eq!(s.recorder.status().mic_device.as_deref(), Some(JABRA));
+        assert!(s.fake.saved.lock().unwrap().is_empty(), "a fallback is not the user's choice");
     }
 
     #[tokio::test]

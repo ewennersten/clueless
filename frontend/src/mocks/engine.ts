@@ -2103,11 +2103,12 @@ export function commands(e: Engine): CommandImpl {
 
     recording_status: () => out(db.recording),
 
-    // As Recorder::switch_mic: `null` opens the system default; the choice becomes the preference.
+    // As Recorder::switch_mic: `null` or blank opens the system default; the choice becomes the preference.
     recording_switch_mic: ({ device }) => {
       if (db.recording.meetingId === null) fail('not_recording', 'no recording is running');
-      db.recording.micDevice = device ?? MOCK_DEFAULT_MIC;
-      mockDevicePrefs.current = { ...mockDevicePrefs.current, preferred_mic_device: device };
+      const chosen = device?.trim() ? device : null;
+      db.recording.micDevice = chosen ?? MOCK_DEFAULT_MIC;
+      mockDevicePrefs.current = { ...mockDevicePrefs.current, preferred_mic_device: chosen };
       return out(db.recording);
     },
 

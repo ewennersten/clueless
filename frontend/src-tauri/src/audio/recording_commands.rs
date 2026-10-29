@@ -502,7 +502,7 @@ pub async fn switch_mic<R: Runtime>(app: &AppHandle<R>, device: Option<String>) 
     let _guard = SwapGuard::take()
         .ok_or_else(|| swap_error("mic_switch_busy", "the microphone is already being switched"))?;
     let unavailable = |e: String| swap_error("mic_unavailable", e);
-    let target = match device {
+    let target = match device.filter(|d| !d.trim().is_empty()) {
         Some(name) => parse_audio_device(&name).map_err(|e| unavailable(e.to_string()))?,
         None => default_input_device().map_err(|e| unavailable(e.to_string()))?,
     };
@@ -562,13 +562,9 @@ async fn perform_mic_hot_swap_task<R: Runtime>(
                     Ok(())
                 }
                 Err(e) => {
+                    // Reported by the caller: the fallback emits `mic-swap-failed`,
+                    // the user's switch returns its command error.
                     error!("[HOT_SWAP] Mic swap failed after retry: {}", e);
-                    if session_live(session) {
-                        let _ = app.emit("mic-swap-failed", serde_json::json!({
-                            "error": e,
-                            "device_name": new_device_name
-                        }));
-                    }
                     Err(e)
                 }
             }
@@ -900,8 +896,8 @@ async fn trigger_mic_fallback_to_default<R: Runtime>(
     }
 
     // perform_mic_hot_swap_task performs its own retry-once logic on failure
-    // and emits the mic-device-switched / mic-swap-failed events, so we can
-    // just delegate here. It does NOT touch MIC_SWAP_IN_PROGRESS internally.
+    // and emits mic-device-switched; a failure is reported here. It does NOT
+    // touch MIC_SWAP_IN_PROGRESS internally.
     match perform_mic_hot_swap_task(fallback_name.clone(), &session, app.clone()).await {
         Ok(()) => {
             info!(
@@ -909,12 +905,18 @@ async fn trigger_mic_fallback_to_default<R: Runtime>(
                 fallback_name
             );
             MIC_FALLBACK_FAILED_ATTEMPTS.store(0, Ordering::SeqCst);
+            let opened = super::AudioDevice::new(fallback_name, super::DeviceType::Input).to_string();
+            crate::meetings::recorder::follow_mic(&app, opened).await;
         }
         Err(e) => {
             error!("[MIC_FALLBACK] Fallback swap failed: {}", e);
             if !session_live(&session) {
                 return;
             }
+            let _ = app.emit("mic-swap-failed", serde_json::json!({
+                "error": e,
+                "device_name": fallback_name
+            }));
             let n = MIC_FALLBACK_FAILED_ATTEMPTS.fetch_add(1, Ordering::SeqCst) + 1;
             if n == MAX_MIC_FALLBACK_ATTEMPTS {
                 let _ = app.emit(

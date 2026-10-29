@@ -492,6 +492,7 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   check(c.recording_status({}).paused, 'pause sets the paused flag');
   const switched = c.recording_switch_mic({ device: 'Jabra Evolve2 65 (input)' });
   check(switched.paused && switched.micDevice === 'Jabra Evolve2 65 (input)', 'a mic switch keeps the pause');
+  check(c.recording_switch_mic({ device: '' }).micDevice !== '', 'a blank device is the system default');
   check(c.recording_switch_mic({ device: null }).micDevice !== null, 'the system default opens a mic');
   expectCode(() => c.meeting_reanalyze({ id: rec.id }), 'busy');
   c.recording_stop({});
