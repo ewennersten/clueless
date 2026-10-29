@@ -129,6 +129,7 @@ export interface CluelessCommands {
   recording_pause: Cmd<Record<string, never>, null>;
   recording_resume: Cmd<Record<string, never>, null>;
   recording_status: Cmd<Record<string, never>, RecordingStatus>;
+  recording_switch_mic: Cmd<{ device: string | null }, RecordingStatus>;
   meeting_reanalyze: Cmd<Id, null>;
   // suggestions (the inbox); `meetingId: null` lists every meeting
   suggestions_list: Cmd<{ meetingId: string | null }, Suggestion[]>;
@@ -161,7 +162,8 @@ export const COMMAND_NAMES = [
   'comment_add', 'comment_update', 'comment_delete',
   'people_list', 'person_get_me', 'person_create', 'person_update', 'person_delete',
   'meetings_list', 'meeting_get', 'meeting_update', 'speaker_assign', 'meeting_delete', 'meetings_search',
-  'recording_start', 'recording_stop', 'recording_pause', 'recording_resume', 'recording_status', 'meeting_reanalyze',
+  'recording_start', 'recording_stop', 'recording_pause', 'recording_resume', 'recording_status', 'recording_switch_mic',
+  'meeting_reanalyze',
   'suggestions_list', 'suggestion_update', 'suggestion_accept', 'suggestion_dismiss', 'suggestion_restore', 'suggestions_accept_all', 'inbox_count',
   'activity_for_task', 'search_tasks',
 ] as const satisfies readonly CommandName[];
@@ -282,6 +284,11 @@ export const clueless = {
     pause: () => call('recording_pause', {}),
     resume: () => call('recording_resume', {}),
     status: () => call('recording_status', {}),
+    /**
+     * Record from `device` ("Name (input)"; `null` = the system default) and keep it as the
+     * preferred mic. Errors: `not_recording`, `mic_unavailable`, `mic_switch_busy`.
+     */
+    switchMic: (device: string | null) => call('recording_switch_mic', { device }),
   },
   suggestions: {
     /** Pending suggestions, newest meeting first; `null` lists every meeting. */

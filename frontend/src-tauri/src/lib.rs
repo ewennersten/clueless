@@ -268,6 +268,7 @@ pub fn run() {
             meetings::commands::recording_pause,
             meetings::commands::recording_resume,
             meetings::commands::recording_status,
+            meetings::commands::recording_switch_mic,
             meetings::commands::meeting_reanalyze,
             meetings::commands::summary_model_ready,
             clueless_commands::column_create,

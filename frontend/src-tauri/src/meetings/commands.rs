@@ -90,6 +90,14 @@ pub fn recording_status(app: AppHandle) -> RecordingStatus {
     recorder::status(&app)
 }
 
+/// Record from another microphone ("Name (input)"; `None` = the system default)
+/// and keep it as the preference. Errors: `not_recording`, `mic_unavailable`,
+/// `mic_switch_busy`.
+#[tauri::command]
+pub async fn recording_switch_mic(app: AppHandle, device: Option<String>) -> Result<RecordingStatus, CommandError> {
+    recorder::switch_mic(&app, device).await
+}
+
 /// False when no summary model is configured or the built-in one is not downloaded:
 /// the recording view warns that the analysis can't run (a desktop command, see
 /// `lib/desktop.ts`).
@@ -112,6 +120,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "recording_pause",
     "recording_resume",
     "recording_status",
+    "recording_switch_mic",
     "meeting_reanalyze",
     "meeting_delete",
     "suggestion_accept",

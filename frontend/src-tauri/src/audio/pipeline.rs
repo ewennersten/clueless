@@ -36,6 +36,7 @@ const VAD_REDEMPTION_TIME_MS: u32 = 500;
 /// so each channel is segmented and transcribed on its own.
 struct ChannelProcessor {
     channel: Channel,
+    input_rate: u32,
     /// `None` when the input already is 16 kHz.
     resampler: Option<FftFixedIn<f32>>,
     /// Input samples waiting for a full resampler chunk.
@@ -49,26 +50,43 @@ struct ChannelProcessor {
 
 impl ChannelProcessor {
     fn new(channel: Channel, input_rate: u32) -> Result<Self> {
-        let resampler = (input_rate != CHANNEL_SAMPLE_RATE)
-            .then(|| {
-                // 10 ms input chunks.
-                FftFixedIn::<f32>::new(input_rate as usize, CHANNEL_SAMPLE_RATE as usize, input_rate as usize / 100, 1, 1)
-            })
-            .transpose()?;
-        Ok(Self {
+        let mut processor = Self {
             channel,
-            skip: resampler.as_ref().map_or(0, |r| r.output_delay()),
-            resampler,
+            input_rate,
+            resampler: None,
             pending: Vec::new(),
+            skip: 0,
             vad: ContinuousVadProcessor::new(CHANNEL_SAMPLE_RATE, VAD_REDEMPTION_TIME_MS)?,
             offset_s: None,
-        })
+        };
+        processor.set_input_rate(input_rate)?;
+        Ok(processor)
     }
 
-    /// Resamples to 16 kHz, hands the result to the sink and the VAD, and returns
-    /// finished speech segments. `flush` drains the resampler and the VAD.
-    fn feed(&mut self, samples: &[f32], flush: bool, sink: &mut Option<AudioSink>) -> Result<Vec<SpeechSegment>> {
-        let resampled = self.resample(samples, flush)?;
+    /// A new resampler for `rate` (a mic switch can change it); the VAD is kept.
+    fn set_input_rate(&mut self, rate: u32) -> Result<()> {
+        self.resampler = (rate != CHANNEL_SAMPLE_RATE)
+            .then(|| {
+                // 10 ms input chunks.
+                FftFixedIn::<f32>::new(rate as usize, CHANNEL_SAMPLE_RATE as usize, rate as usize / 100, 1, 1)
+            })
+            .transpose()?;
+        self.skip = self.resampler.as_ref().map_or(0, |r| r.output_delay());
+        self.input_rate = rate;
+        Ok(())
+    }
+
+    /// Resamples `samples` (at `rate`) to 16 kHz, hands the result to the sink and
+    /// the VAD, and returns finished speech segments. `flush` drains the resampler
+    /// and the VAD.
+    fn feed(&mut self, samples: &[f32], rate: u32, flush: bool, sink: &mut Option<AudioSink>) -> Result<Vec<SpeechSegment>> {
+        let mut resampled = Vec::new();
+        if rate != self.input_rate {
+            // The old rate's leftovers first.
+            resampled = self.resample(&[], true)?;
+            self.set_input_rate(rate)?;
+        }
+        resampled.extend(self.resample(samples, flush)?);
         if let Some(sink) = sink.as_mut() {
             if !resampled.is_empty() {
                 sink(self.channel, &resampled);
@@ -684,14 +702,14 @@ impl AudioPipeline {
             DeviceType::Microphone => &mut self.mic,
             DeviceType::System => &mut self.system,
         };
-        let (samples, flush) = match chunk {
+        let (samples, rate, flush) = match chunk {
             Some(chunk) => {
                 channel.offset_s.get_or_insert(chunk.timestamp);
-                (&chunk.data[..], false)
+                (&chunk.data[..], chunk.sample_rate, false)
             }
-            None => (&[][..], true),
+            None => (&[][..], channel.input_rate, true),
         };
-        let segments = match channel.feed(samples, flush, &mut self.audio_sink) {
+        let segments = match channel.feed(samples, rate, flush, &mut self.audio_sink) {
             Ok(segments) => segments,
             Err(e) => {
                 warn!("⚠️ [{:?}] VAD/resample error: {}", device_type, e);
@@ -1022,5 +1040,59 @@ mod tests {
         for n in [mic_samples, sys_samples] {
             assert!((n as i64 - 32_000).abs() < 800, "sink got {n} samples, expected ~32000");
         }
+    }
+
+    /// After a mic switch the new device's chunks can come at another rate.
+    #[tokio::test]
+    async fn mic_channel_follows_a_new_sample_rate() {
+        use super::super::device_detection::InputDeviceKind;
+
+        let (_audio_tx, audio_rx) = mpsc::unbounded_channel();
+        let (transcription_tx, mut transcription_rx) = mpsc::unbounded_channel();
+        let sunk = Arc::new(std::sync::Mutex::new(0usize));
+        let sink_count = sunk.clone();
+        let sink: AudioSink = Box::new(move |_, samples| *sink_count.lock().unwrap() += samples.len());
+        let mut pipeline = AudioPipeline::new(
+            audio_rx,
+            transcription_tx,
+            RecordingState::new(),
+            0,
+            48000,
+            String::new(),
+            InputDeviceKind::Unknown,
+            String::new(),
+            InputDeviceKind::Unknown,
+            Some(sink),
+        )
+        .unwrap();
+
+        // 2 s of speech at 48 kHz, then 2 s at 16 kHz (10 ms chunks).
+        let mut chunk_id = 0;
+        for rate in [48000, 16000] {
+            *sunk.lock().unwrap() = 0;
+            for data in speech_like(2.0, rate).chunks(rate as usize / 100) {
+                let chunk = AudioChunk {
+                    data: data.to_vec(),
+                    sample_rate: rate,
+                    timestamp: chunk_id as f64 * 0.01,
+                    chunk_id,
+                    device_type: DeviceType::Microphone,
+                };
+                pipeline.feed(DeviceType::Microphone, Some(&chunk));
+                chunk_id += 1;
+            }
+            let n = *sunk.lock().unwrap();
+            assert!((n as f64 - 32_000.0).abs() <= 320.0, "{rate} Hz: sink got {n} samples, expected ~32000");
+        }
+        pipeline.feed(DeviceType::Microphone, None);
+
+        let mut chunks = Vec::new();
+        while let Ok(chunk) = transcription_rx.try_recv() {
+            chunks.push(chunk);
+        }
+        assert!(chunks.iter().all(|c| c.sample_rate == 16000));
+        // Speech runs to 4 s; at the old rate the 16 kHz half would shrink to a third (ending at ≈ 2.7 s).
+        let end = chunks.iter().map(|c| c.timestamp + c.data.len() as f64 / 16000.0).fold(0.0, f64::max);
+        assert!(end > 3.9, "transcribed speech ends at {end:.2} s, expected ~4 s");
     }
 }

@@ -1129,6 +1129,8 @@ impl Default for MeetingPrefs {
 }
 
 /// The running recording, if any. `started_at` is the meeting's start (ISO-8601).
+/// `mic_device` is the microphone being recorded, stored as "Name (input)" like the
+/// device preference; `None` when idle or recording without a microphone.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -1136,6 +1138,7 @@ pub struct RecordingStatus {
     pub meeting_id: Option<String>,
     pub paused: bool,
     pub started_at: Option<String>,
+    pub mic_device: Option<String>,
 }
 
 /// A downloadable model and whether it is on disk. `kind` is "live", "fine" or "diarization".

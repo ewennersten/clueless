@@ -11,7 +11,7 @@ import type { InvokeArgs, InvokeOptions } from 'tauri-real/core';
 import type { MeetingPrefs } from '@/bindings/MeetingPrefs';
 import type { ModelStatus } from '@/bindings/ModelStatus';
 import { invokeCluelessMock, isCluelessCommand } from '../clueless-mock';
-import { mockMeetingPrefs } from '../meeting-prefs';
+import { mockDevicePrefs, mockMeetingPrefs } from '../meeting-prefs';
 import { mockEmit } from './event';
 import { inTauri } from './runtime';
 
@@ -36,7 +36,6 @@ const BUILTIN_MODELS = [
 ];
 
 let summaryConfig = { provider: 'builtin-ai', model: 'gemma4:12b', whisperModel: '', ollamaEndpoint: null as string | null };
-let devicePrefs = { preferred_mic_device: null as string | null, preferred_system_device: null as string | null };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -107,11 +106,11 @@ const DESKTOP: Record<string, Stub> = {
     { name: 'External USB Microphone', device_type: 'Input' },
     { name: 'MacBook Pro Speakers', device_type: 'Output' },
   ],
-  get_recording_preferences: () => devicePrefs,
+  get_recording_preferences: () => mockDevicePrefs.current,
   // There is no tray in the browser.
   refresh_tray_menu: () => null,
   set_recording_preferences: (args) => {
-    devicePrefs = args.preferences as typeof devicePrefs;
+    mockDevicePrefs.current = args.preferences as typeof mockDevicePrefs.current;
     return null;
   },
 };

@@ -2,5 +2,7 @@
 
 /**
  * The running recording, if any. `started_at` is the meeting's start (ISO-8601).
+ * `mic_device` is the microphone being recorded, stored as "Name (input)" like the
+ * device preference; `None` when idle or recording without a microphone.
  */
-export type RecordingStatus = { meetingId: string | null, paused: boolean, startedAt: string | null, };
+export type RecordingStatus = { meetingId: string | null, paused: boolean, startedAt: string | null, micDevice: string | null, };

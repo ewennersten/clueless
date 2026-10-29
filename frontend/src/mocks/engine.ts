@@ -57,7 +57,7 @@ import type { TaskSummary } from '@/bindings/TaskSummary';
 import type { TranscriptQuality } from '@/bindings/TranscriptQuality';
 import { COLOR_KEYS } from '@/features/colors';
 import type { ArgsOf, CommandName, ResultOf } from '@/lib/api/clueless';
-import { mockMeetingPrefs } from './meeting-prefs';
+import { MOCK_DEFAULT_MIC, mockDevicePrefs, mockMeetingPrefs } from './meeting-prefs';
 
 // ---------------------------------------------------------------------------
 // Database shape
@@ -180,7 +180,7 @@ export function emptyDb(clock: Clock): MockDb {
     listSettings: {},
     cardSettings: {},
     taskCardFields: {},
-    recording: { meetingId: null, paused: false, startedAt: null },
+    recording: { meetingId: null, paused: false, startedAt: null, micDevice: null },
     analyses: {},
     people: [
       {
@@ -2029,7 +2029,7 @@ export function commands(e: Engine): CommandImpl {
         speakers: [],
         segments: [],
       });
-      db.recording = { meetingId: meeting.id, paused: false, startedAt: meeting.startedAt };
+      db.recording = { meetingId: meeting.id, paused: false, startedAt: meeting.startedAt, micDevice: mockDevicePrefs.current.preferred_mic_device ?? MOCK_DEFAULT_MIC };
       return out(meeting);
     },
 
@@ -2085,7 +2085,7 @@ export function commands(e: Engine): CommandImpl {
           ],
         });
       }
-      db.recording = { meetingId: null, paused: false, startedAt: null };
+      db.recording = { meetingId: null, paused: false, startedAt: null, micDevice: null };
       return null;
     },
 
@@ -2102,6 +2102,14 @@ export function commands(e: Engine): CommandImpl {
     },
 
     recording_status: () => out(db.recording),
+
+    // As Recorder::switch_mic: `null` opens the system default; the choice becomes the preference.
+    recording_switch_mic: ({ device }) => {
+      if (db.recording.meetingId === null) fail('not_recording', 'no recording is running');
+      db.recording.micDevice = device ?? MOCK_DEFAULT_MIC;
+      mockDevicePrefs.current = { ...mockDevicePrefs.current, preferred_mic_device: device };
+      return out(db.recording);
+    },
 
     // The browser has no queue: the canned analysis is applied again at once and the meeting stays ready.
     meeting_reanalyze: ({ id }) => {

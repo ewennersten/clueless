@@ -164,6 +164,7 @@ export const cluelessMockHandlers: Handlers = {
   recording_pause: (a) => mutate((c) => c.recording_pause(a)),
   recording_resume: (a) => mutate((c) => c.recording_resume(a)),
   recording_status: (a) => query((c) => c.recording_status(a)),
+  recording_switch_mic: (a) => mutate((c) => c.recording_switch_mic(a)),
   meeting_reanalyze: (a) => mutate((c) => c.meeting_reanalyze(a)),
   // suggestions
   suggestions_list: (a) => query((c) => c.suggestions_list(a)),
@@ -489,12 +490,16 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   expectCode(() => c.recording_start({ language: 'en' }), 'already_recording');
   c.recording_pause({});
   check(c.recording_status({}).paused, 'pause sets the paused flag');
+  const switched = c.recording_switch_mic({ device: 'Jabra Evolve2 65 (input)' });
+  check(switched.paused && switched.micDevice === 'Jabra Evolve2 65 (input)', 'a mic switch keeps the pause');
+  check(c.recording_switch_mic({ device: null }).micDevice !== null, 'the system default opens a mic');
   expectCode(() => c.meeting_reanalyze({ id: rec.id }), 'busy');
   c.recording_stop({});
   const stopped = c.meeting_get({ id: rec.id }).meeting;
   check(stopped.status === 'ready' && stopped.transcript === 'fine' && stopped.endedAt !== null, 'stop ends the meeting with a canned fine transcript');
   check(c.meeting_get({ id: rec.id }).segments.length === 3, 'stop adds three canned segments');
   check(c.recording_status({}).meetingId === null, 'stop clears the status');
+  expectCode(() => c.recording_switch_mic({ device: null }), 'not_recording');
   const canned = c.suggestions_list({ meetingId: rec.id });
   check(canned.length === 2 && canned.filter((s) => s.boardId !== null).length === 1, 'stop adds two canned suggestions, one with a board');
   check(canned.every((s) => s.assigneeSpeakerId !== null && s.quote.startMs !== null), 'the canned suggestions carry their speaker and a transcript quote');

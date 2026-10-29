@@ -7,7 +7,7 @@ import type { RecordingStatus } from '@/bindings/RecordingStatus';
 import { notifyDataChanged, useCluelessQuery, useMutate } from '@/features/data';
 import { clueless } from '@/lib/api/clueless';
 
-const IDLE: RecordingStatus = { meetingId: null, paused: false, startedAt: null };
+const IDLE: RecordingStatus = { meetingId: null, paused: false, startedAt: null, micDevice: null };
 
 /**
  * The running recording (refreshed on every data change, which the desktop events

@@ -170,18 +170,12 @@ fn resolve_mic_or_default<R: Runtime>(
     app: &AppHandle<R>,
     requested_name: Option<&str>,
 ) -> Option<Arc<super::AudioDevice>> {
-    use cpal::traits::{DeviceTrait, HostTrait};
-
     let requested_specific = requested_name.is_some();
 
     if let Some(name) = requested_name {
         match parse_audio_device(name) {
             Ok(device) => {
-                let exists = cpal::default_host()
-                    .input_devices()
-                    .map(|mut it| it.any(|d| d.name().map(|n| n == device.name).unwrap_or(false)))
-                    .unwrap_or(false);
-                if exists {
+                if input_device_enumerated(&device.name) {
                     info!("✅ Using requested microphone: '{}'", device.name);
                     return Some(Arc::new(device));
                 }
@@ -219,6 +213,15 @@ fn resolve_mic_or_default<R: Runtime>(
             None
         }
     }
+}
+
+/// Whether cpal currently lists an input device named `name` (without " (input)").
+fn input_device_enumerated(name: &str) -> bool {
+    use cpal::traits::{DeviceTrait, HostTrait};
+    cpal::default_host()
+        .input_devices()
+        .map(|mut it| it.any(|d| d.name().map(|n| n == name).unwrap_or(false)))
+        .unwrap_or(false)
 }
 
 /// System-audio analog of `resolve_mic_or_default`: `Some(name)` -> parse it,
@@ -290,7 +293,7 @@ async fn prepare_audio_for_recording(
 /// Load the live model, then capture the default (or preferred) devices and
 /// transcribe them live. Errors: `already_recording`, `mic_unavailable` (no
 /// microphone access), `recording_failed`.
-pub async fn start<R: Runtime>(app: AppHandle<R>, options: RecordingOptions) -> Result<(), CommandError> {
+pub async fn start<R: Runtime>(app: AppHandle<R>, options: RecordingOptions) -> Result<Option<String>, CommandError> {
     let RecordingOptions { live_model, audio_sink, updates } = options;
     let engine_lifecycle_guard = super::common::acquire_engine_lifecycle_lock().await;
 
@@ -334,6 +337,7 @@ pub async fn start<R: Runtime>(app: AppHandle<R>, options: RecordingOptions) -> 
     #[cfg(target_os = "macos")]
     let microphone_device = resolve_mic_or_default(&app, preferred_mic_name.as_deref());
 
+    let opened_mic = microphone_device.as_ref().map(|device| device.to_string());
     let mut manager = RecordingManager::new();
 
     let app_for_error = app.clone();
@@ -387,7 +391,7 @@ pub async fn start<R: Runtime>(app: AppHandle<R>, options: RecordingOptions) -> 
     *TRANSCRIPT_LISTENER_ID.lock().unwrap() = Some(listener_id);
 
     info!("✅ Recording started");
-    Ok(())
+    Ok(opened_mic)
 }
 
 /// Stop capture and return once every queued chunk is transcribed (its update
@@ -455,10 +459,69 @@ pub fn set_paused(paused: bool) -> Result<(), String> {
 // MIC HOT-SWAP (disconnect recovery)
 // ============================================================================
 
-// Guard against concurrent mic hot-swap tasks. Only used by the disconnect
-// fallback path (trigger_mic_fallback_to_default) — the "chase the new
-// default" auto-swap has been removed.
+// Guard against concurrent mic hot-swap tasks: the disconnect fallback
+// (trigger_mic_fallback_to_default) and the user's switch (switch_mic) — the
+// "chase the new default" auto-swap has been removed.
 static MIC_SWAP_IN_PROGRESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Holds MIC_SWAP_IN_PROGRESS; clears it on any return path (or panic) so the
+/// flag can't stay stuck.
+struct SwapGuard;
+impl SwapGuard {
+    /// `None` when a swap is already running.
+    fn take() -> Option<Self> {
+        // Never build a guard on failure: its Drop would clear the other swap's flag.
+        match MIC_SWAP_IN_PROGRESS.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => Some(SwapGuard),
+            Err(_) => None,
+        }
+    }
+}
+impl Drop for SwapGuard {
+    fn drop(&mut self) {
+        MIC_SWAP_IN_PROGRESS.store(false, Ordering::SeqCst);
+    }
+}
+
+fn swap_error(code: &str, message: impl Into<String>) -> CommandError {
+    CommandError { code: code.into(), message: message.into() }
+}
+
+/// The user's mid-recording mic switch: record from `device` ("Name (input)";
+/// `None` = the system default) in the same session and pipeline. Returns the
+/// opened mic as "Name (input)". Errors: `not_recording`, `mic_switch_busy` (a
+/// switch or the disconnect fallback is running), `mic_unavailable`.
+pub async fn switch_mic<R: Runtime>(app: &AppHandle<R>, device: Option<String>) -> Result<String, CommandError> {
+    let session = RECORDING_MANAGER
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|_| recording_live())
+        .map(|manager| manager.get_state().clone())
+        .ok_or_else(|| swap_error("not_recording", "no recording is running"))?;
+    let _guard = SwapGuard::take()
+        .ok_or_else(|| swap_error("mic_switch_busy", "the microphone is already being switched"))?;
+    let unavailable = |e: String| swap_error("mic_unavailable", e);
+    let target = match device {
+        Some(name) => parse_audio_device(&name).map_err(|e| unavailable(e.to_string()))?,
+        None => default_input_device().map_err(|e| unavailable(e.to_string()))?,
+    };
+    // The swap stops the current mic before opening the new one: check first.
+    if !input_device_enumerated(&target.name) {
+        return Err(unavailable(format!("'{}' is not connected", target.name)));
+    }
+    let previous = session.get_microphone_device();
+    if let Err(e) = perform_mic_hot_swap_task(target.name.clone(), &session, app.clone()).await {
+        // Don't leave the rest of the meeting without a mic.
+        if let Some(previous) = previous.filter(|_| session_live(&session)) {
+            if let Err(e) = perform_mic_hot_swap_task(previous.name.clone(), &session, app.clone()).await {
+                error!("[HOT_SWAP] Could not reopen '{}': {}", previous.name, e);
+            }
+        }
+        return Err(unavailable(e));
+    }
+    Ok(target.to_string())
+}
 
 // Bounded retry budget for the disconnect fallback (P1 #2). Counts COMPLETED
 // failed attempts; MIC_SWAP_IN_PROGRESS still prevents overlapping swaps.
@@ -681,26 +744,13 @@ async fn trigger_mic_fallback_to_default<R: Runtime>(
         return;
     }
 
-    if MIC_SWAP_IN_PROGRESS
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
+    let Some(_guard) = SwapGuard::take() else {
         info!(
             "[MIC_FALLBACK] Swap already in progress — skipping fallback for '{}'",
             disconnected_name
         );
         return;
-    }
-
-    // Guard that clears MIC_SWAP_IN_PROGRESS on any return path below so a
-    // panic or early return can't leave the flag stuck.
-    struct SwapGuard;
-    impl Drop for SwapGuard {
-        fn drop(&mut self) {
-            MIC_SWAP_IN_PROGRESS.store(false, Ordering::SeqCst);
-        }
-    }
-    let _guard = SwapGuard;
+    };
 
     info!(
         "[MIC_FALLBACK] Starting fallback from disconnected device '{}'",

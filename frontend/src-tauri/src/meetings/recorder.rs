@@ -39,15 +39,21 @@ pub const RECORDING_START_FAILED_EVENT: &str = "clueless://recording-start-faile
 pub trait Capture: Send + Sync + 'static {
     /// Load `live_model` and start both channels. `audio_sink` receives each channel's
     /// 16 kHz audio; `updates` receives every live transcript update until `stop` returns.
+    /// Returns the opened microphone ("Name (input)"), `None` without one.
     async fn start(
         &self,
         live_model: &str,
         audio_sink: Option<AudioSink>,
         updates: mpsc::UnboundedSender<TranscriptUpdate>,
-    ) -> Result<(), CommandError>;
+    ) -> Result<Option<String>, CommandError>;
     /// Stop capture; returns once every captured chunk is transcribed.
     async fn stop(&self);
     fn set_paused(&self, paused: bool) -> Result<(), String>;
+    /// Record from `device` (`None` = the system default) from now on; returns the
+    /// opened microphone. Errors: `not_recording`, `mic_unavailable`, `mic_switch_busy`.
+    async fn switch_mic(&self, device: Option<String>) -> Result<String, CommandError>;
+    /// Store `device` as the preferred microphone (the Settings preference).
+    async fn save_mic_preference(&self, device: Option<String>);
 }
 
 pub enum Notice {
@@ -176,6 +182,7 @@ struct Active {
     meeting_id: String,
     started_at: String,
     paused: bool,
+    mic_device: Option<String>,
     /// `None` when no audio is kept.
     audio: Option<SharedAudio>,
     writer: tokio::task::JoinHandle<()>,
@@ -188,6 +195,7 @@ impl Active {
             meeting_id: Some(self.meeting_id.clone()),
             paused: self.paused,
             started_at: Some(self.started_at.clone()),
+            mic_device: self.mic_device.clone(),
         }
     }
 }
@@ -295,7 +303,8 @@ impl<C: Capture> Recorder<C> {
             None
         };
         let (updates, received) = mpsc::unbounded_channel();
-        self.capture
+        let mic_device = self
+            .capture
             .start(live_model, audio.clone().map(audio_sink), updates)
             .await?;
         let (close, closed) = oneshot::channel();
@@ -310,6 +319,7 @@ impl<C: Capture> Recorder<C> {
             meeting_id: meeting.id.clone(),
             started_at: meeting.started_at.clone(),
             paused: false,
+            mic_device,
             audio,
             writer,
             close,
@@ -374,6 +384,26 @@ impl<C: Capture> Recorder<C> {
         self.publish(running.status());
         Ok(())
     }
+
+    /// Record from another microphone (`None` = the system default) in the same
+    /// meeting and audio file, and keep it as the preferred microphone. On an error
+    /// the status and the preference stay as they were. Errors: `not_recording`,
+    /// `mic_unavailable`, `mic_switch_busy`.
+    pub async fn switch_mic(&self, device: Option<String>) -> Result<RecordingStatus, CommandError> {
+        let meeting_id = self.active.lock().await.as_ref().ok_or_else(not_recording)?.meeting_id.clone();
+        // Not under `active`: a slow device must not hold up stop or pause.
+        let opened = self.capture.switch_mic(device.clone()).await?;
+        let mut active = self.active.lock().await;
+        let running = active
+            .as_mut()
+            .filter(|running| running.meeting_id == meeting_id)
+            .ok_or_else(not_recording)?;
+        self.capture.save_mic_preference(device).await;
+        running.mic_device = Some(opened);
+        let status = running.status();
+        self.publish(status.clone());
+        Ok(status)
+    }
 }
 
 fn open_audio(dir: &Path) -> std::io::Result<TempAudio> {
@@ -399,7 +429,7 @@ impl Capture for LiveCapture {
         live_model: &str,
         audio_sink: Option<AudioSink>,
         updates: mpsc::UnboundedSender<TranscriptUpdate>,
-    ) -> Result<(), CommandError> {
+    ) -> Result<Option<String>, CommandError> {
         let options = RecordingOptions { live_model: live_model.into(), audio_sink, updates };
         crate::audio::recording_commands::start(self.app.clone(), options).await
     }
@@ -410,6 +440,24 @@ impl Capture for LiveCapture {
 
     fn set_paused(&self, paused: bool) -> Result<(), String> {
         crate::audio::recording_commands::set_paused(paused)
+    }
+
+    async fn switch_mic(&self, device: Option<String>) -> Result<String, CommandError> {
+        crate::audio::recording_commands::switch_mic(&self.app, device).await
+    }
+
+    async fn save_mic_preference(&self, device: Option<String>) {
+        use crate::audio::recording_preferences::{load_recording_preferences, save_recording_preferences, RecordingPreferences};
+        let saved = match load_recording_preferences(&self.app).await {
+            Ok(prefs) => {
+                let prefs = RecordingPreferences { preferred_mic_device: device, ..prefs };
+                save_recording_preferences(&self.app, &prefs).await
+            }
+            Err(e) => Err(e),
+        };
+        if let Err(e) = saved {
+            log::warn!("the chosen microphone is not kept as the preference: {e}");
+        }
     }
 }
 
@@ -484,6 +532,10 @@ pub async fn set_paused<R: Runtime>(app: &AppHandle<R>, paused: bool) -> Result<
     recorder(app)?.recorder.set_paused(paused).await
 }
 
+pub async fn switch_mic<R: Runtime>(app: &AppHandle<R>, device: Option<String>) -> Result<RecordingStatus, CommandError> {
+    recorder(app)?.recorder.switch_mic(device).await
+}
+
 pub async fn reanalyze<R: Runtime>(app: &AppHandle<R>, id: String) -> Result<(), CommandError> {
     let store = store(app)?;
     recorder(app)?.recorder.reanalyze(&store, id).await
@@ -535,10 +587,20 @@ mod tests {
     /// Samples the fake capture writes to each channel at start.
     const SAMPLES: [f32; 3] = [0.25, -0.5, 1.0];
 
+    /// The mic the fake opens at start (and for a switch to the system default).
+    const DEFAULT_MIC: &str = "MacBook Pro Microphone (input)";
+
     #[derive(Default)]
     struct Fake {
         started: AtomicBool,
         updates: Mutex<Option<mpsc::UnboundedSender<TranscriptUpdate>>>,
+        sink: Mutex<Option<AudioSink>>,
+        /// Every `switch_mic` call.
+        switches: Mutex<Vec<Option<String>>>,
+        /// Returned by the next `switch_mic` instead of switching.
+        switch_error: Mutex<Option<CommandError>>,
+        /// Every saved mic preference.
+        saved: Mutex<Vec<Option<String>>>,
     }
 
     #[async_trait]
@@ -548,24 +610,42 @@ mod tests {
             _live_model: &str,
             audio_sink: Option<AudioSink>,
             updates: mpsc::UnboundedSender<TranscriptUpdate>,
-        ) -> Result<(), CommandError> {
+        ) -> Result<Option<String>, CommandError> {
             self.started.store(true, Ordering::SeqCst);
             if let Some(mut sink) = audio_sink {
                 sink(Channel::Mic, &SAMPLES);
                 sink(Channel::System, &SAMPLES);
+                *self.sink.lock().unwrap() = Some(sink);
             }
             // Arrives while recording; must be stored by the time stop returns.
             updates.send(update("mic", false)).unwrap();
             *self.updates.lock().unwrap() = Some(updates);
-            Ok(())
+            Ok(Some(DEFAULT_MIC.into()))
         }
 
         async fn stop(&self) {
             self.updates.lock().unwrap().take();
+            self.sink.lock().unwrap().take();
         }
 
         fn set_paused(&self, _paused: bool) -> Result<(), String> {
             Ok(())
+        }
+
+        async fn switch_mic(&self, device: Option<String>) -> Result<String, CommandError> {
+            self.switches.lock().unwrap().push(device.clone());
+            if let Some(e) = self.switch_error.lock().unwrap().take() {
+                return Err(e);
+            }
+            // The new mic's audio goes on in the same writer.
+            if let Some(sink) = self.sink.lock().unwrap().as_mut() {
+                sink(Channel::Mic, &SAMPLES);
+            }
+            Ok(device.unwrap_or_else(|| DEFAULT_MIC.into()))
+        }
+
+        async fn save_mic_preference(&self, device: Option<String>) {
+            self.saved.lock().unwrap().push(device);
         }
     }
 
@@ -728,6 +808,69 @@ mod tests {
         assert!(s.recorder.status().paused);
         s.recorder.set_paused(false).await.unwrap();
         assert!(!s.recorder.status().paused);
+    }
+
+    const JABRA: &str = "Jabra Evolve2 65 (input)";
+
+    #[tokio::test]
+    async fn switch_mic_keeps_the_meeting_and_writer() {
+        let s = setup().await;
+        let id = s.recorder.start(&s.store, &MeetingPrefs::default(), None, none_missing).await.unwrap().id;
+        assert_eq!(s.recorder.status().mic_device.as_deref(), Some(DEFAULT_MIC), "start reports the opened mic");
+
+        let status = s.recorder.switch_mic(Some(JABRA.into())).await.unwrap();
+        assert_eq!(status.meeting_id.as_deref(), Some(id.as_str()));
+        assert_eq!(status.mic_device.as_deref(), Some(JABRA));
+        assert_eq!(s.recorder.status(), status);
+        assert_eq!(*s.fake.switches.lock().unwrap(), vec![Some(JABRA.to_string())]);
+        assert_eq!(*s.fake.saved.lock().unwrap(), vec![Some(JABRA.to_string())]);
+        assert_eq!(s.store.meetings_list().await.unwrap().len(), 1);
+        let meeting = s.store.meeting_get(id.clone()).await.unwrap().meeting;
+        assert_eq!(meeting.status, MeetingStatus::Recording);
+
+        s.recorder.stop(&s.store).await.unwrap();
+        // One mic file holding the audio from before and after the switch: the writer was not re-created.
+        let dir = temp_audio::meeting_dir(&s.root, &id).unwrap();
+        assert_eq!(temp_audio::read_channel(&dir, Channel::Mic).unwrap(), Some([SAMPLES, SAMPLES].concat()));
+    }
+
+    #[tokio::test]
+    async fn switch_mic_when_idle_is_not_recording() {
+        let s = setup().await;
+        assert_eq!(s.recorder.switch_mic(None).await.unwrap_err().code, "not_recording");
+        assert!(s.fake.switches.lock().unwrap().is_empty());
+        assert!(s.fake.saved.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn failed_switch_keeps_the_current_mic() {
+        let s = setup().await;
+        s.recorder.start(&s.store, &MeetingPrefs::default(), None, none_missing).await.unwrap();
+        let before = s.recorder.status();
+        *s.fake.switch_error.lock().unwrap() = Some(error("mic_unavailable", "unplugged"));
+        assert_eq!(s.recorder.switch_mic(Some(JABRA.into())).await.unwrap_err().code, "mic_unavailable");
+        assert_eq!(s.recorder.status(), before);
+        assert!(s.fake.saved.lock().unwrap().is_empty(), "the preference is unchanged");
+    }
+
+    #[tokio::test]
+    async fn switch_while_fallback_runs_is_busy() {
+        let s = setup().await;
+        s.recorder.start(&s.store, &MeetingPrefs::default(), None, none_missing).await.unwrap();
+        *s.fake.switch_error.lock().unwrap() = Some(error("mic_switch_busy", "a switch is running"));
+        assert_eq!(s.recorder.switch_mic(Some(JABRA.into())).await.unwrap_err().code, "mic_switch_busy");
+        assert_eq!(s.fake.switches.lock().unwrap().len(), 1, "not retried");
+        assert_eq!(s.recorder.status().mic_device.as_deref(), Some(DEFAULT_MIC));
+    }
+
+    #[tokio::test]
+    async fn switch_while_paused_stays_paused() {
+        let s = setup().await;
+        s.recorder.start(&s.store, &MeetingPrefs::default(), None, none_missing).await.unwrap();
+        s.recorder.set_paused(true).await.unwrap();
+        let status = s.recorder.switch_mic(Some(JABRA.into())).await.unwrap();
+        assert!(status.paused);
+        assert_eq!(status.mic_device.as_deref(), Some(JABRA));
     }
 
     #[tokio::test]
