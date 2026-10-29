@@ -386,6 +386,7 @@
       "transcriptionError": "Direkttranskriberingen misslyckades. Några rader kan saknas.",
       "micRecoveryExhausted": "Mikrofonen försvann och gick inte att återfå. Stoppa och starta inspelningen igen.",
       "micSwapFailed": "Kunde inte byta till en annan mikrofon när enheten kopplades från.",
+      "micFellBack": "Mikrofonen kopplades bort — inspelningen fortsätter med {{device_name}}.",
       "transcriptionWarning": "En del av direkttranskriptet gick inte att transkribera."
     }
   },

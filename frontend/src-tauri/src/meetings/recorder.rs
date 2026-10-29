@@ -934,6 +934,7 @@ mod tests {
             "mic-unavailable",
             "transcription-error",
             "mic-swap-failed",
+            "mic-fell-back",
             "mic-recovery-exhausted",
             "transcription-warning",
         ] {

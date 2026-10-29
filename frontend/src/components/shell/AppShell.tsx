@@ -154,7 +154,9 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
     const stops = [
       // Capture trouble while recording, and a failed start from the tray or shortcut.
       ...Object.entries(CAPTURE_ERROR_EVENTS).map(([event, key]) => listen(event, () => toast.error(t(`meetings.capture.${key}`)))),
-      ...Object.entries(CAPTURE_WARNING_EVENTS).map(([event, key]) => listen(event, () => toast(t(`meetings.capture.${key}`)))),
+      ...Object.entries(CAPTURE_WARNING_EVENTS).map(([event, key]) =>
+        listen<Record<string, unknown>>(event, ({ payload }) => toast(t(`meetings.capture.${key}`, { ...payload }))),
+      ),
       listen<{ code: string; message: string }>(RECORDING_START_FAILED_EVENT, ({ payload }) =>
         toast.error(t(`errors.${payload.code}`, { defaultValue: t('errors.unknown') })),
       ),

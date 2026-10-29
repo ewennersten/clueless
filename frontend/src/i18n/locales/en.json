@@ -386,6 +386,7 @@
       "transcriptionError": "Live transcription failed. Some lines may be missing.",
       "micRecoveryExhausted": "The microphone was lost and couldn't be recovered. Stop and start the recording again.",
       "micSwapFailed": "Couldn't switch to another microphone after the device disconnected.",
+      "micFellBack": "The microphone was disconnected — recording continues with {{device_name}}.",
       "transcriptionWarning": "A part of the live transcript couldn't be transcribed."
     }
   },

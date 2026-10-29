@@ -19,6 +19,7 @@ export function useAudioDevices() {
       .then(([list, saved]) => {
         setDevices(list);
         setPrefs(saved);
+        setFailed(false);
       })
       .catch((e) => {
         console.error(e);

@@ -22,7 +22,7 @@ export const RECORDING_STATUS_EVENT = 'clueless://recording-status';
 /** A `CommandError` when a start from the tray or the shortcut failed (not `model_missing`, which opens Settings). */
 export const RECORDING_START_FAILED_EVENT = 'clueless://recording-start-failed';
 
-/** The audio pipeline's events while recording (names checked against Rust in recorder.rs), → i18n key under `meetings.capture`. */
+/** The audio pipeline's events while recording (names checked against Rust in recorder.rs), → i18n key under `meetings.capture`; the payload's fields are its params. */
 export const CAPTURE_ERROR_EVENTS: Record<string, string> = {
   'recording-error': 'recordingError',
   'mic-unavailable': 'micUnavailable',
@@ -31,6 +31,7 @@ export const CAPTURE_ERROR_EVENTS: Record<string, string> = {
 };
 export const CAPTURE_WARNING_EVENTS: Record<string, string> = {
   'mic-swap-failed': 'micSwapFailed',
+  'mic-fell-back': 'micFellBack',
   'transcription-warning': 'transcriptionWarning',
 };
 

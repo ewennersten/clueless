@@ -35,18 +35,20 @@ export function MicPicker({ mode, id, className = '' }: { mode: 'before' | 'duri
   const { inputs, prefs, failed, setMic, reload } = useAudioDevices();
   const { status } = useRecording();
   const mutate = useMutate();
-  const [switching, setSwitching] = useState(false);
+  // The choice while a switch runs (seconds on Bluetooth); null shows the open mic again.
+  const [pending, setPending] = useState<string | null>(null);
 
-  if (failed || !prefs) return null;
+  // `during` needs no saved prefs: DeviceOptions lists the open mic even if the device list failed.
+  if (mode === 'before' && (failed || !prefs)) return null;
 
-  const current = (mode === 'during' ? status.micDevice : prefs.preferred_mic_device) ?? null;
+  const current = (mode === 'during' ? status.micDevice : prefs?.preferred_mic_device) ?? null;
 
   const choose = async (value: string) => {
     if (mode === 'before') return setMic(value || null);
-    setSwitching(true);
+    setPending(value);
     // A failure toasts and leaves `status.micDevice` as it was, so the select snaps back.
     await mutate(() => clueless.recording.switchMic(value || null));
-    setSwitching(false);
+    setPending(null);
     reload();
   };
 
@@ -55,8 +57,8 @@ export function MicPicker({ mode, id, className = '' }: { mode: 'before' | 'duri
       id={id}
       aria-label={t('settings.recording.microphone')}
       className={className}
-      disabled={switching}
-      value={current ?? ''}
+      disabled={pending !== null}
+      value={pending ?? current ?? ''}
       // Focus covers the keyboard; a select that already has focus doesn't refire it, so the pointer reloads too.
       onFocus={reload}
       onPointerDown={reload}

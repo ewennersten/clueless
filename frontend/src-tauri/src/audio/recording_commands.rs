@@ -516,10 +516,14 @@ pub async fn switch_mic<R: Runtime>(app: &AppHandle<R>, device: Option<String>) 
         if let Some(previous) = previous.filter(|_| session_live(&session)) {
             if let Err(e) = perform_mic_hot_swap_task(previous.name.clone(), &session, app.clone()).await {
                 error!("[HOT_SWAP] Could not reopen '{}': {}", previous.name, e);
+                // The meeting goes on without a mic: say so, not just "couldn't be opened".
+                let _ = app.emit("mic-unavailable", serde_json::json!({}));
             }
         }
         return Err(unavailable(e));
     }
+    // A later disconnect of this mic gets a fresh fallback budget.
+    MIC_FALLBACK_FAILED_ATTEMPTS.store(0, Ordering::SeqCst);
     Ok(target.to_string())
 }
 
@@ -905,6 +909,8 @@ async fn trigger_mic_fallback_to_default<R: Runtime>(
                 fallback_name
             );
             MIC_FALLBACK_FAILED_ATTEMPTS.store(0, Ordering::SeqCst);
+            // Its own event: `mic-device-switched` also fires for the user's switch.
+            let _ = app.emit("mic-fell-back", serde_json::json!({ "device_name": fallback_name }));
             let opened = super::AudioDevice::new(fallback_name, super::DeviceType::Input).to_string();
             crate::meetings::recorder::follow_mic(&app, opened).await;
         }

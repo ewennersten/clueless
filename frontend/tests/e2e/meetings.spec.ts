@@ -353,10 +353,13 @@ test('switches microphone during a recording', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
   await expect(mic(page)).toHaveValue(BUILT_IN);
   const before = await page.getByRole('timer').textContent();
+  await page.evaluate(() => ((window as unknown as { __cluelessMockLatency: number }).__cluelessMockLatency = 400));
 
+  // While the switch runs, the select shows the new choice (disabled), not the old mic.
   await mic(page).selectOption({ label: 'Jabra Evolve2 65' });
-  await expect(mic(page)).toHaveValue(JABRA);
+  await expect(page.locator('#recording-mic:disabled')).toHaveValue(JABRA);
   await expect(mic(page)).toBeEnabled();
+  await expect(mic(page)).toHaveValue(JABRA);
   // The clock keeps running through the switch.
   await expect(page.getByRole('timer')).not.toHaveText(before ?? '');
 
@@ -366,12 +369,16 @@ test('switches microphone during a recording', async ({ page }) => {
 
 test('an unplugged microphone shows an error and keeps the current one', async ({ page }) => {
   await page.getByRole('button', { name: /Record/ }).click();
+  await expect(page.getByRole('timer')).toBeVisible(); // the recording view, not the Meetings page's picker
   await expect(mic(page)).toHaveValue(BUILT_IN);
   await page.evaluate((device) => {
-    (window as unknown as { __cluelessMockUnplugged: string }).__cluelessMockUnplugged = device;
+    const w = window as unknown as { __cluelessMockUnplugged: string; __cluelessMockLatency: number };
+    w.__cluelessMockUnplugged = device;
+    w.__cluelessMockLatency = 400;
   }, JABRA);
 
   await mic(page).selectOption({ label: 'Jabra Evolve2 65' });
+  await expect(page.locator('#recording-mic:disabled')).toHaveValue(JABRA);
   await expect(page.getByText("The microphone couldn't be opened")).toBeVisible();
   await expect(mic(page)).toHaveValue(BUILT_IN);
   await expect(mic(page)).toBeEnabled();
