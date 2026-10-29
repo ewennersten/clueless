@@ -63,7 +63,46 @@ export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
   return <input ref={ref} className={`${FIELD} ${className}`} {...props} />;
 });
 
-export type SelectOption = { value: string; label: string; disabled?: boolean };
+/**
+ * A native checkbox (so labels, forms and keyboard work unchanged; it is still an INPUT for
+ * the shortcut guard) drawn with tokens. `className` goes on the wrapper, e.g. for margins.
+ */
+export function Checkbox({
+  checked,
+  onCheckedChange,
+  className = '',
+  ...props
+}: { checked: boolean; onCheckedChange: (checked: boolean) => void } & Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'checked' | 'onChange'
+>) {
+  return (
+    <span className={`relative inline-flex h-4 w-4 shrink-0 ${className}`}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onCheckedChange(e.target.checked)}
+        className="peer h-4 w-4 cursor-pointer appearance-none rounded border border-line-strong bg-surface-2 hover:border-line-hover checked:border-brand checked:bg-brand disabled:cursor-not-allowed disabled:border-surface-3 disabled:bg-surface-1 disabled:checked:bg-surface-3"
+        {...props}
+      />
+      <Check
+        aria-hidden
+        strokeWidth={3}
+        className="pointer-events-none absolute inset-0 hidden h-4 w-4 p-[2px] text-brand-fg peer-checked:block peer-disabled:text-fg-disabled"
+      />
+    </span>
+  );
+}
+
+/** The native range input, restyled by `.slider` in globals.css. Same props as `<input type="range">`. */
+export const Slider = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>>(function Slider(
+  { className = '', ...props },
+  ref,
+) {
+  return <input ref={ref} type="range" className={`slider ${className}`} {...props} />;
+});
+
+export type SelectOption ={ value: string; label: string; disabled?: boolean };
 
 // Radix forbids "" as an item value; "" options ("System default", "None") go through this instead.
 const EMPTY = '__clueless_empty__';

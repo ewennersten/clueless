@@ -8,7 +8,7 @@ import type { Person } from '@/bindings/Person';
 import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import { swatchClass } from '@/features/colors';
-import { personName, Select, TextInput } from '@/features/ui';
+import { Checkbox, personName, Select, Slider, TextInput } from '@/features/ui';
 
 /** A solid option chip, as on cards and in list cells. */
 export const CHIP = 'inline-flex h-[18px] items-center whitespace-nowrap rounded-full px-[7px] text-[11px] font-[650]';
@@ -136,10 +136,9 @@ export function PropertyValueEditor({
             const on = selected.includes(o.id);
             return (
               <label key={o.id} className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs ${swatchClass(o.colorKey)}`}>
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={on}
-                  onChange={() => onChange(on ? selected.filter((s) => s !== o.id) : [...selected, o.id])}
+                  onCheckedChange={() => onChange(on ? selected.filter((s) => s !== o.id) : [...selected, o.id])}
                 />
                 {o.label}
               </label>
@@ -149,13 +148,12 @@ export function PropertyValueEditor({
       );
     }
     case 'checkbox':
-      return <input id={id} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
+      return <Checkbox id={id} checked={value === true} onCheckedChange={onChange} />;
     case 'slider':
       return (
         <div className="flex items-center gap-2">
-          <input
+          <Slider
             id={id}
-            type="range"
             min={cfg.min ?? 0}
             max={cfg.max ?? 10}
             step={cfg.step ?? 1}

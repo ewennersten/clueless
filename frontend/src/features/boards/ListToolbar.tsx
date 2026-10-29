@@ -11,7 +11,7 @@ import type { ListFilter } from '@/bindings/ListFilter';
 import type { ListSettings } from '@/bindings/ListSettings';
 import type { Person } from '@/bindings/Person';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
-import { Button, personName, Select } from '@/features/ui';
+import { Button, Checkbox, personName, Select } from '@/features/ui';
 
 import { groupable, opsFor, type Field, type FieldKind } from './listFields';
 
@@ -268,7 +268,7 @@ export function ListToolbar({
             .filter((f) => f.key !== 'title')
             .map((f) => (
               <label key={f.key} className="flex h-7 cursor-pointer items-center gap-2 rounded-input px-1.5 hover:bg-surface-3">
-                <input type="checkbox" className="accent-brand" checked={!settings.hidden.includes(f.key)} onChange={() => toggleHidden(f.key)} />
+                <Checkbox checked={!settings.hidden.includes(f.key)} onCheckedChange={() => toggleHidden(f.key)} />
                 {labelOf(f)}
               </label>
             ))}
@@ -348,11 +348,9 @@ function FilterEditor({
           <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto" role="group" aria-label={t('list.filterValue')}>
             {choices.map((c) => (
               <label key={c.id} className="flex h-7 cursor-pointer items-center gap-2 rounded-input px-1.5 hover:bg-surface-3">
-                <input
-                  type="checkbox"
-                  className="accent-brand"
+                <Checkbox
                   checked={ids.includes(c.id)}
-                  onChange={() => setValue(ids.includes(c.id) ? ids.filter((i) => i !== c.id) : [...ids, c.id])}
+                  onCheckedChange={() => setValue(ids.includes(c.id) ? ids.filter((i) => i !== c.id) : [...ids, c.id])}
                 />
                 {c.label}
               </label>

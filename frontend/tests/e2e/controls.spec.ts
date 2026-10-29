@@ -103,3 +103,54 @@ test('the mic picker reloads the devices when it opens', async ({ page }) => {
   await pick(page, mic, 'AirPods Pro');
   await expect(mic).toHaveText('AirPods Pro');
 });
+
+async function listView(page: Page) {
+  await page.getByRole('link', { name: 'Boards', exact: true }).click();
+  await page.getByRole('button', { name: 'List' }).click();
+  await expect(page.getByRole('table', { name: 'Tasks' })).toBeVisible();
+}
+
+test('checkbox toggles with click and Space', async ({ page }) => {
+  await listView(page);
+  await page.getByRole('button', { name: 'Properties' }).click();
+  const box = page.getByRole('checkbox', { name: 'Effort', exact: true });
+  const before = await box.isChecked();
+  await box.click();
+  expect(await box.isChecked()).toBe(!before);
+  await box.focus();
+  await page.keyboard.press('Space');
+  expect(await box.isChecked()).toBe(before);
+});
+
+test('slider changes with the arrow keys', async ({ page }) => {
+  await listView(page);
+  const table = page.getByRole('table', { name: 'Tasks' });
+  const cell = table.getByRole('button', { name: 'Effort for Load test the API' });
+  await expect(cell).toContainText('5');
+  await cell.click();
+  const slider = page.getByRole('slider', { name: 'Effort for Load test the API' });
+  await expect(slider).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(cell).toContainText('6');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(cell).toContainText('4');
+});
+
+test('checkbox, slider and number field have no native look', async ({ page }) => {
+  await listView(page);
+  await page.getByRole('button', { name: 'Properties' }).click();
+  const box = page.getByRole('checkbox', { name: 'Effort', exact: true });
+  expect(await box.evaluate((el) => getComputedStyle(el).appearance)).toBe('none');
+  await page.keyboard.press('Escape');
+  await page.getByRole('table', { name: 'Tasks' }).getByRole('button', { name: 'Effort for Load test the API' }).click();
+  const slider = page.getByRole('slider', { name: 'Effort for Load test the API' });
+  expect(await slider.evaluate((el) => getComputedStyle(el).appearance)).toBe('none');
+  // The spin buttons are hidden by a global rule (a pseudo-element's style is not reliably readable).
+  const rule = await page.evaluate(() =>
+    [...document.styleSheets].some((s) =>
+      [...s.cssRules].some((r) => r.cssText.includes('::-webkit-inner-spin-button') && /appearance:\s*none/.test(r.cssText)),
+    ),
+  );
+  expect(rule).toBe(true);
+});

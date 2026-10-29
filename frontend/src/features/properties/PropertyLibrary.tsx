@@ -24,7 +24,7 @@ import { COLOR_KEYS, colorKey, DEFAULT_COLOR } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { SortableList, SortableRow } from '@/features/SortableList';
 import { CHIP } from '@/features/tasks/PropertyValue';
-import { Button, TextInput } from '@/features/ui';
+import { Button, Checkbox, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
 export const PROPERTY_TYPES: PropertyType[] = ['select', 'multi_select', 'checkbox', 'slider', 'number', 'date', 'person', 'text', 'url'];
@@ -370,7 +370,7 @@ export function PropertyLibrary() {
             {t('properties.new')}
           </Button>
           <label className="flex items-center gap-1.5 text-[12px] text-fg-muted">
-            <input type="checkbox" className="accent-brand" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+            <Checkbox checked={showArchived} onCheckedChange={setShowArchived} />
             {t('properties.showArchived')}
           </label>
         </div>

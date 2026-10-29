@@ -7,7 +7,7 @@ import type { MeetingPrefs } from '@/bindings/MeetingPrefs';
 import { MEETING_LANGUAGES } from '@/features/meetings/format';
 import { deviceOptions } from '@/features/meetings/MicPicker';
 import { useAudioDevices } from '@/features/meetings/useAudioDevices';
-import { Field, Select } from '@/features/ui';
+import { Checkbox, Field, Select } from '@/features/ui';
 import { Section } from './Section';
 import { ShortcutRecorder } from './ShortcutRecorder';
 import { useMeetingPrefs } from './useMeetingPrefs';
@@ -44,7 +44,7 @@ function DeviceSelects() {
 function CheckRow({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label className="flex items-start gap-2 text-sm">
-      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <Checkbox className="mt-0.5" checked={checked} onCheckedChange={onChange} />
       <span className="flex flex-col gap-0.5">
         <span className="font-semibold">{label}</span>
         <span className="text-fg-subtle">{hint}</span>

@@ -21,7 +21,7 @@ import { useMutate } from '@/features/data';
 import { Avatar, DueChip } from '@/features/tasks/TaskCard';
 import { CHIP } from '@/features/tasks/PropertyValue';
 import { useSetCompleted } from '@/features/tasks/useSetCompleted';
-import { personName } from '@/features/ui';
+import { personName, Slider } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
 import { rawValue, type Field } from './listFields';
@@ -489,9 +489,8 @@ export function Cell({
           </Popover.Trigger>
           <Popover.Portal>
             <Popover.Content align="start" sideOffset={4} className={`${POPOVER} w-[200px] p-2.5`}>
-              <input
+              <Slider
                 autoFocus
-                type="range"
                 aria-label={label}
                 min={min}
                 max={max}
@@ -499,7 +498,7 @@ export function Cell({
                 defaultValue={n ?? min}
                 onPointerUp={(e) => setValue(Number((e.target as HTMLInputElement).value))}
                 onKeyUp={(e) => setValue(Number((e.target as HTMLInputElement).value))}
-                className="accent-brand"
+                className="w-full"
               />
             </Popover.Content>
           </Popover.Portal>
