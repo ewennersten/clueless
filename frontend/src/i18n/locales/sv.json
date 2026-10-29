@@ -546,7 +546,7 @@
     "already_recording": "Ett möte spelas redan in.",
     "not_recording": "Inget möte spelas in.",
     "model_missing": "En transkriptionsmodell måste laddas ned först.",
-    "mic_unavailable": "Mikrofonen är inte tillgänglig. Kontrollera behörigheten i Systeminställningar.",
+    "mic_unavailable": "Mikrofonen kunde inte öppnas. Kontrollera att den är ansluten och att Clueless har tillgång till mikrofonen i Systeminställningar.",
     "mic_switch_busy": "Mikrofonen byts redan. Försök igen om en stund.",
     "recording_failed": "Inspelningen kunde inte startas.",
     "invalid_speaker": "Bara de andra i samtalet kan namnges, inte du.",

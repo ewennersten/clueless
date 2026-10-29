@@ -57,7 +57,9 @@ export function MicPicker({ mode, id, className = '' }: { mode: 'before' | 'duri
       className={className}
       disabled={switching}
       value={current ?? ''}
+      // Focus covers the keyboard; a select that already has focus doesn't refire it, so the pointer reloads too.
       onFocus={reload}
+      onPointerDown={reload}
       onChange={(e) => void choose(e.target.value)}
     >
       <DeviceOptions devices={inputs} current={current} />

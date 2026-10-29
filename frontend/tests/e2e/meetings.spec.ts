@@ -372,7 +372,7 @@ test('an unplugged microphone shows an error and keeps the current one', async (
   }, JABRA);
 
   await mic(page).selectOption({ label: 'Jabra Evolve2 65' });
-  await expect(page.getByText("The microphone isn't available")).toBeVisible();
+  await expect(page.getByText("The microphone couldn't be opened")).toBeVisible();
   await expect(mic(page)).toHaveValue(BUILT_IN);
   await expect(mic(page)).toBeEnabled();
   await expect(page.getByRole('timer')).toBeVisible();
