@@ -49,6 +49,26 @@ test('escape closes without changing the value', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'All tasks' })).toBeVisible();
 });
 
+test('a focused or open select swallows single-key shortcuts', async ({ page }) => {
+  await settings(page);
+  const language = page.getByRole('combobox', { name: 'Language', exact: true });
+  // N starts a new task, which leaves Settings for All tasks; the navigation is async, so
+  // give it time to (not) happen. No option starts with "n".
+  await language.focus();
+  await page.keyboard.press('n');
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/settings/);
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('option', { name: 'English' })).toBeFocused();
+  await page.keyboard.press('n');
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/settings/);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(language).toHaveText('English');
+});
+
 test('an empty-value option is chosen and saved', async ({ page }) => {
   await settings(page);
   const mic = page.getByRole('region', { name: 'Recording', exact: true }).getByRole('combobox', { name: 'Microphone' });
