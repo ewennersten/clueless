@@ -389,6 +389,9 @@ test('an unplugged microphone shows an error and keeps the current one', async (
 
 test('settings change during a recording only saves the preference', async ({ page }) => {
   await page.getByRole('button', { name: /Record/ }).click();
+  // Wait for the recording view: the Meetings page's picker already shows the open mic, and
+  // leaving before the view's navigation lands would drop it from the history.
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
   await expect(mic(page)).toHaveText(BUILT_IN);
 
   await page.getByRole('link', { name: 'Settings' }).click();
