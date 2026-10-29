@@ -331,3 +331,64 @@ test('new person from a search that matches nobody', async ({ page }) => {
   await expect(box).toHaveCount(0);
   await expect(lines(page).nth(10)).toContainText('Sofia Berg');
 });
+
+const JABRA = 'Jabra Evolve2 65 (input)';
+const BUILT_IN = 'MacBook Pro-mikrofon (input)';
+const mic = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: 'Microphone' });
+
+test('picks a microphone before recording', async ({ page }) => {
+  await expect(mic(page)).toHaveValue('');
+  await mic(page).selectOption({ label: 'Jabra Evolve2 65' });
+  await expect(mic(page)).toHaveValue(JABRA);
+  await page.reload();
+  await expect(mic(page)).toHaveValue(JABRA);
+
+  // Settings shows the same saved choice.
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('region', { name: 'Recording', exact: true }).getByRole('combobox', { name: 'Microphone' })).toHaveValue(JABRA);
+});
+
+test('switches microphone during a recording', async ({ page }) => {
+  await page.getByRole('button', { name: /Record/ }).click();
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await expect(mic(page)).toHaveValue(BUILT_IN);
+  const before = await page.getByRole('timer').textContent();
+
+  await mic(page).selectOption({ label: 'Jabra Evolve2 65' });
+  await expect(mic(page)).toHaveValue(JABRA);
+  await expect(mic(page)).toBeEnabled();
+  // The clock keeps running through the switch.
+  await expect(page.getByRole('timer')).not.toHaveText(before ?? '');
+
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+});
+
+test('an unplugged microphone shows an error and keeps the current one', async ({ page }) => {
+  await page.getByRole('button', { name: /Record/ }).click();
+  await expect(mic(page)).toHaveValue(BUILT_IN);
+  await page.evaluate((device) => {
+    (window as unknown as { __cluelessMockUnplugged: string }).__cluelessMockUnplugged = device;
+  }, JABRA);
+
+  await mic(page).selectOption({ label: 'Jabra Evolve2 65' });
+  await expect(page.getByText("The microphone isn't available")).toBeVisible();
+  await expect(mic(page)).toHaveValue(BUILT_IN);
+  await expect(mic(page)).toBeEnabled();
+  await expect(page.getByRole('timer')).toBeVisible();
+});
+
+test('settings change during a recording only saves the preference', async ({ page }) => {
+  await page.getByRole('button', { name: /Record/ }).click();
+  await expect(mic(page)).toHaveValue(BUILT_IN);
+
+  await page.getByRole('link', { name: 'Settings' }).click();
+  const settingsMic = page.getByRole('region', { name: 'Recording', exact: true }).getByRole('combobox', { name: 'Microphone' });
+  await settingsMic.selectOption({ label: 'Jabra Evolve2 65' });
+  await expect(settingsMic).toHaveValue(JABRA);
+
+  // The running recording still uses the microphone it opened.
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await expect(mic(page)).toHaveValue(BUILT_IN);
+});

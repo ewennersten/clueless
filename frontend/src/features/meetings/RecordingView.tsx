@@ -16,6 +16,7 @@ import { Button, Field, PageHeader, Select } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 import { summaryModelReady } from '@/lib/desktop';
 import { elapsedLabel, MEETING_LANGUAGES, meetingTitle } from './format';
+import { MicPicker } from './MicPicker';
 import { StatusChip } from './MeetingsPage';
 import { useNotesSave } from './useNotesSave';
 import { useRecording } from './useRecording';
@@ -117,6 +118,10 @@ export function RecordingView({ detail }: { detail: MeetingDetail }) {
               </option>
             ))}
           </Select>
+        </Field>
+
+        <Field label={t('settings.recording.microphone')} htmlFor="recording-mic">
+          <MicPicker mode="during" id="recording-mic" className="w-full sm:w-56" />
         </Field>
 
         <Field label={t('meetings.recording.notes')} htmlFor="recording-notes">

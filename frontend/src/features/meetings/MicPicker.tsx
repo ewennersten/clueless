@@ -1,0 +1,66 @@
+'use client';
+
+/**
+ * The microphone select. `before`: the saved choice, used by the next recording.
+ * `during`: the microphone the running recording has open; a change switches it live.
+ */
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { useMutate } from '@/features/data';
+import { Select } from '@/features/ui';
+import { clueless } from '@/lib/api/clueless';
+import type { AudioDevice } from '@/lib/desktop';
+import { stored, useAudioDevices } from './useAudioDevices';
+import { useRecording } from './useRecording';
+
+/** "System default", then the devices. A saved device that is unplugged now keeps its place so the choice isn't silently lost. */
+export function DeviceOptions({ devices, current }: { devices: AudioDevice[]; current: string | null }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <option value="">{t('settings.recording.systemDefault')}</option>
+      {current && !devices.some((d) => stored(d) === current) && <option value={current}>{current.replace(/ \((input|output)\)$/, '')}</option>}
+      {devices.map((d) => (
+        <option key={d.name} value={stored(d)}>
+          {d.name}
+        </option>
+      ))}
+    </>
+  );
+}
+
+export function MicPicker({ mode, id, className = '' }: { mode: 'before' | 'during'; id?: string; className?: string }) {
+  const { t } = useTranslation();
+  const { inputs, prefs, failed, setMic, reload } = useAudioDevices();
+  const { status } = useRecording();
+  const mutate = useMutate();
+  const [switching, setSwitching] = useState(false);
+
+  if (failed || !prefs) return null;
+
+  const current = (mode === 'during' ? status.micDevice : prefs.preferred_mic_device) ?? null;
+
+  const choose = async (value: string) => {
+    if (mode === 'before') return setMic(value || null);
+    setSwitching(true);
+    // A failure toasts and leaves `status.micDevice` as it was, so the select snaps back.
+    await mutate(() => clueless.recording.switchMic(value || null));
+    setSwitching(false);
+    reload();
+  };
+
+  return (
+    <Select
+      id={id}
+      aria-label={t('settings.recording.microphone')}
+      className={className}
+      disabled={switching}
+      value={current ?? ''}
+      onFocus={reload}
+      onChange={(e) => void choose(e.target.value)}
+    >
+      <DeviceOptions devices={inputs} current={current} />
+    </Select>
+  );
+}

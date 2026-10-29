@@ -1,76 +1,37 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { MeetingPrefs } from '@/bindings/MeetingPrefs';
 import { MEETING_LANGUAGES } from '@/features/meetings/format';
+import { DeviceOptions } from '@/features/meetings/MicPicker';
+import { useAudioDevices } from '@/features/meetings/useAudioDevices';
 import { Field, Select } from '@/features/ui';
-import { audioDevices, type AudioDevice, type DevicePrefs } from '@/lib/desktop';
 import { Section } from './Section';
 import { ShortcutRecorder } from './ShortcutRecorder';
 import { useMeetingPrefs } from './useMeetingPrefs';
 
-/** A stored device is "Name (input)" or "Name (output)"; the select shows the plain name. */
-const stored = (device: AudioDevice) => `${device.name} (${device.device_type.toLowerCase()})`;
-
-const SELECTS = [
-  { id: 'recording-mic', label: 'settings.recording.microphone', field: 'preferred_mic_device', kind: 'Input' },
-  { id: 'recording-system', label: 'settings.recording.systemAudio', field: 'preferred_system_device', kind: 'Output' },
-] as const;
-
 function DeviceSelects() {
   const { t } = useTranslation();
-  const [devices, setDevices] = useState<AudioDevice[]>([]);
-  const [prefs, setPrefs] = useState<DevicePrefs>();
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    void Promise.all([audioDevices.list(), audioDevices.getPrefs()])
-      .then(([list, saved]) => {
-        setDevices(list);
-        setPrefs(saved);
-      })
-      .catch((e) => {
-        console.error(e);
-        setFailed(true);
-      });
-  }, []);
+  const { inputs, outputs, prefs, failed, setMic, setSystem } = useAudioDevices();
 
   if (failed) return <p className="text-sm text-danger">{t('settings.recording.devicesFailed')}</p>;
   if (!prefs) return null;
 
-  const choose = async (field: 'preferred_mic_device' | 'preferred_system_device', value: string) => {
-    const next = { ...prefs, [field]: value || null };
-    setPrefs(next);
-    try {
-      await audioDevices.setPrefs(next);
-    } catch (e) {
-      console.error(e);
-      setFailed(true);
-    }
-  };
-
+  const selects = [
+    { id: 'recording-mic', label: 'settings.recording.microphone', devices: inputs, current: prefs.preferred_mic_device, set: setMic },
+    { id: 'recording-system', label: 'settings.recording.systemAudio', devices: outputs, current: prefs.preferred_system_device, set: setSystem },
+  ];
   return (
     <>
-      {SELECTS.map(({ id, label, field, kind }) => {
-        const options = devices.filter((d) => d.device_type === kind);
-        const current = prefs[field];
-        return (
-          <Field key={id} label={t(label)} htmlFor={id}>
-            <Select id={id} className="w-full sm:w-72" value={current ?? ''} onChange={(e) => void choose(field, e.target.value)}>
-              <option value="">{t('settings.recording.systemDefault')}</option>
-              {/* A device that is unplugged now keeps its place so the choice isn't silently lost. */}
-              {current && !options.some((d) => stored(d) === current) && <option value={current}>{current.replace(/ \((input|output)\)$/, '')}</option>}
-              {options.map((d) => (
-                <option key={d.name} value={stored(d)}>
-                  {d.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        );
-      })}
+      {selects.map(({ id, label, devices, current, set }) => (
+        <Field key={id} label={t(label)} htmlFor={id}>
+          <Select id={id} className="w-full sm:w-72" value={current ?? ''} onChange={(e) => void set(e.target.value || null)}>
+            <DeviceOptions devices={devices} current={current} />
+          </Select>
+        </Field>
+      ))}
     </>
   );
 }

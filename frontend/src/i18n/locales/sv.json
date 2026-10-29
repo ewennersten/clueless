@@ -547,6 +547,7 @@
     "not_recording": "Inget möte spelas in.",
     "model_missing": "En transkriptionsmodell måste laddas ned först.",
     "mic_unavailable": "Mikrofonen är inte tillgänglig. Kontrollera behörigheten i Systeminställningar.",
+    "mic_switch_busy": "Mikrofonen byts redan. Försök igen om en stund.",
     "recording_failed": "Inspelningen kunde inte startas.",
     "invalid_speaker": "Bara de andra i samtalet kan namnges, inte du.",
     "suggestion_not_pending": "Förslaget är redan hanterat.",

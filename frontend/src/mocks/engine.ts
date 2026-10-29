@@ -57,7 +57,7 @@ import type { TaskSummary } from '@/bindings/TaskSummary';
 import type { TranscriptQuality } from '@/bindings/TranscriptQuality';
 import { COLOR_KEYS } from '@/features/colors';
 import type { ArgsOf, CommandName, ResultOf } from '@/lib/api/clueless';
-import { MOCK_DEFAULT_MIC, mockDevicePrefs, mockMeetingPrefs } from './meeting-prefs';
+import { MOCK_AUDIO_DEVICES, MOCK_DEFAULT_MIC, mockDevicePrefs, mockMeetingPrefs } from './meeting-prefs';
 
 // ---------------------------------------------------------------------------
 // Database shape
@@ -2107,6 +2107,10 @@ export function commands(e: Engine): CommandImpl {
     recording_switch_mic: ({ device }) => {
       if (db.recording.meetingId === null) fail('not_recording', 'no recording is running');
       const chosen = device?.trim() ? device : null;
+      // Tests: window.__cluelessMockUnplugged = "<stored device>" makes that microphone fail to open.
+      const unplugged = (globalThis as { __cluelessMockUnplugged?: string }).__cluelessMockUnplugged;
+      const known = MOCK_AUDIO_DEVICES.some((d) => d.device_type === 'Input' && `${d.name} (input)` === chosen);
+      if (chosen && (!known || chosen === unplugged)) fail('mic_unavailable', `cannot open ${chosen}`);
       db.recording.micDevice = chosen ?? MOCK_DEFAULT_MIC;
       mockDevicePrefs.current = { ...mockDevicePrefs.current, preferred_mic_device: chosen };
       return out(db.recording);

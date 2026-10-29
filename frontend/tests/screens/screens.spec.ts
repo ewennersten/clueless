@@ -99,7 +99,13 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
     },
   },
-  { name: '12-meetings', go: async (page) => open(page, '/meetings?mock=reset') },
+  {
+    name: '12-meetings',
+    go: async (page) => {
+      await open(page, '/meetings?mock=reset');
+      await expect(page.getByRole('combobox', { name: 'Microphone' })).toBeVisible();
+    },
+  },
   { name: '13-recording', go: recording },
   {
     name: '14-meeting',
@@ -140,6 +146,7 @@ async function recording(page: Page) {
   await open(page, '/meetings?mock=reset');
   await page.getByRole('button', { name: /Record/ }).click();
   await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Microphone' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Notes' }).fill('Ask about the offer\nSend the draft on Friday');
 }
 

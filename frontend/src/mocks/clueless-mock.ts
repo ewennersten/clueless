@@ -16,6 +16,7 @@ import type { CommandError } from '@/bindings/CommandError';
 import type { Placement } from '@/bindings/Placement';
 
 import { commands, emptyDb, Engine, MOCK_DB_VERSION, systemClock, type CommandImpl, type MockDb } from './engine';
+import { resetMockDevicePrefs } from './meeting-prefs';
 import { buildSeedDatabase } from './seed';
 
 const STORAGE_KEY = 'clueless.mock.v1';
@@ -58,6 +59,7 @@ function load(): MockDb {
       console.debug('[clueless-mock] ignoring an unreadable mock database', error);
     }
   }
+  resetMockDevicePrefs();
   const seeded = buildSeedDatabase();
   persist(seeded);
   return seeded;
@@ -70,6 +72,7 @@ function current(): MockDb {
 
 /** Throw away all mock data and load the demo seed again. */
 export function resetMockDatabase(): void {
+  resetMockDevicePrefs();
   database = buildSeedDatabase();
   persist(database);
 }

@@ -547,6 +547,7 @@
     "not_recording": "No meeting is being recorded.",
     "model_missing": "A transcription model has to be downloaded first.",
     "mic_unavailable": "The microphone isn't available. Check the permission in System Settings.",
+    "mic_switch_busy": "The microphone is already being switched. Try again in a moment.",
     "recording_failed": "The recording could not be started.",
     "invalid_speaker": "Only people on the call can be named, not you.",
     "suggestion_not_pending": "That suggestion has already been handled.",

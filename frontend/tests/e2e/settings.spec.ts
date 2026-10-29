@@ -29,7 +29,7 @@ test('changes the recording shortcut', async ({ page }) => {
 test('picks the meeting language and devices, and can keep no audio', async ({ page }) => {
   const recording = page.getByRole('region', { name: 'Recording', exact: true });
   await recording.getByRole('combobox', { name: 'Default meeting language' }).selectOption('en');
-  await recording.getByRole('combobox', { name: 'Microphone' }).selectOption({ label: 'MacBook Pro Microphone' });
+  await recording.getByRole('combobox', { name: 'Microphone' }).selectOption({ label: 'MacBook Pro-mikrofon' });
   await recording.getByRole('combobox', { name: 'System audio' }).selectOption({ label: 'MacBook Pro Speakers' });
   const never = recording.getByRole('checkbox', { name: 'Never keep audio' });
   await expect(never).not.toBeChecked();
@@ -37,7 +37,7 @@ test('picks the meeting language and devices, and can keep no audio', async ({ p
   await never.click();
   await expect(never).toBeChecked();
   await expect(recording.getByRole('combobox', { name: 'Default meeting language' })).toHaveValue('en');
-  await expect(recording.getByRole('combobox', { name: 'Microphone' })).toHaveValue('MacBook Pro Microphone (input)');
+  await expect(recording.getByRole('combobox', { name: 'Microphone' })).toHaveValue('MacBook Pro-mikrofon (input)');
   await expect(recording.getByRole('combobox', { name: 'System audio' })).toHaveValue('MacBook Pro Speakers (output)');
 });
 

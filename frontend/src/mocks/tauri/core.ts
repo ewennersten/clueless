@@ -11,7 +11,7 @@ import type { InvokeArgs, InvokeOptions } from 'tauri-real/core';
 import type { MeetingPrefs } from '@/bindings/MeetingPrefs';
 import type { ModelStatus } from '@/bindings/ModelStatus';
 import { invokeCluelessMock, isCluelessCommand } from '../clueless-mock';
-import { mockDevicePrefs, mockMeetingPrefs } from '../meeting-prefs';
+import { MOCK_AUDIO_DEVICES, mockDevicePrefs, mockMeetingPrefs } from '../meeting-prefs';
 import { mockEmit } from './event';
 import { inTauri } from './runtime';
 
@@ -101,11 +101,7 @@ const DESKTOP: Record<string, Stub> = {
     return null;
   },
   // recording devices (recording itself is a Clueless command, see clueless-mock.ts)
-  get_audio_devices: () => [
-    { name: 'MacBook Pro Microphone', device_type: 'Input' },
-    { name: 'External USB Microphone', device_type: 'Input' },
-    { name: 'MacBook Pro Speakers', device_type: 'Output' },
-  ],
+  get_audio_devices: () => MOCK_AUDIO_DEVICES,
   get_recording_preferences: () => mockDevicePrefs.current,
   // There is no tray in the browser.
   refresh_tray_menu: () => null,
