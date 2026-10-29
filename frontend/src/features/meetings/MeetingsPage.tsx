@@ -110,9 +110,10 @@ export function MeetingsPage() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <label className="relative flex items-center">
-          <Mic aria-hidden className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-fg-subtle" strokeWidth={1.75} />
-          <MicPicker mode={active ? 'during' : 'before'} className="w-48 pl-8" />
+        {/* Icon beside, not inside: WebKit's native select ignores padding-left, so an inset icon covers the text. */}
+        <label className="flex items-center gap-1.5">
+          <Mic aria-hidden className="h-3.5 w-3.5 text-fg-subtle" strokeWidth={1.75} />
+          <MicPicker mode={active ? 'during' : 'before'} className="w-48" />
         </label>
         <Button variant="primary" disabled={active} onClick={() => void record()}>
           <Mic aria-hidden className="h-4 w-4" strokeWidth={1.75} />
