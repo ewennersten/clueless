@@ -17,6 +17,7 @@ import type { Person } from '@/bindings/Person';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { colorKey, swatchClass } from '@/features/colors';
+import { Calendar, formatDay } from '@/features/DatePicker';
 import { useMutate } from '@/features/data';
 import { Avatar, DueChip } from '@/features/tasks/TaskCard';
 import { CHIP } from '@/features/tasks/PropertyValue';
@@ -233,7 +234,6 @@ export function DateCell({
   className?: string;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
-  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -243,30 +243,21 @@ export function DateCell({
         </button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="start" sideOffset={4} className={`${POPOVER} gap-1.5 p-2`} onCloseAutoFocus={onCloseAutoFocus}>
-          <input
-            autoFocus
-            type="date"
-            aria-label={label}
-            value={value ? value.slice(0, 10) : ''}
-            onChange={(e) => {
-              onSave(e.target.value || null);
+        <Popover.Content
+          align="start"
+          sideOffset={4}
+          collisionPadding={8}
+          aria-label={label}
+          className={`${POPOVER} p-2`}
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
+          <Calendar
+            value={value ? value.slice(0, 10) : null}
+            onPick={(next) => {
+              onSave(next);
               setOpen(false);
             }}
-            className="h-7 rounded-input border border-line-strong bg-surface-1 px-1.5 text-[12px] text-fg [color-scheme:dark]"
           />
-          {value && (
-            <button
-              type="button"
-              className="h-7 rounded-input px-1.5 text-left text-[12px] text-fg-muted hover:bg-surface-3"
-              onClick={() => {
-                onSave(null);
-                setOpen(false);
-              }}
-            >
-              {t('common.clear')}
-            </button>
-          )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -457,12 +448,7 @@ export function Cell({
         />
       );
     case 'date': {
-      const text =
-        typeof value === 'string'
-          ? new Intl.DateTimeFormat(i18n.language.startsWith('sv') ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(
-              new Date(`${value.slice(0, 10)}T00:00:00`),
-            )
-          : '';
+      const text = typeof value === 'string' ? formatDay(value, i18n.language) : '';
       return (
         <DateCell
           label={label}

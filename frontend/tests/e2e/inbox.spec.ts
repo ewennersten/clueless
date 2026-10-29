@@ -220,12 +220,16 @@ test('marks several and accepts them with Enter', async ({ page }) => {
 });
 
 test('changes the assignee and the date of a suggestion', async ({ page }) => {
+  // A known "today" (and a fresh seed around it), so the calendar opens on October 2026.
+  await page.clock.setFixedTime(new Date('2026-10-14T10:00:00'));
+  await page.goto('/inbox?mock=reset');
   const r = row(page, EXPORT_PICTURE);
   await r.getByRole('button', { name: /^Assignee/ }).click();
   await page.getByRole('option', { name: 'Erik Johansson' }).click();
   await expect(r).toContainText('Erik');
   await r.getByRole('button', { name: /^Due date/ }).click();
-  await page.getByLabel('Due date').last().fill('2026-11-05');
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await page.getByRole('grid', { name: 'November 2026' }).getByRole('button', { name: '5', exact: true }).click();
   await expect(r.getByRole('button', { name: /^Due date/ })).toContainText('5 Nov');
 });
 

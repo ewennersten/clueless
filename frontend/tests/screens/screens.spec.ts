@@ -49,6 +49,7 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await expect(page.getByRole('complementary', { name: 'Task details' })).toBeVisible();
     },
   },
+  { name: '04b-date-picker', go: datePicker },
   {
     name: '05-board-settings',
     go: async (page) => {
@@ -158,12 +159,34 @@ async function recording(page: Page) {
   await page.getByRole('textbox', { name: 'Notes' }).fill('Ask about the offer\nSend the draft on Friday');
 }
 
+async function datePicker(page: Page) {
+  await open(page, '/?mock=reset');
+  await board(page);
+  await page.getByRole('button', { name: 'Fix signup email that never arrives', exact: true }).click();
+  const drawer = page.getByRole('complementary', { name: 'Task details' });
+  await expect(drawer).toBeVisible();
+  // Clicking while the drawer still slides in scrolls it (Playwright scrolls the target into view).
+  await page.waitForTimeout(400);
+  await drawer.getByRole('button', { name: 'Due for Fix signup email that never arrives' }).click();
+  await expect(page.getByRole('grid')).toBeVisible();
+}
+
 // The recording view sits next to a call, so it also gets a narrow window.
 test('400x800 13-recording', async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 800 });
   await recording(page);
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'screens/400x800/13-recording.png' });
+});
+
+// Boards need a wider window; the inbox shows the calendar in a narrow one.
+test('400x800 04b-date-picker', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await open(page, '/inbox?mock=reset');
+  await page.getByRole('button', { name: /^Due date/ }).last().click();
+  await expect(page.getByRole('grid')).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'screens/400x800/04b-date-picker.png' });
 });
 
 for (const size of SIZES) {

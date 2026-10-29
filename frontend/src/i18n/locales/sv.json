@@ -729,5 +729,11 @@
     "pickOption": "Välj ett alternativ i en väljare",
     "close": "Stäng panelen eller en meny",
     "inbox": "Inkorg"
+  },
+  "datePicker": {
+    "previousMonth": "Föregående månad",
+    "nextMonth": "Nästa månad",
+    "clear": "Rensa",
+    "today": "I dag"
   }
 }

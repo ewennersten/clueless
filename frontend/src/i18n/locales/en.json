@@ -729,5 +729,11 @@
     "pickOption": "Pick an option in a picker",
     "close": "Close the drawer or a menu",
     "inbox": "Inbox"
+  },
+  "datePicker": {
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "clear": "Clear",
+    "today": "Today"
   }
 }

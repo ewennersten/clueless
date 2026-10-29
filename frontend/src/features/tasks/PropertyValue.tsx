@@ -8,6 +8,7 @@ import type { Person } from '@/bindings/Person';
 import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import { swatchClass } from '@/features/colors';
+import { DatePicker } from '@/features/DatePicker';
 import { Checkbox, personName, Select, Slider, TextInput } from '@/features/ui';
 
 /** A solid option chip, as on cards and in list cells. */
@@ -187,12 +188,7 @@ export function PropertyValueEditor({
       );
     case 'date':
       return (
-        <TextInput
-          id={id}
-          type="date"
-          value={typeof value === 'string' ? value.slice(0, 10) : ''}
-          onChange={(e) => onChange(e.target.value || null)}
-        />
+        <DatePicker id={id} value={typeof value === 'string' ? value.slice(0, 10) : null} onChange={onChange} />
       );
     case 'person':
       return (
