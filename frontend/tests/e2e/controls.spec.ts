@@ -154,6 +154,9 @@ async function storedDates(page: Page, title: string) {
   }, title);
 }
 
+/** A day in the open calendar, by the end of its full name ("Thursday 15 October 2026"). */
+const day = (page: Page, date: string) => page.getByRole('grid').getByRole('button', { name: new RegExp(` ${date}$`) });
+
 /** Opens "Demo day agenda" (no review date yet) in the drawer; returns the drawer and its date field. */
 async function reviewDate(page: Page) {
   await page.getByRole('link', { name: 'Boards', exact: true }).click();
@@ -173,7 +176,7 @@ test.describe('date picker', () => {
     await field.click();
     const grid = page.getByRole('grid', { name: 'October 2026' });
     await expect(grid).toBeVisible();
-    await grid.getByRole('button', { name: '15', exact: true }).click();
+    await day(page, '15 October 2026').click();
     await expect(grid).toHaveCount(0);
     await expect(drawer).toBeVisible();
     await expect(field).toHaveText('15 Oct 2026');
@@ -187,11 +190,11 @@ test.describe('date picker', () => {
     const { field } = await reviewDate(page);
     await field.click();
     // No value yet: today has the focus.
-    await expect(page.getByRole('grid', { name: 'October 2026' }).getByRole('button', { name: '14', exact: true })).toBeFocused();
+    await expect(day(page, '14 October 2026')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('PageDown');
-    await expect(page.getByRole('grid', { name: 'November 2026' }).getByRole('button', { name: '20', exact: true })).toBeFocused();
+    await expect(day(page, '20 November 2026')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(field).toHaveText('20 Nov 2026');
     expect(await storedDates(page, 'Demo day agenda')).toEqual(['2026-11-20']);
@@ -208,7 +211,7 @@ test.describe('date picker', () => {
     await at(page, '2026-10-14T10:00:00+02:00');
     const { field } = await reviewDate(page);
     await field.click();
-    await page.getByRole('grid', { name: 'October 2026' }).getByRole('button', { name: '3', exact: true }).click();
+    await day(page, '3 October 2026').click();
     await expect(field).toHaveText('3 Oct 2026');
     await field.click();
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
@@ -221,9 +224,9 @@ test.describe('date picker', () => {
     await at(page, '2026-03-01T00:30:00+01:00');
     const { field } = await reviewDate(page);
     await field.click();
-    const grid = page.getByRole('grid', { name: 'March 2026' });
-    await expect(grid.getByRole('button', { name: '1', exact: true })).toBeFocused();
-    await grid.getByRole('button', { name: '1', exact: true }).click();
+    await expect(page.getByRole('grid', { name: 'March 2026' })).toBeVisible();
+    await expect(day(page, '1 March 2026')).toBeFocused();
+    await day(page, '1 March 2026').click();
     await expect(field).toHaveText('1 Mar 2026');
     expect(await storedDates(page, 'Demo day agenda')).toEqual(['2026-03-01']);
   });
@@ -235,7 +238,7 @@ test.describe('date picker', () => {
     await page.getByRole('button', { name: 'List' }).click();
     const table = page.getByRole('table', { name: 'Tasks' });
     await table.getByRole('button', { name: 'Review date for Demo day agenda' }).click();
-    await expect(page.getByRole('grid', { name: 'October 2026' }).getByRole('button', { name: '14', exact: true })).toBeFocused();
+    await expect(day(page, '14 October 2026')).toBeFocused();
     // V then K would switch to the kanban view.
     await page.keyboard.press('v');
     await page.keyboard.press('k');

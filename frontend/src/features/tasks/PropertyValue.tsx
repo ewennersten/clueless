@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
 
@@ -8,8 +7,7 @@ import type { Person } from '@/bindings/Person';
 import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import { swatchClass } from '@/features/colors';
-import { DatePicker } from '@/features/DatePicker';
-import { Checkbox, personName, Select, Slider, TextInput } from '@/features/ui';
+import { personName } from '@/features/ui';
 
 /** A solid option chip, as on cards and in list cells. */
 export const CHIP = 'inline-flex h-[18px] items-center whitespace-nowrap rounded-full px-[7px] text-[11px] font-[650]';
@@ -88,131 +86,5 @@ export function PropertyValueView({
     }
     default:
       return <span className={`${META} truncate`}>{String(value)}</span>;
-  }
-}
-
-/** An input for a task's value. `onChange(null)` clears the value. */
-export function PropertyValueEditor({
-  property,
-  value,
-  people,
-  onChange,
-  id,
-}: {
-  property: PropertyDef;
-  value: JsonValue | undefined;
-  people: Person[];
-  onChange: (value: JsonValue) => void;
-  id: string;
-}) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState(value === undefined || value === null ? '' : String(value));
-  useEffect(() => {
-    setDraft(value === undefined || value === null ? '' : String(value));
-  }, [value]);
-  const cfg = config(property);
-
-  const commitText = () => {
-    const next = draft.trim();
-    const current = value === undefined || value === null ? '' : String(value);
-    if (next === current) return;
-    onChange(next === '' ? null : next);
-  };
-
-  switch (property.type) {
-    case 'select':
-      return (
-        <Select
-          id={id}
-          value={typeof value === 'string' ? value : ''}
-          onValueChange={(next) => onChange(next || null)}
-          options={[{ value: '', label: t('common.none') }, ...property.options.map((o) => ({ value: o.id, label: o.label }))]}
-        />
-      );
-    case 'multi_select': {
-      const selected = Array.isArray(value) ? (value as string[]) : [];
-      return (
-        <div id={id} role="group" className="flex flex-wrap gap-2">
-          {property.options.map((o) => {
-            const on = selected.includes(o.id);
-            return (
-              <label key={o.id} className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs ${swatchClass(o.colorKey)}`}>
-                <Checkbox
-                  checked={on}
-                  onCheckedChange={() => onChange(on ? selected.filter((s) => s !== o.id) : [...selected, o.id])}
-                />
-                {o.label}
-              </label>
-            );
-          })}
-        </div>
-      );
-    }
-    case 'checkbox':
-      return <Checkbox id={id} checked={value === true} onCheckedChange={onChange} />;
-    case 'slider':
-      return (
-        <div className="flex items-center gap-2">
-          <Slider
-            id={id}
-            min={cfg.min ?? 0}
-            max={cfg.max ?? 10}
-            step={cfg.step ?? 1}
-            value={typeof value === 'number' ? value : (cfg.min ?? 0)}
-            onChange={(e) => onChange(Number(e.target.value))}
-          />
-          <span className="text-xs tabular-nums text-fg-muted">
-            {typeof value === 'number' ? value : t('common.none')}
-            {cfg.unit ? ` ${cfg.unit}` : ''}
-          </span>
-          {value !== undefined && value !== null && (
-            <button type="button" className="text-xs text-fg-subtle underline" onClick={() => onChange(null)}>
-              {t('common.clear')}
-            </button>
-          )}
-        </div>
-      );
-    case 'number':
-      return (
-        <TextInput
-          id={id}
-          type="number"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => {
-            const current = value === undefined || value === null ? '' : String(value);
-            if (draft === current) return;
-            onChange(draft === '' ? null : Number(draft));
-          }}
-        />
-      );
-    case 'date':
-      return (
-        <DatePicker id={id} value={typeof value === 'string' ? value.slice(0, 10) : null} onChange={onChange} />
-      );
-    case 'person':
-      return (
-        <Select
-          id={id}
-          value={typeof value === 'string' ? value : ''}
-          onValueChange={(next) => onChange(next || null)}
-          options={[{ value: '', label: t('common.none') }, ...people.map((p) => ({ value: p.id, label: personName(p, t('people.me')) }))]}
-        />
-      );
-    case 'url':
-    case 'text':
-    default:
-      return (
-        <TextInput
-          id={id}
-          type={property.type === 'url' ? 'url' : 'text'}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commitText}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          }}
-        />
-      );
   }
 }

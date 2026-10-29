@@ -53,7 +53,7 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
   );
 });
 
-export const FIELD =
+const FIELD =
   'h-[30px] rounded-input border border-line-strong bg-surface-2 px-2.5 text-[13px] text-fg placeholder:text-fg-subtle hover:border-line-hover hover:bg-surface-3 focus:border-focus focus:bg-surface-2 focus-visible:outline-1 focus-visible:outline-offset-0 disabled:border-surface-3 disabled:bg-surface-1 disabled:text-fg-disabled aria-[invalid=true]:border-2 aria-[invalid=true]:border-danger';
 
 export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function TextInput(

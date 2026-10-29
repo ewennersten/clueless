@@ -6,12 +6,11 @@
  * `new Date('YYYY-MM-DD')` is UTC midnight and `toISOString()` is UTC, both shift a day
  * east of Greenwich.
  */
-import * as Popover from '@radix-ui/react-popover';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FIELD, IconButton } from '@/features/ui';
+import { IconButton } from '@/features/ui';
 
 /** The locale the app formats dates in (as the list, the cards and the inbox do). */
 export const dateLocale = (language: string) => (language.startsWith('sv') ? 'sv-SE' : 'en-GB');
@@ -76,6 +75,7 @@ export function Calendar({ value, onPick }: { value: string | null; onPick: (val
   const cells = Array.from({ length: 42 }, (_, i) => (i < offset || i >= offset + length ? null : new Date(first.getFullYear(), first.getMonth(), i - offset + 1)));
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
   const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(first);
+  const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: 'full' });
 
   const onKeyDown = (event: KeyboardEvent) => {
     const step = KEY_STEPS[event.key];
@@ -92,7 +92,8 @@ export function Calendar({ value, onPick }: { value: string | null; onPick: (val
         <IconButton aria-label={t('datePicker.previousMonth')} title={t('datePicker.previousMonth')} onClick={() => setFocus(addMonths(focus, -1))}>
           <ChevronLeft aria-hidden className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
-        <span aria-live="polite" className="text-[13px] font-semibold first-letter:uppercase">
+        {/* The grid's label names the month for screen readers. */}
+        <span aria-hidden className="text-[13px] font-semibold first-letter:uppercase">
           {month}
         </span>
         <IconButton aria-label={t('datePicker.nextMonth')} title={t('datePicker.nextMonth')} onClick={() => setFocus(addMonths(focus, 1))}>
@@ -119,6 +120,7 @@ export function Calendar({ value, onPick }: { value: string | null; onPick: (val
                   <button
                     type="button"
                     tabIndex={sameDay(focus, day) ? 0 : -1}
+                    aria-label={fullDate.format(day)}
                     aria-current={isToday ? 'date' : undefined}
                     onClick={() => onPick(toValue(day))}
                     className={`h-8 w-8 rounded-input text-[12px] tabular-nums ${
@@ -146,55 +148,5 @@ export function Calendar({ value, onPick }: { value: string | null; onPick: (val
         )}
       </div>
     </div>
-  );
-}
-
-/** A field that opens the calendar; `value` and `onChange` use `YYYY-MM-DD` or null. */
-export function DatePicker({
-  value,
-  onChange,
-  id,
-  'aria-label': ariaLabel,
-  className = '',
-}: {
-  value: string | null;
-  onChange: (value: string | null) => void;
-  id?: string;
-  'aria-label'?: string;
-  className?: string;
-}) {
-  const { i18n } = useTranslation();
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          id={id}
-          aria-label={ariaLabel}
-          data-date-picker
-          className={`${FIELD} inline-flex items-center justify-between gap-1.5 text-left ${className}`}
-        >
-          <span className="min-w-0 truncate">{value ? formatDay(value, i18n.language) : ''}</span>
-          <CalendarIcon aria-hidden className="h-3.5 w-3.5 shrink-0 text-fg-muted" strokeWidth={1.75} />
-        </button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          align="start"
-          sideOffset={4}
-          collisionPadding={8}
-          className="z-50 rounded-tab border border-line-strong bg-surface-2 p-2 shadow-block"
-        >
-          <Calendar
-            value={value}
-            onPick={(next) => {
-              onChange(next);
-              setOpen(false);
-            }}
-          />
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
   );
 }

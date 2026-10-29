@@ -10,7 +10,7 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
   // The house Select: its trigger, or the open menu (letters there are type-ahead). Page lists
   // with role="listbox" (People, Library) stay outside, so shortcuts still work from them.
-  // The date picker's field and calendar too: its days are buttons, arrows move between them.
+  // The open calendar too: its days are buttons, arrows move between them.
   return target.closest('[role="combobox"], [data-radix-popper-content-wrapper] [role="listbox"], [data-date-picker]') !== null;
 }
 

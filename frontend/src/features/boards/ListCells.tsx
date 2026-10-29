@@ -17,7 +17,7 @@ import type { Person } from '@/bindings/Person';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { colorKey, swatchClass } from '@/features/colors';
-import { Calendar, formatDay } from '@/features/DatePicker';
+import { Calendar, formatDay } from '@/features/Calendar';
 import { useMutate } from '@/features/data';
 import { Avatar, DueChip } from '@/features/tasks/TaskCard';
 import { CHIP } from '@/features/tasks/PropertyValue';

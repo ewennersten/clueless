@@ -229,7 +229,7 @@ test('changes the assignee and the date of a suggestion', async ({ page }) => {
   await expect(r).toContainText('Erik');
   await r.getByRole('button', { name: /^Due date/ }).click();
   await page.getByRole('button', { name: 'Next month' }).click();
-  await page.getByRole('grid', { name: 'November 2026' }).getByRole('button', { name: '5', exact: true }).click();
+  await page.getByRole('grid', { name: 'November 2026' }).getByRole('button', { name: / 5 November 2026$/ }).click();
   await expect(r.getByRole('button', { name: /^Due date/ })).toContainText('5 Nov');
 });
 
