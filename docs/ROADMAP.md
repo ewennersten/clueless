@@ -56,7 +56,8 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [x] Default summary model chosen with the harness (Gemma 4 12B from 24 GB, Qwen 3.5 9B below)
 - [x] Settings, the "Who's who?" speaker naming and the drawer's source link in the Clueless UI
 - [x] Cleanup: unused Meetily commands, modules, catalog models and npm/Rust packages removed
-- [ ] Manual check on a real ~1-hour Swedish meeting (HANDOVER "Manual checks"): fine-pass time, Pianissimo vs Parakeet, diarization threshold, "Who's who?" time, no invented suggestions, no audio left
+- [x] Microphone picker in the meeting views
+- [ ] Manual check on a real ~1-hour Swedish meeting (HANDOVER "Manual checks"): fine-pass time, Pianissimo vs Parakeet, diarization threshold, "Who's who?" time, no invented suggestions, no audio left, the mic switch mid-recording
 
 ## Phase 3 — the rest
 - [ ] Calendar integration (EventKit) and "Record this meeting?" prompt

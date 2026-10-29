@@ -60,6 +60,25 @@ gotchas. Replace it at the end of each phase.
   path in `audio/transcription/worker.rs` still reads it (always "sv").
 - The browser mock now throws for a command without a stub (was `null`).
 
+## Microphone picker (2026-10-28/29)
+- `recording_switch_mic` (`device`: "Name (input)" or blank/`null` = system default)
+  hot-swaps the mic of the running recording in the same session and pipeline and
+  saves the choice as the preference; it returns `RecordingStatus`, which now carries
+  `micDevice` (the open mic). Errors: `not_recording`, `mic_switch_busy`,
+  `mic_unavailable`. A failed switch reopens the previous mic; if that fails too it
+  emits `mic-unavailable` (the "No microphone" toast). A successful switch resets the
+  disconnect-fallback budget.
+- UI: `features/meetings/MicPicker.tsx` (`before`: the saved preference; `during`: the
+  open mic, a change switches live and shows the new choice disabled until it settles)
+  and `useAudioDevices.ts` (shared with Settings → Recording; reloads when a picker is
+  focused or clicked, so a newly plugged headset appears).
+- The disconnect fallback updates `RecordingStatus.micDevice` (`recorder::follow_mic`)
+  and emits its own `mic-fell-back` (`{ device_name }`), toasted as "The microphone was
+  disconnected — recording continues with …". Capture toasts now get the event payload
+  as i18n params.
+- **Deviation:** the Meetings-page picker also switches live while a recording runs
+  (the plan had it before-only). Settings → Recording stays save-only.
+
 ## What exists (phase 2)
 - **clueless-core:** migrations `20261023000000…000200` (drop the legacy meeting
   tables; `meetings`, `meeting_speakers`, `transcript_segments`, `meetings_fts`,
@@ -184,6 +203,12 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
      less serious; note them too.
    - **(f) No audio left:** `ls ~/Library/Caches/io.github.ewennersten.clueless/recording-tmp`
      is empty (or missing) after the meeting is ready, and nothing new is in `~/Movies`.
+   - **(g) Mic switch** (in the release app): start on the built-in mic, switch to the
+     headset mid-sentence and back. "Jag" lines keep coming within seconds, and the
+     fine transcript has no chipmunk/slow audio at the switch. A headset plugged in
+     during the recording shows up when the picker is opened (WKWebView's native
+     select may need a second open — if so, note it). Unplug the headset while it is
+     selected: the recording falls back to another mic with a toast.
 
 ## Open items / follow-ups
 - The manual check above; the KB-Whisper style is revisited after it.
@@ -233,6 +258,18 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   place for the 200 ms drop animation; there is no rich-text editor (BlockNote was
   removed unused).
 - Qwen 3.8 27B: retry after a llama.cpp upgrade (multi-token-prediction layer).
+- Microphone picker follow-ups:
+  - **Mic timeline gap during a swap:** no silence is padded while the mic is closed,
+    and the fine pass places mic samples by index, so later "Me" lines shift earlier
+    by the swap time (pre-existing for the disconnect fallback too). Fix: pad silence
+    by wall clock.
+  - The cpal enumeration in `switch_mic` blocks while `MIC_SWAP_IN_PROGRESS` is held.
+  - `switch_mic` accepts "X (output)"; add a `device_type == Input` check.
+  - `SwapGuard::take()` has no unit test.
+  - A stale focus-reload can overwrite a fresh `before` choice in the display.
+  - A recording with no mic at all shows "System default" in the `during` picker.
+  - The user switch skips the macOS pre-swap audio wake the fallback does; if a
+    switched-to mic stays silent for a while, that is the likely fix.
 
 ## Gotchas
 - **The maintainer often has `pnpm tauri:dev` running** (Next dev on port 3118). Check
@@ -262,7 +299,8 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   during a board switch with `expect.poll`, not a one-off `textContent()`.
 - The mock answers instantly; `window.__cluelessMockLatency` (ms) adds a delay,
   `__cluelessMockMissingModel`, `__cluelessMockStopStatus` and
-  `__cluelessMockAnalysisError` drive the error paths.
+  `__cluelessMockAnalysisError` drive the error paths; `__cluelessMockUnplugged =
+  "<stored device>"` makes that microphone fail to open in `recording_switch_mic`.
 - i18n edits: targeted inserts keep the JSON layout. Literal strings in JSX trip
   `i18next/no-literal-string`; use constants.
 - pnpm 11: settings live in `frontend/pnpm-workspace.yaml`. Next 14 ignores flat

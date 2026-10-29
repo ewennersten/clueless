@@ -192,11 +192,15 @@ everywhere.** The full design and its reasoning are in
 1. **Start** from the global shortcut (default ⌥⌘R, changeable in Settings, stored in
    `ui.json`), the tray, or "Record" on the Meetings page. A meeting is created with
    an editable default title (date and time); the tray icon and tooltip show that it
-   is recording.
+   is recording. The Meetings page has a microphone picker: when idle it saves the
+   preference for the next recording; while a recording runs it switches that
+   recording's microphone live. (Settings → Recording only saves the preference for
+   the next recording.)
 2. **During** the meeting the main window shows a recording view that works at
    360 px wide (next to Teams/Zoom): elapsed time (wall clock, pauses included),
-   pause/resume, stop, a language picker, a notes field that saves continuously, and
-   the last live lines.
+   pause/resume, stop, a language picker, a microphone picker that switches the
+   microphone without stopping the recording, a notes field that saves continuously,
+   and the last live lines.
 3. **Live transcription** runs on the microphone and system audio as **separate
    channels**. Mic segments are "Me"; system segments have no speaker yet. Segments
    are stored as they arrive, so a crash loses at most the chunk in flight.
