@@ -169,6 +169,13 @@ export const cluelessMockHandlers: Handlers = {
   recording_status: (a) => query((c) => c.recording_status(a)),
   recording_switch_mic: (a) => mutate((c) => c.recording_switch_mic(a)),
   meeting_reanalyze: (a) => mutate((c) => c.meeting_reanalyze(a)),
+  // transcript corrections and the word list
+  segment_correct: (a) => mutate((c) => c.segment_correct(a)),
+  transcript_apply_word: (a) => mutate((c) => c.transcript_apply_word(a)),
+  transcript_correction_undo: (a) => mutate((c) => c.transcript_correction_undo(a)),
+  vocabulary_list: (a) => query((c) => c.vocabulary_list(a)),
+  vocabulary_add: (a) => mutate((c) => c.vocabulary_add(a)),
+  vocabulary_delete: (a) => mutate((c) => c.vocabulary_delete(a)),
   // suggestions
   suggestions_list: (a) => query((c) => c.suggestions_list(a)),
   suggestion_update: (a) => mutate((c) => c.suggestion_update(a)),
@@ -520,6 +527,46 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   }
   e.meeting(rec.id).status = 'ready';
   passed.push('recording');
+
+  // --- transcript corrections ---------------------------------------------
+  const cm = e.seedMeeting({
+    title: 'Rättning',
+    language: 'sv',
+    status: 'ready',
+    transcript: 'fine',
+    startedAt: '2026-10-22T08:00:00.000Z',
+    endedAt: null,
+    notesMd: '',
+    speakers: [],
+    segments: [
+      seg('mic', 'fine', 0, 'Ana tar budgeten'),
+      seg('mic', 'fine', 2000, 'Sen pratar Ana, (ana) och Anas bil'),
+    ],
+  });
+  e.applyAnalysis(cm.id, { summary: 'x', items: [], suggestions: [{ ...none, title: 'Budget', quote: e.transcriptQuote(cm.id, 'Ana tar budgeten') }] });
+  const lines = () => c.meeting_get({ id: cm.id }).segments.map((s) => s.text).join('|');
+  const [first] = c.meeting_get({ id: cm.id }).segments;
+  const fixed = c.segment_correct({ segmentId: first.id, text: ' Anna tar budgeten ' });
+  check(fixed.segment.text === 'Anna tar budgeten' && fixed.change?.from === 'Ana' && fixed.change.to === 'Anna', 'a correction finds the changed word');
+  check(fixed.others === 2, 'whole words only: "Ana," and "(ana)" count, "Anas" does not');
+  check(c.suggestions_list({ meetingId: cm.id })[0].quote.text === 'Anna tar budgeten', 'quotes in the line follow the correction');
+  check(c.meeting_get({ id: cm.id }).meeting.analysisOutdated, 'a correction marks the analysis outdated');
+  expectCode(() => c.segment_correct({ segmentId: first.id, text: 'Anna tar budgeten' }), 'unchanged');
+  expectCode(() => c.segment_correct({ segmentId: first.id, text: ' ' }), 'empty_text');
+  const all = c.transcript_apply_word({ meetingId: cm.id, change: { from: 'Ana', to: 'Anna' }, addToVocabulary: true });
+  check(lines() === 'Anna tar budgeten|Sen pratar Anna, (Anna) och Anas bil', 'replace everywhere: a capital first letter stays, others as typed');
+  check(c.vocabulary_list({}).entries.map((v) => v.text).join() === 'Anna' && all.undo.vocabularyId !== null, 'the word joins the word list');
+  check(c.transcript_apply_word({ meetingId: cm.id, change: { from: 'x', to: 'anna' }, addToVocabulary: true }).undo.vocabularyId === null, 'a listed word is not added twice');
+  expectCode(() => c.vocabulary_add({ text: 'ANNA' }), 'duplicate');
+  c.transcript_correction_undo({ undo: all.undo });
+  check(lines() === 'Anna tar budgeten|Sen pratar Ana, (ana) och Anas bil' && c.vocabulary_list({}).entries.length === 0, 'undo restores the lines and the word list');
+  c.meeting_reanalyze({ id: cm.id });
+  c.transcript_correction_undo({ undo: fixed.undo });
+  check(lines().startsWith('Ana tar budgeten') && !c.meeting_get({ id: cm.id }).meeting.analysisOutdated, 'undo after a re-run restores what still exists');
+  e.meeting(cm.id).status = 'processing';
+  expectCode(() => c.segment_correct({ segmentId: first.id, text: 'Anna' }), 'busy');
+  e.meeting(cm.id).status = 'ready';
+  passed.push('corrections');
 
   return { ok: true, checks: passed };
 }

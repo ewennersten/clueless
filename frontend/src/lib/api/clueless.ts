@@ -20,6 +20,8 @@ import type { ChecklistItem } from '@/bindings/ChecklistItem';
 import type { Column } from '@/bindings/Column';
 import type { CommandError } from '@/bindings/CommandError';
 import type { Comment } from '@/bindings/Comment';
+import type { Correction } from '@/bindings/Correction';
+import type { CorrectionUndo } from '@/bindings/CorrectionUndo';
 import type { CreateBoardInput } from '@/bindings/CreateBoardInput';
 import type { CreateColumnInput } from '@/bindings/CreateColumnInput';
 import type { CreatePropertyInput } from '@/bindings/CreatePropertyInput';
@@ -39,6 +41,8 @@ import type { PropertyOption } from '@/bindings/PropertyOption';
 import type { PropertyValue } from '@/bindings/PropertyValue';
 import type { RecordingStatus } from '@/bindings/RecordingStatus';
 import type { SearchHit } from '@/bindings/SearchHit';
+import type { Segment } from '@/bindings/Segment';
+import type { SegmentCorrection } from '@/bindings/SegmentCorrection';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
 import type { SetBoardPropertyInput } from '@/bindings/SetBoardPropertyInput';
 import type { Suggestion } from '@/bindings/Suggestion';
@@ -54,6 +58,9 @@ import type { UpdateOptionInput } from '@/bindings/UpdateOptionInput';
 import type { UpdatePropertyInput } from '@/bindings/UpdatePropertyInput';
 import type { UpdateSuggestionInput } from '@/bindings/UpdateSuggestionInput';
 import type { UpdateTaskInput } from '@/bindings/UpdateTaskInput';
+import type { VocabularyEntry } from '@/bindings/VocabularyEntry';
+import type { VocabularyState } from '@/bindings/VocabularyState';
+import type { WordChange } from '@/bindings/WordChange';
 
 type Cmd<A, R> = { args: A; result: R };
 type Id = { id: string };
@@ -131,6 +138,13 @@ export interface CluelessCommands {
   recording_status: Cmd<Record<string, never>, RecordingStatus>;
   recording_switch_mic: Cmd<{ device: string | null }, RecordingStatus>;
   meeting_reanalyze: Cmd<Id, null>;
+  // transcript corrections and the word list
+  segment_correct: Cmd<{ segmentId: string; text: string }, SegmentCorrection>;
+  transcript_apply_word: Cmd<{ meetingId: string; change: WordChange; addToVocabulary: boolean }, Correction>;
+  transcript_correction_undo: Cmd<{ undo: CorrectionUndo }, Segment[]>;
+  vocabulary_list: Cmd<Record<string, never>, VocabularyState>;
+  vocabulary_add: Cmd<{ text: string }, VocabularyEntry>;
+  vocabulary_delete: Cmd<Id, null>;
   // suggestions (the inbox); `meetingId: null` lists every meeting
   suggestions_list: Cmd<{ meetingId: string | null }, Suggestion[]>;
   suggestion_update: Cmd<Id & { input: UpdateSuggestionInput }, Suggestion>;
@@ -164,6 +178,8 @@ export const COMMAND_NAMES = [
   'meetings_list', 'meeting_get', 'meeting_update', 'speaker_assign', 'meeting_delete', 'meetings_search',
   'recording_start', 'recording_stop', 'recording_pause', 'recording_resume', 'recording_status', 'recording_switch_mic',
   'meeting_reanalyze',
+  'segment_correct', 'transcript_apply_word', 'transcript_correction_undo',
+  'vocabulary_list', 'vocabulary_add', 'vocabulary_delete',
   'suggestions_list', 'suggestion_update', 'suggestion_accept', 'suggestion_dismiss', 'suggestion_restore', 'suggestions_accept_all', 'inbox_count',
   'activity_for_task', 'search_tasks',
 ] as const satisfies readonly CommandName[];
@@ -275,6 +291,23 @@ export const clueless = {
     search: (query: string, limit: number | null = null) => call('meetings_search', { query, limit }),
     /** "Run analysis again": the meeting waits for the queue. Errors: `not_found`, `busy` (not ready: recording, waiting or processing). */
     reanalyze: (id: string) => call('meeting_reanalyze', { id }),
+    /**
+     * Correct one transcript line; quotes in it follow a one-run word change and the
+     * analysis is marked outdated. Errors: `not_found`, `empty_text`, `unchanged`, `busy` (not ready).
+     */
+    correctSegment: (segmentId: string, text: string) => call('segment_correct', { segmentId, text }),
+    /** Replace a word in the whole current transcript, optionally adding `change.to` to the word list. Errors: `not_found`, `busy`. */
+    applyWord: (meetingId: string, change: WordChange, addToVocabulary: boolean) =>
+      call('transcript_apply_word', { meetingId, change, addToVocabulary }),
+    /** Undo one correction (rows gone since are skipped); returns the restored segments. Errors: `not_found`, `busy`. */
+    undoCorrection: (undo: CorrectionUndo) => call('transcript_correction_undo', { undo }),
+  },
+  vocabulary: {
+    /** The word list the fine pass is told to expect, and what didn't fit in its prompt. */
+    list: () => call('vocabulary_list', {}),
+    /** Errors: `empty_text`, `duplicate` (case-insensitive). */
+    add: (text: string) => call('vocabulary_add', { text }),
+    delete: (id: string) => call('vocabulary_delete', { id }),
   },
   recording: {
     /** Errors: `already_recording`, `model_missing`, `mic_unavailable`, `recording_failed`. */

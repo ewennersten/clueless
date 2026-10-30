@@ -237,7 +237,8 @@ pub async fn apply_analysis(
 ) -> Result<()> {
     meetings::get(conn, meeting_id).await?;
     sqlx::query(
-        "UPDATE meetings SET summary = ?, analysis_error = NULL, updated_at = ? WHERE id = ?",
+        "UPDATE meetings SET summary = ?, analysis_error = NULL, analysis_outdated = 0, updated_at = ?
+         WHERE id = ?",
     )
     .bind(&analysis.summary)
     .bind(now_iso())

@@ -11,8 +11,8 @@ use crate::activity;
 use crate::model::*;
 use crate::order::Placement;
 use crate::repo::{
-    board_tasks, boards, cards, checklist, columns, comments, completion, meetings, people,
-    properties, search, suggestions, tasks, views,
+    board_tasks, boards, cards, checklist, columns, comments, completion, corrections, meetings,
+    people, properties, search, suggestions, tasks, views,
 };
 use crate::Result;
 
@@ -390,6 +390,47 @@ impl Store {
             limit.unwrap_or(50)
         )
         .await?)
+    }
+
+    // --- transcript corrections and the word list ----------------------------
+
+    pub async fn segment_correct(
+        &self,
+        segment_id: String,
+        text: String,
+    ) -> Result<SegmentCorrection> {
+        tx!(self, |c| corrections::correct_segment(
+            c,
+            &segment_id,
+            &text
+        )
+        .await?)
+    }
+    pub async fn transcript_apply_word(
+        &self,
+        meeting_id: String,
+        change: WordChange,
+        add_to_vocabulary: bool,
+    ) -> Result<Correction> {
+        tx!(self, |c| corrections::apply_word(
+            c,
+            &meeting_id,
+            &change,
+            add_to_vocabulary
+        )
+        .await?)
+    }
+    pub async fn transcript_correction_undo(&self, undo: CorrectionUndo) -> Result<Vec<Segment>> {
+        tx!(self, |c| corrections::undo(c, &undo).await?)
+    }
+    pub async fn vocabulary_list(&self) -> Result<VocabularyState> {
+        tx!(self, |c| corrections::list_vocabulary(c).await?)
+    }
+    pub async fn vocabulary_add(&self, text: String) -> Result<VocabularyEntry> {
+        tx!(self, |c| corrections::add_word(c, &text).await?)
+    }
+    pub async fn vocabulary_delete(&self, id: String) -> Result<()> {
+        tx!(self, |c| corrections::delete_word(c, &id).await?)
     }
 
     // --- decisions, questions and suggestions -------------------------------

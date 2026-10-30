@@ -7,6 +7,7 @@
 //! - [`model`]: types shared with the frontend (exported to TypeScript with ts-rs).
 
 pub mod activity;
+pub mod correct;
 pub mod db;
 pub mod error;
 pub mod extract;

@@ -768,6 +768,8 @@ pub struct Meeting {
     pub analysis_error: Option<String>,
     /// "Who's who?" is finished or skipped.
     pub speakers_done: bool,
+    /// The transcript was corrected after the last analysis.
+    pub analysis_outdated: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -900,6 +902,81 @@ pub struct FineSegment {
     #[ts(type = "number")]
     pub end_ms: i64,
     pub text: String,
+}
+
+// ---------------------------------------------------------------------------
+// Transcript corrections and the word list
+// ---------------------------------------------------------------------------
+
+/// The run of words a correction changed, as typed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WordChange {
+    pub from: String,
+    pub to: String,
+}
+
+/// A text as it was before a correction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TextRestore {
+    pub id: String,
+    pub text: String,
+}
+
+/// The inverse of one correction: segment texts, item and suggestion quotes, the word
+/// it added to the word list and the meeting's earlier "analysis outdated" flag.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CorrectionUndo {
+    pub meeting_id: String,
+    pub segments: Vec<TextRestore>,
+    pub items: Vec<TextRestore>,
+    pub suggestions: Vec<TextRestore>,
+    pub vocabulary_id: Option<String>,
+    pub was_outdated: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SegmentCorrection {
+    pub segment: Segment,
+    /// The one run of words that changed, if the edit was one.
+    pub change: Option<WordChange>,
+    /// Further occurrences of `change.from` in the meeting's transcript.
+    #[ts(type = "number")]
+    pub others: i64,
+    pub undo: CorrectionUndo,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Correction {
+    /// The segments that changed.
+    pub segments: Vec<Segment>,
+    pub undo: CorrectionUndo,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct VocabularyEntry {
+    pub id: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct VocabularyState {
+    pub entries: Vec<VocabularyEntry>,
+    /// Words and names that don't fit in the transcription prompt.
+    pub left_out: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, TS)]

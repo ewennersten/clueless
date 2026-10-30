@@ -100,6 +100,13 @@ commands! {
     speaker_assign(id: String, person_id: Option<String>) -> MeetingSpeaker;
     // meeting_delete lives in meetings::commands (it emits meeting-changed for the tray)
     meetings_search(query: String, limit: Option<i64>) -> Vec<MeetingHit>;
+    // transcript corrections and the word list
+    segment_correct(segment_id: String, text: String) -> SegmentCorrection;
+    transcript_apply_word(meeting_id: String, change: WordChange, add_to_vocabulary: bool) -> Correction;
+    transcript_correction_undo(undo: CorrectionUndo) -> Vec<Segment>;
+    vocabulary_list() -> VocabularyState;
+    vocabulary_add(text: String) -> VocabularyEntry;
+    vocabulary_delete(id: String) -> ();
     // suggestions
     suggestions_list(meeting_id: Option<String>) -> Vec<Suggestion>;
     suggestion_update(id: String, input: UpdateSuggestionInput) -> Suggestion;

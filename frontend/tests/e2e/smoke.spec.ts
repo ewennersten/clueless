@@ -493,5 +493,5 @@ test('people and the Me person', async ({ page }) => {
 
 test('the browser mock passes its self-test', async ({ page }) => {
   const result = await page.evaluate(() => window.__cluelessMock?.selfTest());
-  expect(result?.checks).toContain('recording');
+  expect(result?.checks).toContain('corrections');
 });

@@ -38,7 +38,10 @@ pub async fn list(conn: &mut SqliteConnection) -> Result<Vec<MeetingSummary>> {
     .await?)
 }
 
-async fn current_segments(conn: &mut SqliteConnection, meeting: &Meeting) -> Result<Vec<Segment>> {
+pub(crate) async fn current_segments(
+    conn: &mut SqliteConnection,
+    meeting: &Meeting,
+) -> Result<Vec<Segment>> {
     let pass = match meeting.transcript {
         TranscriptQuality::Fine => Pass::Fine,
         _ => Pass::Live,

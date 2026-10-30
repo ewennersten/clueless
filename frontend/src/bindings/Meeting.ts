@@ -6,4 +6,8 @@ export type Meeting = { id: string, title: string | null, language: string, stat
 /**
  * "Who's who?" is finished or skipped.
  */
-speakersDone: boolean, createdAt: string, updatedAt: string, };
+speakersDone: boolean, 
+/**
+ * The transcript was corrected after the last analysis.
+ */
+analysisOutdated: boolean, createdAt: string, updatedAt: string, };

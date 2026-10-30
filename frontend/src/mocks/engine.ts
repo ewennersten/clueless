@@ -54,7 +54,10 @@ import type { Suggestion } from '@/bindings/Suggestion';
 import type { Task } from '@/bindings/Task';
 import type { TaskDetail } from '@/bindings/TaskDetail';
 import type { TaskSummary } from '@/bindings/TaskSummary';
+import type { TextRestore } from '@/bindings/TextRestore';
 import type { TranscriptQuality } from '@/bindings/TranscriptQuality';
+import type { VocabularyEntry } from '@/bindings/VocabularyEntry';
+import type { WordChange } from '@/bindings/WordChange';
 import { COLOR_KEYS } from '@/features/colors';
 import type { ArgsOf, CommandName, ResultOf } from '@/lib/api/clueless';
 import { MOCK_AUDIO_DEVICES, MOCK_DEFAULT_MIC, mockDevicePrefs, mockMeetingPrefs } from './meeting-prefs';
@@ -76,7 +79,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 11;
+export const MOCK_DB_VERSION = 12;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -99,6 +102,8 @@ export interface MockDb {
   /** meeting_items: decisions and open questions of the last analysis. */
   meetingItems: Wire<MeetingItem>[];
   suggestions: Wire<Suggestion>[];
+  /** The word list, in the order the words were added. */
+  vocabulary: VocabularyEntry[];
   activity: ActivityEntry[];
   /** board_view_settings: board id → saved list settings. */
   listSettings: Record<string, ListSettings>;
@@ -177,6 +182,7 @@ export function emptyDb(clock: Clock): MockDb {
     segments: [],
     meetingItems: [],
     suggestions: [],
+    vocabulary: [],
     listSettings: {},
     cardSettings: {},
     taskCardFields: {},
@@ -1036,7 +1042,7 @@ export class Engine {
     const db = this.db;
     const meeting = this.meeting(meetingId);
     db.analyses[meetingId] = analysis;
-    Object.assign(meeting, { summary: analysis.summary, analysisError: null, updatedAt: this.now() });
+    Object.assign(meeting, { summary: analysis.summary, analysisError: null, analysisOutdated: false, updatedAt: this.now() });
     db.meetingItems = db.meetingItems.filter((i) => i.meetingId !== meetingId);
     db.suggestions = db.suggestions.filter((s) => !(s.meetingId === meetingId && s.status === 'pending'));
     const handled = db.suggestions
@@ -1161,6 +1167,7 @@ export class Engine {
       summary: input.summary ?? null,
       analysisError: null,
       speakersDone: false,
+      analysisOutdated: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -1315,6 +1322,120 @@ function overlaps(handled: { text: string; source: string }[], quote: Quote): bo
 /** Quote time ascending, quotes without a time (notes) last. */
 function byQuoteTime(a: Quote, b: Quote): number {
   return Number(a.startMs === null) - Number(b.startMs === null) || (a.startMs ?? 0) - (b.startMs ?? 0);
+}
+
+// --- transcript corrections (correct.rs) -------------------------------------
+
+/** Rust's char::is_alphanumeric. */
+const WORD_CHAR = /^[\p{Alphabetic}\p{N}]$/u;
+
+function charAt(text: string, i: number): string | undefined {
+  const cp = text.codePointAt(i);
+  return cp === undefined ? undefined : String.fromCodePoint(cp);
+}
+
+function isWord(c: string | undefined): boolean {
+  return c !== undefined && WORD_CHAR.test(c);
+}
+
+/** correct::word_change: the one contiguous run of words that differs, as typed; null otherwise. */
+function wordChange(old: string, next: string): WordChange | null {
+  const spans = (t: string) =>
+    [...t.matchAll(/[\p{Alphabetic}\p{N}]+/gu)].map((m) => [m.index ?? 0, (m.index ?? 0) + m[0].length]);
+  const a = spans(old);
+  const b = spans(next);
+  const wa = a.map(([s, e]) => old.slice(s, e));
+  const wb = b.map(([s, e]) => next.slice(s, e));
+  let prefix = 0;
+  while (prefix < wa.length && prefix < wb.length && wa[prefix] === wb[prefix]) prefix++;
+  let suffix = 0;
+  while (suffix < Math.min(wa.length, wb.length) - prefix && wa[wa.length - 1 - suffix] === wb[wb.length - 1 - suffix]) suffix++;
+  const endA = wa.length - suffix;
+  const endB = wb.length - suffix;
+  const ma = wa.slice(prefix, endA);
+  const mb = wb.slice(prefix, endB);
+  // A word on both sides of the run is an unchanged word between two changes.
+  if (!ma.length || !mb.length || ma.some((w) => mb.includes(w))) return null;
+  return { from: old.slice(a[prefix][0], a[endA - 1][1]), to: next.slice(b[prefix][0], b[endB - 1][1]) };
+}
+
+/** Whole-word, case-insensitive occurrences of `from` as [start, end) indexes. */
+function wordMatches(text: string, from: string): [number, number][] {
+  const found: [number, number][] = [];
+  const wanted = [...from];
+  let prev: string | undefined;
+  for (let i = 0; i < text.length; ) {
+    const c = charAt(text, i) as string;
+    const boundary = !isWord(prev);
+    prev = c;
+    const last = found[found.length - 1];
+    if (boundary && !(last && i < last[1])) {
+      let end = i;
+      const same = wanted.every((f) => {
+        const t = charAt(text, end);
+        if (t === undefined || t.toLowerCase() !== f.toLowerCase()) return false;
+        end += t.length;
+        return true;
+      });
+      if (same && end > i && !isWord(charAt(text, end))) found.push([i, end]);
+    }
+    i += c.length;
+  }
+  return found;
+}
+
+/** `to` with an upper-case first letter for an occurrence that starts with one, otherwise as typed. */
+function replacement(occurrence: string, to: string): string {
+  const first = charAt(to, 0);
+  return first !== undefined && /^\p{Uppercase}/u.test(occurrence) ? first.toUpperCase() + to.slice(first.length) : to;
+}
+
+function replaceWord(text: string, from: string, to: string): string {
+  let out = '';
+  let last = 0;
+  for (const [s, e] of wordMatches(text, from)) {
+    out += text.slice(last, s) + replacement(text.slice(s, e), to);
+    last = e;
+  }
+  return out + text.slice(last);
+}
+
+/** The occurrences replaceWord would actually change. */
+function countChanges(text: string, from: string, to: string): number {
+  return wordMatches(text, from).filter(([s, e]) => replacement(text.slice(s, e), to) !== text.slice(s, e)).length;
+}
+
+/** corrections::editable — the pipeline would overwrite an edit made while it runs. */
+function editable(meeting: Meeting) {
+  if (meeting.status !== 'ready') fail('busy', `the meeting is ${meeting.status}`);
+}
+
+type Quoted = { id: string; meetingId: string; quote: Quote };
+
+function quoted(db: MockDb): [Quoted[], Quoted[]] {
+  return [db.meetingItems, db.suggestions];
+}
+
+/** corrections::rewrite_quotes for decisions/questions and suggestions; returns their old texts. */
+function rewriteQuotes(db: MockDb, segmentIds: string[], change: WordChange): [TextRestore[], TextRestore[]] {
+  const rewrite = (rows: Quoted[]) => {
+    const old: TextRestore[] = [];
+    for (const row of rows) {
+      if (row.quote.segmentId === null || !segmentIds.includes(row.quote.segmentId)) continue;
+      const text = replaceWord(row.quote.text, change.from, change.to);
+      if (text === row.quote.text) continue;
+      old.push({ id: row.id, text: row.quote.text });
+      row.quote.text = text;
+    }
+    return old;
+  };
+  const [items, suggestions] = quoted(db);
+  return [rewrite(items), rewrite(suggestions)];
+}
+
+/** Unicode case-insensitive, as corrections::find_word. */
+function findWord(db: MockDb, text: string): VocabularyEntry | undefined {
+  return db.vocabulary.find((v) => v.text.toLowerCase() === text.toLowerCase());
 }
 
 // ---------------------------------------------------------------------------
@@ -2127,6 +2248,108 @@ export function commands(e: Engine): CommandImpl {
       }
       const canned = db.analyses[id];
       if (canned) e.applyAnalysis(id, canned);
+      return null;
+    },
+
+    // --- transcript corrections and the word list (corrections.rs) ----------
+
+    segment_correct: ({ segmentId, text }) => {
+      const segment = db.segments.find((s) => s.id === segmentId) ?? notFound('segment', segmentId);
+      const meeting = e.meeting(segment.meetingId);
+      editable(meeting);
+      const next = required(text, 'empty_text', 'Segment text');
+      if (next === segment.text) fail('unchanged', 'The text is unchanged');
+      const before = segment.text;
+      segment.text = next;
+      const change = wordChange(before, next);
+      const [items, suggestions] = change ? rewriteQuotes(db, [segmentId], change) : [[], []];
+      const others = change
+        ? e.meetingSegments(meeting).reduce((n, s) => n + countChanges(s.text, change.from, change.to), 0)
+        : 0;
+      const wasOutdated = meeting.analysisOutdated;
+      Object.assign(meeting, { analysisOutdated: true, updatedAt: e.now() });
+      e.record(null, 'meeting', meeting.id, 'transcript_corrected', { segmentId, items: items.length, suggestions: suggestions.length });
+      const undo = { meetingId: meeting.id, segments: [{ id: segmentId, text: before }], items, suggestions, vocabularyId: null, wasOutdated };
+      return out({ segment, change, others, undo });
+    },
+
+    transcript_apply_word: ({ meetingId, change, addToVocabulary }) => {
+      const meeting = e.meeting(meetingId);
+      editable(meeting);
+      const segments: Wire<Segment>[] = [];
+      const old: TextRestore[] = [];
+      for (const s of e.meetingSegments(meeting)) {
+        const text = replaceWord(s.text, change.from, change.to);
+        if (text === s.text) continue;
+        old.push({ id: s.id, text: s.text });
+        s.text = text;
+        segments.push(s);
+      }
+      const [items, suggestions] = rewriteQuotes(db, segments.map((s) => s.id), change);
+      const word = change.to.trim();
+      let vocabularyId: string | null = null;
+      if (addToVocabulary && word && !findWord(db, word)) {
+        vocabularyId = e.newId();
+        db.vocabulary.push({ id: vocabularyId, text: word });
+      }
+      const wasOutdated = meeting.analysisOutdated;
+      if (segments.length) Object.assign(meeting, { analysisOutdated: true, updatedAt: e.now() });
+      e.record(null, 'meeting', meetingId, 'transcript_corrected', {
+        segments: segments.length,
+        items: items.length,
+        suggestions: suggestions.length,
+        vocabularyId,
+      });
+      return out({ segments, undo: { meetingId, segments: old, items, suggestions, vocabularyId, wasOutdated } });
+    },
+
+    // Rows gone since (a re-run deletes pending suggestions and decisions) are skipped, never recreated.
+    transcript_correction_undo: ({ undo }) => {
+      const meeting = e.meeting(undo.meetingId);
+      editable(meeting);
+      const restored: Wire<Segment>[] = [];
+      for (const r of undo.segments) {
+        const s = db.segments.find((x) => x.id === r.id && x.meetingId === meeting.id);
+        if (!s) continue;
+        s.text = r.text;
+        restored.push(s);
+      }
+      let quotes = 0;
+      const [items, suggestions] = quoted(db);
+      for (const [rows, restores] of [[items, undo.items], [suggestions, undo.suggestions]] as const) {
+        for (const r of restores) {
+          const row = rows.find((x) => x.id === r.id && x.meetingId === meeting.id);
+          if (!row) continue;
+          row.quote.text = r.text;
+          quotes += 1;
+        }
+      }
+      db.vocabulary = db.vocabulary.filter((v) => v.id !== undo.vocabularyId);
+      Object.assign(meeting, { analysisOutdated: undo.wasOutdated, updatedAt: e.now() });
+      e.record(null, 'meeting', meeting.id, 'transcript_correction_undone', {
+        segments: restored.length,
+        quotes,
+        vocabularyId: undo.vocabularyId,
+      });
+      return out(restored);
+    },
+
+    // In the order they were added; the browser builds no prompt, so nothing is left out.
+    vocabulary_list: () => out({ entries: db.vocabulary, leftOut: [] }),
+
+    vocabulary_add: ({ text }) => {
+      const word = required(text, 'empty_text', 'Word');
+      if (findWord(db, word)) fail('duplicate', `"${word}" is already in the word list`);
+      const entry = { id: e.newId(), text: word };
+      db.vocabulary.push(entry);
+      e.record(null, 'vocabulary', entry.id, 'created', { text: word });
+      return out(entry);
+    },
+
+    vocabulary_delete: ({ id }) => {
+      const entry = db.vocabulary.find((v) => v.id === id) ?? notFound('vocabulary', id);
+      db.vocabulary.splice(db.vocabulary.indexOf(entry), 1);
+      e.record(null, 'vocabulary', id, 'deleted', { text: entry.text });
       return null;
     },
 
