@@ -1,19 +1,42 @@
-# Handover — phase 2 (meetings) built, manual check pending (2026-10-28)
+# Handover — phase 2 (meetings) plus follow-ups built and pushed, manual check pending (2026-10-30)
 
 Start here, then read CLAUDE.md, docs/SPEC.md (§4 is the meetings behavior) and
 docs/ROADMAP.md. This note covers what those don't: state, deviations, open items and
 gotchas. Replace it at the end of each phase.
 
 ## State
-- Phase 2 is built on `main` (not pushed): recording with a shortcut and the tray,
+- **2026-10-30: everything is on `origin/main` (c3fdfd5), working tree clean.** The
+  release app was rebuilt from c3fdfd5 and is the one installed at
+  `target/release/bundle/macos/Clueless.app`.
+- Phase 2 is built: recording with a shortcut and the tray,
   separate mic/system channels, temporary audio, the fine pass with KB-Whisper and
   on-device diarization, "Who's who?", structured extraction with the verbatim-quote
   rule, the inbox, the meeting page, Settings, and the default summary model chosen
   with the evaluation harness. The last commit before the docs removed the legacy code
   nothing used (see "Cleanup done").
+- Built after phase 2, each with its own section below: the microphone picker, the
+  app-styled form controls (no native macOS controls), and transcript corrections with
+  the word list.
+- Last full green run (fb07f16): `pnpm test:e2e` 94, `pnpm test:screens` 47. c3fdfd5
+  (case rule + Me name) re-ran core tests, clippy, `cargo test -p clueless --lib` (180
+  passed), lint, tsc and the corrections + smoke e2e (33), not the full suites.
+- **The maintainer's next real meeting is Monday 2026-11-02.** Until then the options
+  offered (maintainer hasn't picked yet):
+  1. A cleanup round of follow-ups that could show up in that meeting: the refetch
+     storm, the mic timeline gap on a swap, the `transcription-error` toast dedupe, the
+     Replace double-click guard, `switch_mic` accepting outputs, the banner after undo
+     back to the original (all under "Open items").
+  2. A dress rehearsal: record a ~1-hour Swedish podcast played through the speakers
+     and run the manual checks below (switch the summary model to Gemma 4 12B first).
+  3. Phase 3 (ROADMAP), which starts only when the maintainer says go.
+  The four "For the maintainer to decide" items under "Open items" are also open.
 - **Next:** the maintainer's manual check on a real ~1-hour Swedish meeting (below).
   Its results may change two defaults (fine model, diarization threshold). Phase 3
   doesn't start until the maintainer says go.
+- How the maintainer works: reply in Swedish; build via subagent-driven development
+  directly on `main`; ask before every push; one plain Bash command per call with
+  absolute paths (no `cd`, no `&&` chains — subagent prompts must say so too); never
+  delete model files in the app data dir without approval; house controls only.
 - The full design with its reasoning, the model table and the maintainer's decisions:
   `docs/superpowers/specs/2026-10-23-phase-2-meetings-design.md`; the plan:
   `docs/superpowers/plans/2026-10-23-phase-2-meetings.md`.
