@@ -179,7 +179,10 @@ export function SummarySettings() {
                 options={[
                   ...(!config.model ? [{ value: '', label: t('settings.summary.chooseModel') }] : []),
                   ...(config.provider === 'builtin-ai'
-                    ? builtin.map((m) => ({ value: m.name, label: `${m.display_name} · ${t('settings.models.size', { mb: m.size_mb })}` }))
+                    ? [
+                        ...(config.model && !builtin.some((m) => m.name === config.model) ? [{ value: config.model, label: config.model }] : []),
+                        ...builtin.map((m) => ({ value: m.name, label: `${m.display_name} · ${t('settings.models.size', { mb: m.size_mb })}` })),
+                      ]
                     : [
                         ...(config.model && !ollamaModels.some((m) => m.name === config.model) ? [{ value: config.model, label: config.model }] : []),
                         ...ollamaModels.map((m) => ({ value: m.name, label: m.name })),

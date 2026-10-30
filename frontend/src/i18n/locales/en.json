@@ -733,7 +733,7 @@
   "datePicker": {
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
-    "clear": "Clear",
-    "today": "Today"
+    "today": "Today",
+    "placeholder": "Pick a date"
   }
 }

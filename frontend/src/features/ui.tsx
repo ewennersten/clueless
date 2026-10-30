@@ -53,7 +53,7 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
   );
 });
 
-const FIELD =
+export const FIELD =
   'h-[30px] rounded-input border border-line-strong bg-surface-2 px-2.5 text-[13px] text-fg placeholder:text-fg-subtle hover:border-line-hover hover:bg-surface-3 focus:border-focus focus:bg-surface-2 focus-visible:outline-1 focus-visible:outline-offset-0 disabled:border-surface-3 disabled:bg-surface-1 disabled:text-fg-disabled aria-[invalid=true]:border-2 aria-[invalid=true]:border-danger';
 
 export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function TextInput(
@@ -102,7 +102,7 @@ export const Slider = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTML
   return <input ref={ref} type="range" className={`slider ${className}`} {...props} />;
 });
 
-export type SelectOption ={ value: string; label: string; disabled?: boolean };
+export type SelectOption = { value: string; label: string; disabled?: boolean };
 
 // Radix forbids "" as an item value; "" options ("System default", "None") go through this instead.
 const EMPTY = '__clueless_empty__';

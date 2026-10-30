@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pause, Play, Square, TriangleAlert } from 'lucide-react';
+import { ChevronRight, Pause, Play, Square, TriangleAlert } from 'lucide-react';
 
 import type { MeetingDetail } from '@/bindings/MeetingDetail';
 import { useMutate } from '@/features/data';
@@ -130,8 +130,11 @@ export function RecordingView({ detail }: { detail: MeetingDetail }) {
           />
         </Field>
 
-        <details open className="rounded-lg bg-surface-1 px-3 py-2">
-          <summary className="type-micro cursor-pointer text-fg-subtle">{t('meetings.recording.live')}</summary>
+        <details open className="group rounded-lg bg-surface-1 px-3 py-2">
+          <summary className="type-micro flex cursor-pointer list-none items-center gap-1 text-fg-subtle [&::-webkit-details-marker]:hidden">
+            <ChevronRight aria-hidden className="h-3.5 w-3.5 transition-transform group-open:rotate-90" strokeWidth={1.75} />
+            {t('meetings.recording.live')}
+          </summary>
           <ul className="mt-2 flex flex-col gap-1.5">
             {segments.slice(-3).map((s) => (
               <li key={s.id} className="text-fg-muted">

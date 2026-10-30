@@ -62,10 +62,14 @@ export function Calendar({ value, onPick }: { value: string | null; onPick: (val
   const grid = useRef<HTMLDivElement>(null);
   // The focused day takes the focus on open and after each key, not after the month buttons.
   const moveFocus = useRef(true);
+  // The heading announces a month change from the buttons; a key's change is announced by the
+  // newly focused day's full date, so the heading stays quiet for it (and is live again after).
+  const [live, setLive] = useState(true);
   useEffect(() => {
     if (!moveFocus.current) return;
     moveFocus.current = false;
     grid.current?.querySelector<HTMLElement>('button[tabindex="0"]')?.focus({ preventScroll: true });
+    setLive(true);
   }, [focus]);
 
   const first = new Date(focus.getFullYear(), focus.getMonth(), 1);
@@ -82,6 +86,7 @@ export function Calendar({ value, onPick }: { value: string | null; onPick: (val
     if (!step) return;
     event.preventDefault();
     moveFocus.current = true;
+    setLive(false);
     setFocus(step(focus));
   };
 
@@ -92,8 +97,7 @@ export function Calendar({ value, onPick }: { value: string | null; onPick: (val
         <IconButton aria-label={t('datePicker.previousMonth')} title={t('datePicker.previousMonth')} onClick={() => setFocus(addMonths(focus, -1))}>
           <ChevronLeft aria-hidden className="h-4 w-4" strokeWidth={1.75} />
         </IconButton>
-        {/* The grid's label names the month for screen readers. */}
-        <span aria-hidden className="text-[13px] font-semibold first-letter:uppercase">
+        <span aria-live={live ? 'polite' : 'off'} className="text-[13px] font-semibold first-letter:uppercase">
           {month}
         </span>
         <IconButton aria-label={t('datePicker.nextMonth')} title={t('datePicker.nextMonth')} onClick={() => setFocus(addMonths(focus, 1))}>
@@ -143,7 +147,7 @@ export function Calendar({ value, onPick }: { value: string | null; onPick: (val
         </button>
         {value && (
           <button type="button" className={footer} onClick={() => onPick(null)}>
-            {t('datePicker.clear')}
+            {t('common.clear')}
           </button>
         )}
       </div>

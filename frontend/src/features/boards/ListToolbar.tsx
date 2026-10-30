@@ -11,8 +11,10 @@ import type { ListFilter } from '@/bindings/ListFilter';
 import type { ListSettings } from '@/bindings/ListSettings';
 import type { Person } from '@/bindings/Person';
 import type { JsonValue } from '@/bindings/serde_json/JsonValue';
-import { Button, Checkbox, personName, Select } from '@/features/ui';
+import { formatDay } from '@/features/Calendar';
+import { Button, Checkbox, FIELD, personName, Select } from '@/features/ui';
 
+import { DateCell } from './ListCells';
 import { groupable, opsFor, type Field, type FieldKind } from './listFields';
 
 const POPOVER = 'z-50 flex flex-col gap-2 rounded-tab border border-line-strong bg-surface-2 p-2.5 text-fg shadow-block';
@@ -298,7 +300,7 @@ function FilterEditor({
   onApply: (filter: ListFilter) => void;
   trigger: ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const [fieldKey, setFieldKey] = useState(initial?.field ?? fields[0].key);
   const [op, setOp] = useState<FilterOp>(initial?.op ?? opsFor(fields[0].kind)[0]);
@@ -366,13 +368,21 @@ function FilterEditor({
               { value: 'no', label: t('list.notChecked') },
             ]}
           />
+        ) : field.kind === 'due' || field.kind === 'date' ? (
+          <DateCell
+            value={typeof value === 'string' ? value : null}
+            label={t('list.filterValue')}
+            onSave={setValue}
+            className={`${FIELD} text-left`}
+            display={typeof value === 'string' ? formatDay(value, i18n.language) : <span className="text-fg-subtle">{t('datePicker.placeholder')}</span>}
+          />
         ) : (
           <input
             aria-label={t('list.filterValue')}
-            type={field.kind === 'due' || field.kind === 'date' ? 'date' : isNumeric(field.kind) ? 'number' : 'text'}
+            type={isNumeric(field.kind) ? 'number' : 'text'}
             value={value === null || value === undefined ? '' : String(value)}
             onChange={(e) => setValue(isNumeric(field.kind) ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value)}
-            className="h-[30px] rounded-input border border-line-strong bg-surface-1 px-2.5 text-fg [color-scheme:dark] focus:border-focus focus-visible:outline-1 focus-visible:outline-offset-0"
+            className="h-[30px] rounded-input border border-line-strong bg-surface-1 px-2.5 text-fg focus:border-focus focus-visible:outline-1 focus-visible:outline-offset-0"
           />
         ))}
       <Button

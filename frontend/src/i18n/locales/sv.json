@@ -733,7 +733,7 @@
   "datePicker": {
     "previousMonth": "Föregående månad",
     "nextMonth": "Nästa månad",
-    "clear": "Rensa",
-    "today": "I dag"
+    "today": "I dag",
+    "placeholder": "Välj ett datum"
   }
 }

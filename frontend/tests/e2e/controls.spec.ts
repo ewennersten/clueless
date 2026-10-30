@@ -116,10 +116,10 @@ test('checkbox toggles with click and Space', async ({ page }) => {
   const box = page.getByRole('checkbox', { name: 'Effort', exact: true });
   const before = await box.isChecked();
   await box.click();
-  expect(await box.isChecked()).toBe(!before);
+  await expect(box).toBeChecked({ checked: !before });
   await box.focus();
   await page.keyboard.press('Space');
-  expect(await box.isChecked()).toBe(before);
+  await expect(box).toBeChecked({ checked: before });
 });
 
 test('slider changes with the arrow keys', async ({ page }) => {
@@ -231,6 +231,22 @@ test.describe('date picker', () => {
     expect(await storedDates(page, 'Demo day agenda')).toEqual(['2026-03-01']);
   });
 
+  test('the list filter picks its date in the calendar', async ({ page }) => {
+    await at(page, '2026-10-14T10:00:00+02:00');
+    await listView(page);
+    await page.getByRole('button', { name: 'Filter', exact: true }).click();
+    await pick(page, page.getByLabel('Field'), 'Due');
+    const value = page.getByRole('button', { name: 'Value', exact: true });
+    await expect(value).toHaveText('Pick a date');
+    await value.click();
+    await expect(page.getByRole('grid', { name: 'October 2026' })).toBeVisible();
+    await day(page, '15 October 2026').click();
+    await expect(page.getByRole('grid')).toHaveCount(0);
+    await expect(value).toHaveText('15 Oct 2026');
+    await page.getByRole('button', { name: 'Apply' }).click();
+    await expect(page.getByRole('button', { name: /^Remove filter: Due .*2026-10-15$/ })).toBeVisible();
+  });
+
   test('an open calendar swallows single-key shortcuts', async ({ page }) => {
     await at(page, '2026-10-14T10:00:00+02:00');
     await page.getByRole('link', { name: 'Boards', exact: true }).click();
@@ -257,11 +273,14 @@ test('checkbox, slider and number field have no native look', async ({ page }) =
   await page.getByRole('table', { name: 'Tasks' }).getByRole('button', { name: 'Effort for Load test the API' }).click();
   const slider = page.getByRole('slider', { name: 'Effort for Load test the API' });
   expect(await slider.evaluate((el) => getComputedStyle(el).appearance)).toBe('none');
-  // The spin buttons are hidden by a global rule (a pseudo-element's style is not reliably readable).
-  const rule = await page.evaluate(() =>
-    [...document.styleSheets].some((s) =>
-      [...s.cssRules].some((r) => r.cssText.includes('::-webkit-inner-spin-button') && /appearance:\s*none/.test(r.cssText)),
-    ),
-  );
-  expect(rule).toBe(true);
+  // The spin buttons and the search fields' clear button are hidden by global rules (a
+  // pseudo-element's style is not reliably readable).
+  const rule = (pseudo: string) =>
+    page.evaluate(
+      (pseudo) =>
+        [...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.cssText.includes(pseudo) && /appearance:\s*none/.test(r.cssText))),
+      pseudo,
+    );
+  expect(await rule('::-webkit-inner-spin-button')).toBe(true);
+  expect(await rule('::-webkit-search-cancel-button')).toBe(true);
 });
