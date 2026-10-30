@@ -293,14 +293,20 @@ or rough.
 - **Transcript corrections:** a line of the transcript can be edited on the meeting
   page, only when the meeting is **ready** (not while it is waiting or processing, since
   the fine pass would overwrite the edit). When one word changed, a prompt offers
-  "replace everywhere" (whole words, case-insensitive; an occurrence with an upper-case
-  first letter gets an upper-case first letter, otherwise the replacement as typed) and
-  a per-correction choice, unchecked by default, to add the new word to the word list.
-  The quotes of items and pending suggestions follow the transcript; accepted tasks'
-  own fields are never changed. A correction marks the analysis outdated (a banner with
-  "Run analysis again"); the analysis never starts by itself. **Undo is toast-only**
-  (it also reverts a word-list addition made with "replace everywhere"); "Done" alone
-  has no undo, so remove the word in Settings.
+  "replace everywhere" (whole words, case-insensitive; the replacement's first letter
+  takes each occurrence's case — "Exporten"→"Exportjobbet" also turns "exporten" into
+  "exportjobbet" — unless the edit itself raised it: "ana"→"Anna" gives "Anna"
+  everywhere) and a per-correction choice, unchecked by default, to add the new word to
+  the word list. The quotes of items and of suggestions of **every** status follow the
+  transcript and stay verbatim in the edited line (an edit that drops words turns a
+  broken quote into the whole new line), so a re-run still recognises dismissed and
+  accepted suggestions. A quote that spans two segments is rewritten only via the
+  segment it starts in. Accepted tasks' own fields are never changed. A correction
+  marks the analysis outdated (a banner with "Run analysis again"); the analysis never
+  starts by itself. **Undo is toast-only** (it also reverts a word-list addition made
+  with "replace everywhere"); it brings back the earlier banner state only if nothing
+  changed the meeting since (another correction, a re-run), otherwise the banner stays.
+  "Done" alone has no undo, so remove the word in Settings.
 - **Word list** (Settings → Word list): one global list of names and terms. It is given
   to the fine pass as Whisper's initial prompt, **word list first, then the names from
   People**, capped at 400 characters (entries that don't fit are listed in Settings as

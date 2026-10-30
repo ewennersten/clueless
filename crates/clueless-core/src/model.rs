@@ -938,6 +938,9 @@ pub struct CorrectionUndo {
     pub suggestions: Vec<TextRestore>,
     pub vocabulary_id: Option<String>,
     pub was_outdated: bool,
+    /// The meeting's `updated_at` after the correction; if it has moved on since,
+    /// something else happened and undo leaves the analysis flagged as outdated.
+    pub corrected_at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]

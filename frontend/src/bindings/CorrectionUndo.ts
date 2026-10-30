@@ -5,4 +5,9 @@ import type { TextRestore } from "./TextRestore";
  * The inverse of one correction: segment texts, item and suggestion quotes, the word
  * it added to the word list and the meeting's earlier "analysis outdated" flag.
  */
-export type CorrectionUndo = { meetingId: string, segments: Array<TextRestore>, items: Array<TextRestore>, suggestions: Array<TextRestore>, vocabularyId: string | null, wasOutdated: boolean, };
+export type CorrectionUndo = { meetingId: string, segments: Array<TextRestore>, items: Array<TextRestore>, suggestions: Array<TextRestore>, vocabularyId: string | null, wasOutdated: boolean, 
+/**
+ * The meeting's `updated_at` after the correction; if it has moved on since,
+ * something else happened and undo leaves the analysis flagged as outdated.
+ */
+correctedAt: string, };

@@ -9,7 +9,8 @@ use serde_json::json;
 use sqlx::SqliteConnection;
 
 use crate::activity;
-use crate::correct::{count_changes, replace_word, word_change};
+use crate::correct::{count_changes, replace_exact, replace_word, word_change};
+use crate::extract::normalize;
 use crate::model::{
     Correction, CorrectionUndo, Meeting, MeetingStatus, Segment, SegmentCorrection, TextRestore,
     VocabularyEntry, VocabularyState, WordChange,
@@ -74,24 +75,35 @@ async fn set_quote(
         .rows_affected())
 }
 
-async fn set_outdated(conn: &mut SqliteConnection, meeting_id: &str, outdated: bool) -> Result<()> {
+/// Returns the `updated_at` it wrote.
+async fn set_outdated(
+    conn: &mut SqliteConnection,
+    meeting_id: &str,
+    outdated: bool,
+) -> Result<String> {
+    let now = now_iso();
     sqlx::query("UPDATE meetings SET analysis_outdated = ?, updated_at = ? WHERE id = ?")
         .bind(outdated)
-        .bind(now_iso())
+        .bind(&now)
         .bind(meeting_id)
         .execute(conn)
         .await?;
-    Ok(())
+    Ok(now)
 }
 
-/// Apply `change` to the quotes in `table` that start in one of `segment_ids`; returns
-/// the old texts of the rows that changed.
+/// `quote` is in `line` as whole words, compared as the analysis finds quotes.
+fn within(quote: &str, line: &str) -> bool {
+    format!(" {} ", normalize(line)).contains(&format!(" {} ", normalize(quote)))
+}
+
+/// Rewrite the quotes in `table` that start in one of `segment_ids` with `with`;
+/// returns the old texts of the rows that changed.
 async fn rewrite_quotes(
     conn: &mut SqliteConnection,
     table: &str,
     meeting_id: &str,
     segment_ids: &[&str],
-    change: &WordChange,
+    with: &(dyn Fn(&str) -> String + Sync),
 ) -> Result<Vec<TextRestore>> {
     let mut old = Vec::new();
     let sql = format!("SELECT id, quote_text AS text FROM {table} WHERE quote_segment_id = ?");
@@ -101,7 +113,7 @@ async fn rewrite_quotes(
             .fetch_all(&mut *conn)
             .await?;
         for row in rows {
-            let text = replace_word(&row.text, &change.from, &change.to);
+            let text = with(&row.text);
             if text != row.text {
                 set_quote(conn, table, meeting_id, &row.id, &text).await?;
                 old.push(row);
@@ -113,7 +125,8 @@ async fn rewrite_quotes(
 
 /// Correct one segment's text. When the edit changed one run of words, the quotes in
 /// the segment get the same replacement and `others` counts the occurrences a
-/// "replace everywhere" would still change.
+/// "replace everywhere" would still change. A quote of the line that the edit broke
+/// otherwise (words deleted, a repeated word changed once) becomes the whole new line.
 pub async fn correct_segment(
     conn: &mut SqliteConnection,
     segment_id: &str,
@@ -130,19 +143,29 @@ pub async fn correct_segment(
     }
     set_text(conn, segment_id, &text).await?;
     let change = word_change(&before.text, &text);
+    let follow = |quote: &str| {
+        let new = match &change {
+            Some(c) => replace_exact(quote, &c.from, &c.to),
+            None => quote.to_string(),
+        };
+        match within(quote, &before.text) && !within(&new, &text) {
+            true => text.clone(),
+            false => new,
+        }
+    };
     let mut quotes = [Vec::new(), Vec::new()];
+    for (table, old) in QUOTE_TABLES.iter().zip(&mut quotes) {
+        *old = rewrite_quotes(conn, table, &meeting.id, &[segment_id], &follow).await?;
+    }
     let mut others = 0;
     if let Some(change) = &change {
-        for (table, old) in QUOTE_TABLES.iter().zip(&mut quotes) {
-            *old = rewrite_quotes(conn, table, &meeting.id, &[segment_id], change).await?;
-        }
         others = meetings::current_segments(conn, &meeting)
             .await?
             .iter()
             .map(|s| count_changes(&s.text, &change.from, &change.to))
             .sum::<usize>() as i64;
     }
-    set_outdated(conn, &meeting.id, true).await?;
+    let corrected_at = set_outdated(conn, &meeting.id, true).await?;
     let [items, suggestions] = quotes;
     activity::record(
         conn,
@@ -163,6 +186,7 @@ pub async fn correct_segment(
         suggestions,
         vocabulary_id: None,
         was_outdated: meeting.analysis_outdated,
+        corrected_at,
     };
     Ok(SegmentCorrection {
         segment: Segment { text, ..before },
@@ -182,6 +206,8 @@ pub async fn apply_word(
 ) -> Result<Correction> {
     let meeting = meetings::get(conn, meeting_id).await?;
     editable(&meeting)?;
+    required(&change.from, "empty_text", "Word")?;
+    required(&change.to, "empty_text", "Word")?;
     let mut segments = Vec::new();
     let mut old = Vec::new();
     for segment in meetings::current_segments(conn, &meeting).await? {
@@ -197,16 +223,18 @@ pub async fn apply_word(
     }
     let ids: Vec<&str> = segments.iter().map(|s| s.id.as_str()).collect();
     let mut quotes = [Vec::new(), Vec::new()];
+    let follow = |quote: &str| replace_word(quote, &change.from, &change.to);
     for (table, rows) in QUOTE_TABLES.iter().zip(&mut quotes) {
-        *rows = rewrite_quotes(conn, table, meeting_id, &ids, change).await?;
+        *rows = rewrite_quotes(conn, table, meeting_id, &ids, &follow).await?;
     }
     let vocabulary_id = match add_to_vocabulary {
         true => insert_new_word(conn, &change.to).await?,
         false => None,
     };
-    if !segments.is_empty() {
-        set_outdated(conn, meeting_id, true).await?;
-    }
+    let corrected_at = match segments.is_empty() {
+        true => meeting.updated_at.clone(),
+        false => set_outdated(conn, meeting_id, true).await?,
+    };
     let [items, suggestions] = quotes;
     activity::record(
         conn,
@@ -231,12 +259,14 @@ pub async fn apply_word(
             suggestions,
             vocabulary_id,
             was_outdated: meeting.analysis_outdated,
+            corrected_at,
         },
     })
 }
 
 /// Put back what a correction changed. Rows that are gone since (a re-run deletes
-/// pending suggestions and all decisions) are skipped, never recreated.
+/// pending suggestions and all decisions) are skipped, never recreated. The earlier
+/// "analysis outdated" flag comes back only if nothing changed the meeting since.
 pub async fn undo(conn: &mut SqliteConnection, undo: &CorrectionUndo) -> Result<Vec<Segment>> {
     let meeting = meetings::get(conn, &undo.meeting_id).await?;
     editable(&meeting)?;
@@ -262,7 +292,9 @@ pub async fn undo(conn: &mut SqliteConnection, undo: &CorrectionUndo) -> Result<
             .execute(&mut *conn)
             .await?;
     }
-    set_outdated(conn, &meeting.id, undo.was_outdated).await?;
+    // shortcut: two meeting writes in the same millisecond look like one; fine at human speed.
+    let untouched = meeting.updated_at == undo.corrected_at;
+    set_outdated(conn, &meeting.id, undo.was_outdated || !untouched).await?;
     activity::record(
         conn,
         None,
@@ -295,7 +327,13 @@ pub async fn prompt(conn: &mut SqliteConnection, language: &str) -> Result<Vocab
     let names: Vec<String> = people::list(conn)
         .await?
         .into_iter()
-        .flat_map(|p| std::iter::once(p.display_name).chain(p.aliases))
+        // Me's display name is a placeholder, not a word said in meetings; its aliases count.
+        .flat_map(|p| {
+            (!p.is_me)
+                .then_some(p.display_name)
+                .into_iter()
+                .chain(p.aliases)
+        })
         .collect();
     Ok(vocabulary_prompt(&words, &names, language))
 }
@@ -312,9 +350,8 @@ pub async fn list_vocabulary(conn: &mut SqliteConnection) -> Result<VocabularySt
 /// Unicode case-insensitive (SQLite's `lower` only folds ASCII).
 async fn find_word(conn: &mut SqliteConnection, text: &str) -> Result<Option<VocabularyEntry>> {
     let wanted = text.to_lowercase();
-    Ok(list_vocabulary(conn)
+    Ok(entries(conn)
         .await?
-        .entries
         .into_iter()
         .find(|e| e.text.to_lowercase() == wanted))
 }

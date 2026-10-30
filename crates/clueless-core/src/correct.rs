@@ -90,32 +90,47 @@ pub fn count_word(text: &str, from: &str) -> usize {
 pub fn count_changes(text: &str, from: &str, to: &str) -> usize {
     matches(text, from)
         .into_iter()
-        .filter(|&(s, e)| replacement(&text[s..e], to) != text[s..e])
+        .filter(|&(s, e)| replacement(&text[s..e], from, to) != text[s..e])
         .count()
 }
 
-/// `to` for one occurrence: with an upper-case first letter if the occurrence starts
-/// with one, otherwise as typed.
-fn replacement(occurrence: &str, to: &str) -> String {
+/// `to` for one occurrence: its first letter takes the occurrence's case ("Exporten"
+/// → "Exportjobbet", "exporten" → "exportjobbet"), unless the edit itself raised it
+/// (`from` lower-case, `to` upper-case, as "ana" → "Anna"); then `to` as typed.
+fn replacement(occurrence: &str, from: &str, to: &str) -> String {
     let mut chars = to.chars();
+    let raised = from.starts_with(char::is_lowercase) && to.starts_with(char::is_uppercase);
     match chars.next() {
         Some(first) if occurrence.starts_with(char::is_uppercase) => {
             first.to_uppercase().chain(chars).collect()
+        }
+        Some(first) if occurrence.starts_with(char::is_lowercase) && !raised => {
+            first.to_lowercase().chain(chars).collect()
         }
         _ => to.to_string(),
     }
 }
 
-/// Replace every whole-word, case-insensitive occurrence of `from` with `to`, see
-/// [`replacement`].
-pub fn replace_word(text: &str, from: &str, to: &str) -> String {
+fn rewrite(text: &str, from: &str, with: impl Fn(&str) -> String) -> String {
     let mut out = String::with_capacity(text.len());
     let mut last = 0;
     for (s, e) in matches(text, from) {
         out.push_str(&text[last..s]);
-        out.push_str(&replacement(&text[s..e], to));
+        out.push_str(&with(&text[s..e]));
         last = e;
     }
     out.push_str(&text[last..]);
     out
+}
+
+/// Replace every whole-word, case-insensitive occurrence of `from` with `to`, see
+/// [`replacement`].
+pub fn replace_word(text: &str, from: &str, to: &str) -> String {
+    rewrite(text, from, |o| replacement(o, from, to))
+}
+
+/// Replace the whole-word occurrences spelled exactly `from` with `to` as typed: one
+/// line's edit, mirrored in a quote of that line.
+pub fn replace_exact(text: &str, from: &str, to: &str) -> String {
+    rewrite(text, from, |o| if o == from { to } else { o }.to_string())
 }

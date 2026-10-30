@@ -28,11 +28,23 @@ fn whole_word_matching() {
 #[test]
 fn replacement_follows_first_letter_case() {
     assert_eq!(
+        replace_word(
+            "Exporten tog tid. den långsamma exporten",
+            "Exporten",
+            "Exportjobbet"
+        ),
+        "Exportjobbet tog tid. den långsamma exportjobbet"
+    );
+    // The edit itself raised the case: every occurrence gets it.
+    assert_eq!(
         replace_word("Ana sa att ana kommer", "ana", "Anna"),
         "Anna sa att Anna kommer"
     );
+    assert_eq!(replace_word("Åsa och åsa", "åsa", "Åse"), "Åse och Åse");
     assert_eq!(replace_word("ana", "ana", "anna"), "anna");
     assert_eq!(replace_word("Ana och ana", "ana", "anna"), "Anna och anna");
+    assert_eq!(replace_word("Ana och ana", "Ana", "Anna"), "Anna och anna");
+    assert_eq!(replace_word("2a och 2A", "2a", "3b"), "3b och 3b");
     // A case-only fix leaves the occurrences that are already right.
     assert_eq!(count_changes("Ana och ana", "ana", "Ana"), 1);
     assert_eq!(count_changes("Ana och ana", "ana", "Anna"), 2);
@@ -228,7 +240,7 @@ async fn apply_word_everywhere_and_vocabulary() {
         .collect();
     assert_eq!(
         texts,
-        ["Anna börjar", "Sen pratar Anna", "Anna, Anna och Anas bil"]
+        ["Anna börjar", "Sen pratar Anna", "Anna, anna och Anas bil"]
     );
     assert_eq!(suggestion_quotes(&s).await[0].1, "Sen pratar Anna");
     let words = s.vocabulary_list().await.unwrap();
@@ -275,8 +287,163 @@ async fn apply_word_everywhere_and_vocabulary() {
             .analysis_outdated,
         "the single correction before it still stands"
     );
-    s.transcript_correction_undo(fixed.undo).await.unwrap();
-    assert!(!s.meeting_get(m.id).await.unwrap().meeting.analysis_outdated);
+}
+
+/// Lets the meeting's `updated_at` (millisecond precision) move on between writes.
+fn tick() {
+    std::thread::sleep(std::time::Duration::from_millis(3));
+}
+
+async fn outdated(s: &Store, meeting_id: &str) -> bool {
+    s.meeting_get(meeting_id.into())
+        .await
+        .unwrap()
+        .meeting
+        .analysis_outdated
+}
+
+#[tokio::test]
+async fn undo_restores_the_flag_only_if_nothing_happened_since() {
+    let s = store().await;
+    let (m, segs) = ready_meeting(&s, &["Ana tar budgeten", "Per tar resten"]).await;
+
+    let one = s
+        .segment_correct(segs[0].id.clone(), "Anna tar budgeten".into())
+        .await
+        .unwrap();
+    let before = activity_count(&s).await;
+    s.transcript_correction_undo(one.undo).await.unwrap();
+    assert!(!outdated(&s, &m.id).await, "nothing else happened");
+    assert_eq!(activity_count(&s).await, before + 1);
+    let action: String =
+        sqlx::query_scalar("SELECT action FROM activity_log ORDER BY rowid DESC LIMIT 1")
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+    assert_eq!(action, "transcript_correction_undone");
+
+    // Two corrections; undoing the first leaves the second standing.
+    tick();
+    let first = s
+        .segment_correct(segs[0].id.clone(), "Anna tar budgeten".into())
+        .await
+        .unwrap();
+    tick();
+    s.segment_correct(segs[1].id.clone(), "Pär tar resten".into())
+        .await
+        .unwrap();
+    s.transcript_correction_undo(first.undo).await.unwrap();
+    assert!(outdated(&s, &m.id).await);
+
+    // A re-run after the correction: the old text is back but the analysis is newer.
+    let empty = || Analysis {
+        summary: "x".into(),
+        items: vec![],
+        suggestions: vec![],
+    };
+    s.meeting_apply_analysis(m.id.clone(), empty())
+        .await
+        .unwrap();
+    tick();
+    let again = s
+        .segment_correct(segs[0].id.clone(), "Anna tar budgeten".into())
+        .await
+        .unwrap();
+    tick();
+    s.meeting_apply_analysis(m.id.clone(), empty())
+        .await
+        .unwrap();
+    assert!(!outdated(&s, &m.id).await);
+    s.transcript_correction_undo(again.undo.clone())
+        .await
+        .unwrap();
+    assert!(outdated(&s, &m.id).await);
+
+    s.meeting_set_state(m.id.clone(), MeetingStatus::Processing, None)
+        .await
+        .unwrap();
+    let busy = s.transcript_correction_undo(again.undo).await.unwrap_err();
+    assert_eq!(busy.code(), "busy");
+}
+
+#[tokio::test]
+async fn quotes_stay_verbatim_after_any_line_edit() {
+    let s = store().await;
+    let (m, segs) =
+        ready_meeting(&s, &["Eh vi tar budgeten på fredag", "Budgeten är klar nu"]).await;
+    let at = |segment: &Segment, text: &str| Quote {
+        text: text.into(),
+        ..quote(segment)
+    };
+    s.meeting_apply_analysis(
+        m.id.clone(),
+        Analysis {
+            summary: "x".into(),
+            items: vec![NewItem {
+                kind: ItemKind::Decision,
+                text: "Budgeten på fredag".into(),
+                quote: at(&segs[0], "Eh vi tar budgeten"),
+            }],
+            suggestions: vec![
+                suggestion("Fredag", at(&segs[0], "Eh vi tar budgeten")),
+                suggestion("Klar", at(&segs[1], "Budgeten är klar")),
+            ],
+        },
+    )
+    .await
+    .unwrap();
+    let dismissed = s.suggestions_list(Some(m.id.clone())).await.unwrap()[0]
+        .id
+        .clone();
+    s.suggestion_dismiss(dismissed).await.unwrap();
+
+    // Deleting a filler word is no single-run change: the broken quotes take the line.
+    let fixed = s
+        .segment_correct(segs[0].id.clone(), "vi tar budgeten på fredag".into())
+        .await
+        .unwrap();
+    assert_eq!(fixed.change, None);
+    assert_eq!(fixed.undo.items.len(), 1);
+    // Lowering the case: the quote follows exactly.
+    let lowered = s
+        .segment_correct(segs[1].id.clone(), "budgeten är klar nu".into())
+        .await
+        .unwrap();
+    assert_eq!(lowered.change, Some(change("Budgeten", "budgeten")));
+
+    let d = s.meeting_get(m.id.clone()).await.unwrap();
+    assert_eq!(d.items[0].quote.text, "vi tar budgeten på fredag");
+    assert_eq!(
+        suggestion_quotes(&s).await,
+        [
+            (
+                "Fredag".to_string(),
+                "vi tar budgeten på fredag".to_string()
+            ),
+            ("Klar".to_string(), "budgeten är klar".to_string()),
+        ]
+    );
+
+    // A re-run proposing the dismissed suggestion again recognises it as handled.
+    s.meeting_apply_analysis(
+        m.id.clone(),
+        Analysis {
+            summary: "y".into(),
+            items: vec![],
+            suggestions: vec![suggestion(
+                "Fredag igen",
+                at(&segs[0], "vi tar budgeten på fredag"),
+            )],
+        },
+    )
+    .await
+    .unwrap();
+    assert!(s
+        .suggestions_list(Some(m.id))
+        .await
+        .unwrap()
+        .iter()
+        .all(|x| x.title != "Fredag igen"));
 }
 
 #[tokio::test]
@@ -342,6 +509,13 @@ async fn correct_refuses_while_processing() {
         .await
         .unwrap_err();
     assert_eq!(empty.code(), "empty_text");
+    for blank in [change(" ", "Anna"), change("Ana", "")] {
+        let empty = s
+            .transcript_apply_word(m.id.clone(), blank, false)
+            .await
+            .unwrap_err();
+        assert_eq!(empty.code(), "empty_text");
+    }
     let missing = s
         .segment_correct("missing".into(), "x".into())
         .await
@@ -456,10 +630,24 @@ async fn vocabulary_list_reports_what_the_prompt_leaves_out() {
     .await
     .unwrap();
     s.vocabulary_add("Clueless".into()).await.unwrap();
+    let me = s.person_get_me().await.unwrap();
+    s.person_update(
+        me.id,
+        PersonInput {
+            display_name: me.display_name,
+            organization: None,
+            email: None,
+            aliases: vec!["Elias".into()],
+            notes: None,
+        },
+    )
+    .await
+    .unwrap();
     let prompt = s.vocabulary_prompt("sv".into()).await.unwrap();
+    // The placeholder name "Me" is left out, Me's aliases are not.
     assert_eq!(
         prompt.text.as_deref(),
-        Some("Ord och namn: Clueless, Me, Björn, Bjorn")
+        Some("Ord och namn: Clueless, Elias, Björn, Bjorn")
     );
     assert!(s.vocabulary_list().await.unwrap().left_out.is_empty());
 

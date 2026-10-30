@@ -111,9 +111,15 @@ Plan: `docs/superpowers/plans/2026-10-30-transcript-corrections.md`; behaviour i
   by default); undo is toast-only (including a word-list addition made with "replace
   everywhere"; "Done" alone has no undo, remove the word in Settings); one global list;
   it applies to the final transcript of future meetings only; the prompt is capped at 400
-  characters with the word list before the People names; the capitalisation rule is "an
-  upper-case occurrence gets an upper-case first letter, otherwise the replacement as
-  typed"; editing only when the meeting is ready.
+  characters with the word list before the People names (Me's placeholder display name
+  is left out, its aliases are kept); the capitalisation rule is "the replacement's first
+  letter takes each occurrence's case, unless the edit raised it (`from` lower-case, `to`
+  upper-case), then `to` as typed"; editing only when the meeting is ready.
+- Quotes of every suggestion status follow a correction (that keeps dismissed ones from
+  returning on a re-run); after a line edit a quote of that line that no longer matches
+  (normalized) becomes the whole new line. Undo restores the earlier "analysis outdated"
+  flag only while `meetings.updated_at` still equals the correction's (`corrected_at` in
+  `CorrectionUndo`), otherwise it leaves the banner on.
 - UI: `meetings/Transcript.tsx` + `CorrectionPrompt.tsx` (editing),
   `settings/VocabularySettings.tsx` (Settings → Word list). The transcript no longer
   collapses in narrow windows (`lg:min-h-0` in `Transcript.tsx`).
@@ -308,9 +314,21 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   description is plain text (Markdown shows as typed); a dropped card covers its new
   place for the 200 ms drop animation; there is no rich-text editor (BlockNote was
   removed unused).
-- Word list follow-ups: the placeholder "Me" person's name lands in the prompt; a very
-  long entry blocks later entries (the prompt trims by prefix); prompt echo on silence
-  is only checked manually (manual check (j)).
+- Word list follow-ups: a very long entry blocks later entries (the prompt trims by
+  prefix); prompt echo on silence is only checked manually (manual check (j)); Add in
+  Settings silently ignores empty input; whisper-rs `set_initial_prompt` leaks ~400 B
+  per transcribed piece (its `CString::into_raw`).
+- Correction follow-ups:
+  - A quote spanning two segments is rewritten only via its start segment; an edit of
+    the second segment leaves it as it was.
+  - No in-flight guard on Replace/Done: a double click runs the replace twice (the
+    second toast says "Replaced in 0 lines"); a no-op `transcript_apply_word` still
+    writes an activity row.
+  - A failed save on blur pulls focus back into the editor until Escape.
+  - Blur on line A then click on line B can race; fix with `setEditing(cur => cur ?? …)`.
+  - No `aria-describedby` hint for Enter / Shift+Enter / Esc in the line editor.
+  - Undo after several corrections leaves the banner on even when undone back to the
+    original text (any write since the correction counts as "something happened").
 - Qwen 3.8 27B: retry after a llama.cpp upgrade (multi-token-prediction layer).
 - **For the maintainer to decide** (left native by the form-controls work):
   - Textarea resize grips (RecordingView notes, NotesEditor, PeoplePage, TaskPanel).

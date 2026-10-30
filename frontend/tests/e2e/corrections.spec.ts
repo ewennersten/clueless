@@ -39,7 +39,7 @@ test('corrects a word in one line', async ({ page }) => {
   await openWeekly(page);
   await expect(banner(page)).toHaveCount(0);
   await correctExport(page);
-  await expect(lines(page).filter({ hasText: 'Exportjobbet är fortfarande seg.' })).toHaveCount(1);
+  await expect(lines(page).filter({ hasText: /Exportjobbet är fortfarande seg\./ })).toHaveCount(1);
   await expect(page.getByText('Line corrected')).toBeVisible();
   await expect(banner(page)).toBeVisible();
   // The banner carries the re-run; the analysis didn't start by itself.
@@ -61,7 +61,7 @@ test('the banner re-runs the analysis', async ({ page }) => {
   await expect(banner(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Run analysis again' })).toHaveCount(1);
   // The corrected transcript stays.
-  await expect(lines(page).filter({ hasText: 'Exportjobbet är fortfarande seg.' })).toHaveCount(1);
+  await expect(lines(page).filter({ hasText: /Exportjobbet är fortfarande seg\./ })).toHaveCount(1);
 });
 
 test('replaces everywhere with the count shown', async ({ page }) => {
@@ -74,10 +74,20 @@ test('replaces everywhere with the count shown', async ({ page }) => {
   await expect(prompt(page)).toHaveCount(0);
   await expect(page.getByText('Replaced in 2 lines')).toBeVisible();
   await expect(lines(page).filter({ hasText: /exportjobbet/i })).toHaveCount(3);
-  await expect(lines(page).filter({ hasText: 'den långsamma exportjobbet.' })).toHaveCount(1);
-  await expect(lines(page).filter({ hasText: 'Sist ut är exportjobbet.' })).toHaveCount(1);
+  await expect(lines(page).filter({ hasText: /den långsamma exportjobbet\./ })).toHaveCount(1);
+  await expect(lines(page).filter({ hasText: /Sist ut är exportjobbet\./ })).toHaveCount(1);
   // The question's quote follows the transcript.
-  await expect(page.getByText('“Sist ut är exportjobbet. Det är flera som har klagat.”')).toBeVisible();
+  await expect(page.getByText(/“Sist ut är exportjobbet\. Det är flera som har klagat\.”/)).toBeVisible();
+});
+
+test('a quote follows an edit that drops a word', async ({ page }) => {
+  await openWeekly(page);
+  await page.getByRole('button', { name: 'Edit line at 27:10' }).click();
+  const editor = page.getByRole('textbox', { name: 'Line at 27:10' });
+  await editor.fill('Sist ut är exporten. Det är flera som klagat.');
+  await editor.press('Enter');
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByText(/“Sist ut är exporten\. Det är flera som klagat\.”/)).toBeVisible();
 });
 
 test('adds the word to the word list from the prompt', async ({ page }) => {
@@ -102,7 +112,7 @@ test('undo restores the lines', async ({ page }) => {
   await correctExport(page);
   await expect(banner(page)).toBeVisible();
   await toastUndo('Line corrected').click();
-  await expect(lines(page).filter({ hasText: 'Exporten är fortfarande seg.' })).toHaveCount(1);
+  await expect(lines(page).filter({ hasText: /Exporten är fortfarande seg\./ })).toHaveCount(1);
   await expect(lines(page).filter({ hasText: /exportjobbet/i })).toHaveCount(0);
   await expect(banner(page)).toHaveCount(0);
 
@@ -122,7 +132,7 @@ test('escape cancels', async ({ page }) => {
   await editor.fill('Nope');
   await editor.press('Escape');
   await expect(editor).toHaveCount(0);
-  await expect(lines(page).filter({ hasText: 'Exporten är fortfarande seg.' })).toHaveCount(1);
+  await expect(lines(page).filter({ hasText: /Exporten är fortfarande seg\./ })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Edit line at 29:00' })).toBeFocused();
   await expect(banner(page)).toHaveCount(0);
 });
@@ -141,12 +151,12 @@ test('a failed save keeps the draft in the editor', async ({ page }) => {
   await editor.fill('Exportjobbet är fortfarande seg.');
   await editor.press('Enter');
   await expect(editor).toHaveCount(0);
-  await expect(lines(page).filter({ hasText: 'Exportjobbet är fortfarande seg.' })).toHaveCount(1);
+  await expect(lines(page).filter({ hasText: /Exportjobbet är fortfarande seg\./ })).toHaveCount(1);
 });
 
 test('clicking the text edits the line; Shift+Enter is a new line, blur saves', async ({ page }) => {
   await openWeekly(page);
-  await lines(page).filter({ hasText: 'Exporten är fortfarande seg.' }).getByText('Exporten är fortfarande seg.').click();
+  await lines(page).filter({ hasText: /Exporten är fortfarande seg\./ }).getByText('Exporten är fortfarande seg.').click();
   const editor = page.getByRole('textbox', { name: 'Line at 29:00' });
   await expect(editor).toBeFocused();
   await editor.press('End');
@@ -172,7 +182,7 @@ test('no editing while processing', async ({ page }) => {
   await expect(page.getByRole('status')).toHaveText('Processing…');
   await expect(lines(page)).toHaveCount(21);
   await expect(page.getByRole('button', { name: /^Edit line/ })).toHaveCount(0);
-  await lines(page).filter({ hasText: 'Exporten är fortfarande seg.' }).getByText('Exporten är fortfarande seg.').click();
+  await lines(page).filter({ hasText: /Exporten är fortfarande seg\./ }).getByText('Exporten är fortfarande seg.').click();
   await expect(page.getByRole('textbox', { name: /^Line at/ })).toHaveCount(0);
 });
 

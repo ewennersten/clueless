@@ -1384,25 +1384,47 @@ function wordMatches(text: string, from: string): [number, number][] {
   return found;
 }
 
-/** `to` with an upper-case first letter for an occurrence that starts with one, otherwise as typed. */
-function replacement(occurrence: string, to: string): string {
+const UPPER = /^\p{Uppercase}/u;
+const LOWER = /^\p{Lowercase}/u;
+
+/** correct::replacement: the first letter takes the occurrence's case, unless the edit raised it ("ana" → "Anna"). */
+function replacement(occurrence: string, from: string, to: string): string {
   const first = charAt(to, 0);
-  return first !== undefined && /^\p{Uppercase}/u.test(occurrence) ? first.toUpperCase() + to.slice(first.length) : to;
+  if (first === undefined) return to;
+  const rest = to.slice(first.length);
+  const raised = LOWER.test(from) && UPPER.test(to);
+  if (UPPER.test(occurrence)) return first.toUpperCase() + rest;
+  if (LOWER.test(occurrence) && !raised) return first.toLowerCase() + rest;
+  return to;
 }
 
-function replaceWord(text: string, from: string, to: string): string {
+function rewrite(text: string, from: string, using: (occurrence: string) => string): string {
   let out = '';
   let last = 0;
   for (const [s, e] of wordMatches(text, from)) {
-    out += text.slice(last, s) + replacement(text.slice(s, e), to);
+    out += text.slice(last, s) + using(text.slice(s, e));
     last = e;
   }
   return out + text.slice(last);
 }
 
+function replaceWord(text: string, from: string, to: string): string {
+  return rewrite(text, from, (o) => replacement(o, from, to));
+}
+
+/** correct::replace_exact: occurrences spelled exactly `from` become `to` as typed. */
+function replaceExact(text: string, from: string, to: string): string {
+  return rewrite(text, from, (o) => (o === from ? to : o));
+}
+
 /** The occurrences replaceWord would actually change. */
 function countChanges(text: string, from: string, to: string): number {
-  return wordMatches(text, from).filter(([s, e]) => replacement(text.slice(s, e), to) !== text.slice(s, e)).length;
+  return wordMatches(text, from).filter(([s, e]) => replacement(text.slice(s, e), from, to) !== text.slice(s, e)).length;
+}
+
+/** corrections::within: `quote` is in `line` as whole words, compared as the analysis finds quotes. */
+function within(quote: string, line: string): boolean {
+  return ` ${normalize(line)} `.includes(` ${normalize(quote)} `);
 }
 
 /** corrections::editable — the pipeline would overwrite an edit made while it runs. */
@@ -1417,12 +1439,12 @@ function quoted(db: MockDb): [Quoted[], Quoted[]] {
 }
 
 /** corrections::rewrite_quotes for decisions/questions and suggestions; returns their old texts. */
-function rewriteQuotes(db: MockDb, segmentIds: string[], change: WordChange): [TextRestore[], TextRestore[]] {
+function rewriteQuotes(db: MockDb, segmentIds: string[], using: (quote: string) => string): [TextRestore[], TextRestore[]] {
   const rewrite = (rows: Quoted[]) => {
     const old: TextRestore[] = [];
     for (const row of rows) {
       if (row.quote.segmentId === null || !segmentIds.includes(row.quote.segmentId)) continue;
-      const text = replaceWord(row.quote.text, change.from, change.to);
+      const text = using(row.quote.text);
       if (text === row.quote.text) continue;
       old.push({ id: row.id, text: row.quote.text });
       row.quote.text = text;
@@ -2262,20 +2284,35 @@ export function commands(e: Engine): CommandImpl {
       const before = segment.text;
       segment.text = next;
       const change = wordChange(before, next);
-      const [items, suggestions] = change ? rewriteQuotes(db, [segmentId], change) : [[], []];
+      // A quote the edit broke otherwise (words deleted, a repeated word changed once) becomes the whole line.
+      const [items, suggestions] = rewriteQuotes(db, [segmentId], (quote) => {
+        const fixed = change ? replaceExact(quote, change.from, change.to) : quote;
+        return within(quote, before) && !within(fixed, next) ? next : fixed;
+      });
       const others = change
         ? e.meetingSegments(meeting).reduce((n, s) => n + countChanges(s.text, change.from, change.to), 0)
         : 0;
       const wasOutdated = meeting.analysisOutdated;
-      Object.assign(meeting, { analysisOutdated: true, updatedAt: e.now() });
+      const correctedAt = e.now();
+      Object.assign(meeting, { analysisOutdated: true, updatedAt: correctedAt });
       e.record(null, 'meeting', meeting.id, 'transcript_corrected', { segmentId, items: items.length, suggestions: suggestions.length });
-      const undo = { meetingId: meeting.id, segments: [{ id: segmentId, text: before }], items, suggestions, vocabularyId: null, wasOutdated };
+      const undo = {
+        meetingId: meeting.id,
+        segments: [{ id: segmentId, text: before }],
+        items,
+        suggestions,
+        vocabularyId: null,
+        wasOutdated,
+        correctedAt,
+      };
       return out({ segment, change, others, undo });
     },
 
     transcript_apply_word: ({ meetingId, change, addToVocabulary }) => {
       const meeting = e.meeting(meetingId);
       editable(meeting);
+      required(change.from, 'empty_text', 'Word');
+      required(change.to, 'empty_text', 'Word');
       const segments: Wire<Segment>[] = [];
       const old: TextRestore[] = [];
       for (const s of e.meetingSegments(meeting)) {
@@ -2285,7 +2322,7 @@ export function commands(e: Engine): CommandImpl {
         s.text = text;
         segments.push(s);
       }
-      const [items, suggestions] = rewriteQuotes(db, segments.map((s) => s.id), change);
+      const [items, suggestions] = rewriteQuotes(db, segments.map((s) => s.id), (quote) => replaceWord(quote, change.from, change.to));
       const word = change.to.trim();
       let vocabularyId: string | null = null;
       if (addToVocabulary && word && !findWord(db, word)) {
@@ -2294,13 +2331,14 @@ export function commands(e: Engine): CommandImpl {
       }
       const wasOutdated = meeting.analysisOutdated;
       if (segments.length) Object.assign(meeting, { analysisOutdated: true, updatedAt: e.now() });
+      const correctedAt = meeting.updatedAt;
       e.record(null, 'meeting', meetingId, 'transcript_corrected', {
         segments: segments.length,
         items: items.length,
         suggestions: suggestions.length,
         vocabularyId,
       });
-      return out({ segments, undo: { meetingId, segments: old, items, suggestions, vocabularyId, wasOutdated } });
+      return out({ segments, undo: { meetingId, segments: old, items, suggestions, vocabularyId, wasOutdated, correctedAt } });
     },
 
     // Rows gone since (a re-run deletes pending suggestions and decisions) are skipped, never recreated.
@@ -2325,7 +2363,9 @@ export function commands(e: Engine): CommandImpl {
         }
       }
       db.vocabulary = db.vocabulary.filter((v) => v.id !== undo.vocabularyId);
-      Object.assign(meeting, { analysisOutdated: undo.wasOutdated, updatedAt: e.now() });
+      // The earlier flag comes back only if nothing changed the meeting since the correction.
+      const untouched = meeting.updatedAt === undo.correctedAt;
+      Object.assign(meeting, { analysisOutdated: undo.wasOutdated || !untouched, updatedAt: e.now() });
       e.record(null, 'meeting', meeting.id, 'transcript_correction_undone', {
         segments: restored.length,
         quotes,
