@@ -345,7 +345,8 @@
       "rerunTitle": "Köra analysen igen?",
       "rerunBody": "Ersätter sammanfattning, beslut och väntande förslag",
       "rerunNotReady": "Går när mötet är färdigbearbetat",
-      "failed": "Analysen misslyckades"
+      "failed": "Analysen misslyckades",
+      "outdated": "Transkriptet har ändrats — kör analysen igen för att uppdatera sammanfattningen och förslagen."
     },
     "transcript": {
       "title": "Transkript",
@@ -354,6 +355,19 @@
       "empty": "Inget transkript.",
       "speaker": "Talare {{n}}",
       "noSpeaker": "—"
+    },
+    "correction": {
+      "edit": "Redigera raden vid {{stamp}}",
+      "line": "Raden vid {{stamp}}",
+      "label": "Rättelse",
+      "replace_one": "Ersätt «{{from}}» med «{{to}}» på {{count}} ställe till",
+      "replace_other": "Ersätt «{{from}}» med «{{to}}» på {{count}} ställen till",
+      "addWord": "Lägg till «{{to}}» i ordlistan",
+      "done": "Klar",
+      "corrected": "Raden rättad",
+      "replaced_one": "Ersatt på {{count}} rad",
+      "replaced_other": "Ersatt på {{count}} rader",
+      "undo": "Ångra"
     },
     "whoIsWho": {
       "title": "Vem är vem?",
@@ -554,7 +568,10 @@
     "suggestion_not_pending": "Förslaget är redan hanterat.",
     "board_required": "Välj en tavla först.",
     "busy": "Mötet bearbetas fortfarande.",
-    "suggestion_not_dismissed": "Förslaget var inte avfärdat."
+    "suggestion_not_dismissed": "Förslaget var inte avfärdat.",
+    "empty_text": "Skriv någon text.",
+    "unchanged": "Inget ändrades.",
+    "duplicate": "Det finns redan i ordlistan."
   },
   "firstRun": {
     "title": "Varje kund får en mapp",

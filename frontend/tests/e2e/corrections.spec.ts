@@ -1,0 +1,170 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  (page as unknown as { __errors: string[] }).__errors = errors;
+  await page.goto('/?mock=reset');
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+  await page.getByRole('link', { name: 'Meetings', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Meetings' })).toBeVisible();
+});
+
+test.afterEach(async ({ page }) => {
+  expect((page as unknown as { __errors: string[] }).__errors, 'uncaught page errors').toEqual([]);
+});
+
+const meetings = (page: Page) => page.getByRole('list', { name: 'Meetings' }).getByRole('listitem');
+const lines = (page: Page) => page.getByRole('list', { name: 'Transcript' }).getByRole('listitem');
+const banner = (page: Page) => page.getByText('The transcript has changed — run the analysis again to update the summary and suggestions.');
+const prompt = (page: Page) => page.getByRole('group', { name: 'Correction' });
+
+async function openWeekly(page: Page) {
+  await meetings(page).first().getByRole('link').click();
+  await expect(page).toHaveURL(/\/meeting\?id=/);
+  await expect(lines(page)).toHaveCount(21);
+}
+
+/** Edit the 29:00 line "Exporten är fortfarande seg." to start with `word` and save with Enter. */
+async function correctExport(page: Page, word = 'Exportjobbet') {
+  await page.getByRole('button', { name: 'Edit line at 29:00' }).click();
+  const editor = page.getByRole('textbox', { name: 'Line at 29:00' });
+  await expect(editor).toBeFocused();
+  await editor.fill(`${word} är fortfarande seg.`);
+  await editor.press('Enter');
+  await expect(editor).toHaveCount(0);
+}
+
+test('corrects a word in one line', async ({ page }) => {
+  await openWeekly(page);
+  await expect(banner(page)).toHaveCount(0);
+  await correctExport(page);
+  await expect(lines(page).filter({ hasText: 'Exportjobbet är fortfarande seg.' })).toHaveCount(1);
+  await expect(page.getByText('Line corrected')).toBeVisible();
+  await expect(banner(page)).toBeVisible();
+  // The banner carries the re-run; the analysis didn't start by itself.
+  await expect(page.getByRole('button', { name: 'Run analysis again' })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Summary' })).toBeVisible();
+
+  // Search finds the corrected word.
+  await page.getByRole('link', { name: 'Meetings', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Search meetings' }).fill('exportjobbet');
+  await expect(meetings(page)).toHaveCount(1);
+  await expect(meetings(page).first()).toContainText('Veckomöte produkt');
+});
+
+test('the banner re-runs the analysis', async ({ page }) => {
+  await openWeekly(page);
+  await correctExport(page);
+  await page.getByRole('status').filter({ hasText: 'The transcript has changed' }).getByRole('button', { name: 'Run analysis again' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Run analysis again' }).click();
+  await expect(banner(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Run analysis again' })).toHaveCount(1);
+  // The corrected transcript stays.
+  await expect(lines(page).filter({ hasText: 'Exportjobbet är fortfarande seg.' })).toHaveCount(1);
+});
+
+test('replaces everywhere with the count shown', async ({ page }) => {
+  await openWeekly(page);
+  await correctExport(page);
+  // Enter carries the keyboard into the prompt.
+  const replace = prompt(page).getByRole('button', { name: 'Replace «Exporten» with «Exportjobbet» in 2 more places' });
+  await expect(replace).toBeFocused();
+  await replace.click();
+  await expect(prompt(page)).toHaveCount(0);
+  await expect(page.getByText('Replaced in 2 lines')).toBeVisible();
+  await expect(lines(page).filter({ hasText: /exportjobbet/i })).toHaveCount(3);
+  await expect(lines(page).filter({ hasText: 'den långsamma exportjobbet.' })).toHaveCount(1);
+  await expect(lines(page).filter({ hasText: 'Sist ut är exportjobbet.' })).toHaveCount(1);
+  // The question's quote follows the transcript.
+  await expect(page.getByText('“Sist ut är exportjobbet. Det är flera som har klagat.”')).toBeVisible();
+});
+
+test('adds the word to the word list from the prompt', async ({ page }) => {
+  await openWeekly(page);
+  await correctExport(page);
+  const box = prompt(page).getByRole('checkbox', { name: 'Add «Exportjobbet» to the word list' });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await prompt(page).getByRole('button', { name: 'Done' }).click();
+  await expect(prompt(page)).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => (JSON.parse(localStorage.getItem('clueless.mock.v1') ?? '{}').vocabulary ?? []).map((v: { text: string }) => v.text)),
+    )
+    .toEqual(['Exportjobbet']);
+});
+
+test('undo restores the lines', async ({ page }) => {
+  const toastUndo = (text: string) => page.locator('[data-sonner-toast]').filter({ hasText: text }).getByRole('button', { name: 'Undo' });
+  await openWeekly(page);
+  // A single correction's undo puts the line back and the banner goes away.
+  await correctExport(page);
+  await expect(banner(page)).toBeVisible();
+  await toastUndo('Line corrected').click();
+  await expect(lines(page).filter({ hasText: 'Exporten är fortfarande seg.' })).toHaveCount(1);
+  await expect(lines(page).filter({ hasText: /exportjobbet/i })).toHaveCount(0);
+  await expect(banner(page)).toHaveCount(0);
+
+  // The replace-all toast's undo puts the two other lines back; the first correction stays.
+  await correctExport(page);
+  await prompt(page).getByRole('button', { name: /^Replace/ }).click();
+  await expect(lines(page).filter({ hasText: /exportjobbet/i })).toHaveCount(3);
+  await toastUndo('Replaced in 2 lines').click();
+  await expect(lines(page).filter({ hasText: /exportjobbet/i })).toHaveCount(1);
+  await expect(banner(page)).toBeVisible();
+});
+
+test('escape cancels', async ({ page }) => {
+  await openWeekly(page);
+  await page.getByRole('button', { name: 'Edit line at 29:00' }).click();
+  const editor = page.getByRole('textbox', { name: 'Line at 29:00' });
+  await editor.fill('Nope');
+  await editor.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await expect(lines(page).filter({ hasText: 'Exporten är fortfarande seg.' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Edit line at 29:00' })).toBeFocused();
+  await expect(banner(page)).toHaveCount(0);
+});
+
+test('clicking the text edits the line; Shift+Enter is a new line, blur saves', async ({ page }) => {
+  await openWeekly(page);
+  await lines(page).filter({ hasText: 'Exporten är fortfarande seg.' }).getByText('Exporten är fortfarande seg.').click();
+  const editor = page.getByRole('textbox', { name: 'Line at 29:00' });
+  await expect(editor).toBeFocused();
+  await editor.press('End');
+  await editor.press('Shift+Enter');
+  await editor.pressSequentially('Mycket');
+  await expect(editor).toHaveValue('Exporten är fortfarande seg.\nMycket');
+  await page.getByRole('searchbox', { name: 'Filter transcript' }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(lines(page).filter({ hasText: 'Mycket' })).toHaveCount(1);
+  await expect(banner(page)).toBeVisible();
+});
+
+test('no editing while processing', async ({ page }) => {
+  await openWeekly(page);
+  // The seed meeting, put back into processing (as when its fine pass runs again).
+  await page.evaluate(() => {
+    const key = 'clueless.mock.v1';
+    const db = JSON.parse(localStorage.getItem(key) ?? '{}');
+    db.meetings.find((m: { title: string | null }) => m.title === 'Veckomöte produkt').status = 'processing';
+    localStorage.setItem(key, JSON.stringify(db));
+  });
+  await page.reload();
+  await expect(page.getByRole('status')).toHaveText('Processing…');
+  await expect(lines(page)).toHaveCount(21);
+  await expect(page.getByRole('button', { name: /^Edit line/ })).toHaveCount(0);
+  await lines(page).filter({ hasText: 'Exporten är fortfarande seg.' }).getByText('Exporten är fortfarande seg.').click();
+  await expect(page.getByRole('textbox', { name: /^Line at/ })).toHaveCount(0);
+});
+
+test("typing n while editing doesn't create a task", async ({ page }) => {
+  await openWeekly(page);
+  await page.getByRole('button', { name: 'Edit line at 29:00' }).click();
+  const editor = page.getByRole('textbox', { name: 'Line at 29:00' });
+  await editor.press('End');
+  await editor.press('n');
+  await expect(editor).toHaveValue('Exporten är fortfarande seg.n');
+  await expect(page).toHaveURL(/\/meeting\?id=/);
+});

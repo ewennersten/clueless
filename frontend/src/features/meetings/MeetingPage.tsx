@@ -118,6 +118,7 @@ export function MeetingPage({ detail }: { detail: MeetingDetail }) {
           speakers={speakers}
           people={people ?? []}
           highlight={Number.isFinite(at) && at > 0 ? { startMs: at } : undefined}
+          editableIn={meeting.status === 'ready' ? meeting.id : undefined}
         />
       </div>
 

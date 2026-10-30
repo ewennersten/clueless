@@ -345,7 +345,8 @@
       "rerunTitle": "Run the analysis again?",
       "rerunBody": "Replaces the summary, decisions and pending suggestions",
       "rerunNotReady": "Available when the meeting has been processed",
-      "failed": "The analysis failed"
+      "failed": "The analysis failed",
+      "outdated": "The transcript has changed — run the analysis again to update the summary and suggestions."
     },
     "transcript": {
       "title": "Transcript",
@@ -354,6 +355,19 @@
       "empty": "No transcript.",
       "speaker": "Speaker {{n}}",
       "noSpeaker": "—"
+    },
+    "correction": {
+      "edit": "Edit line at {{stamp}}",
+      "line": "Line at {{stamp}}",
+      "label": "Correction",
+      "replace_one": "Replace «{{from}}» with «{{to}}» in {{count}} more place",
+      "replace_other": "Replace «{{from}}» with «{{to}}» in {{count}} more places",
+      "addWord": "Add «{{to}}» to the word list",
+      "done": "Done",
+      "corrected": "Line corrected",
+      "replaced_one": "Replaced in {{count}} line",
+      "replaced_other": "Replaced in {{count}} lines",
+      "undo": "Undo"
     },
     "whoIsWho": {
       "title": "Who's who?",
@@ -554,7 +568,10 @@
     "suggestion_not_pending": "That suggestion has already been handled.",
     "board_required": "Choose a board first.",
     "busy": "The meeting is still being processed.",
-    "suggestion_not_dismissed": "That suggestion was not dismissed."
+    "suggestion_not_dismissed": "That suggestion was not dismissed.",
+    "empty_text": "Enter some text.",
+    "unchanged": "Nothing was changed.",
+    "duplicate": "That's already in the word list."
   },
   "firstRun": {
     "title": "Every client gets a folder",

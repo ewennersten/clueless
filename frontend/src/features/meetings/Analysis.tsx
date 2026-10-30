@@ -60,6 +60,8 @@ export function Analysis({ detail, onJump }: { detail: MeetingDetail; onJump: (m
   const decisions = items.filter((i) => i.kind === 'decision');
   const questions = items.filter((i) => i.kind === 'question');
   const ready = meeting.status === 'ready';
+  // The failure warning already carries the re-run; one button is enough.
+  const outdated = meeting.analysisOutdated && meeting.analysisError === null;
 
   const rerun = async () => {
     setConfirm(false);
@@ -79,6 +81,12 @@ export function Analysis({ detail, onJump }: { detail: MeetingDetail; onJump: (m
         <div role="alert" title={meeting.analysisError} className="flex items-center gap-2 rounded-lg bg-warning px-3 py-2 text-warning-fg">
           <TriangleAlert aria-hidden className="h-4 w-4 shrink-0" strokeWidth={1.75} />
           <span className="flex-1">{t('meetings.analysis.failed')}</span>
+          {button}
+        </div>
+      )}
+      {outdated && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-fg">
+          <span className="min-w-0 flex-1 basis-60">{t('meetings.analysis.outdated')}</span>
           {button}
         </div>
       )}
@@ -104,7 +112,7 @@ export function Analysis({ detail, onJump }: { detail: MeetingDetail; onJump: (m
       {ready && !meeting.summary && items.length === 0 && meeting.analysisError === null && (
         <p className="text-fg-subtle">{t('meetings.analysis.none')}</p>
       )}
-      {meeting.analysisError === null && <div>{button}</div>}
+      {meeting.analysisError === null && !outdated && <div>{button}</div>}
 
       <Modal open={confirm} onOpenChange={setConfirm} title={t('meetings.analysis.rerunTitle')} closeLabel={t('common.close')}>
         <p className="text-fg-muted">{t('meetings.analysis.rerunBody')}</p>

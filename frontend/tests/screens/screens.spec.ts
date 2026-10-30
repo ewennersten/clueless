@@ -118,6 +118,7 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await page.getByRole('button', { name: 'Go to 09:30 in the transcript' }).click();
     },
   },
+  { name: '14b-correction', go: correction },
   {
     name: '15-who-is-who',
     go: async (page) => {
@@ -159,6 +160,18 @@ async function recording(page: Page) {
   await page.getByRole('textbox', { name: 'Notes' }).fill('Ask about the offer\nSend the draft on Friday');
 }
 
+/** A corrected line with the prompt under it, and the "transcript has changed" banner. */
+async function correction(page: Page) {
+  await open(page, '/meetings?mock=reset');
+  await page.getByRole('list', { name: 'Meetings' }).getByRole('link').first().click();
+  await page.getByRole('button', { name: 'Edit line at 29:00' }).click();
+  const editor = page.getByRole('textbox', { name: 'Line at 29:00' });
+  await editor.fill('Exportjobbet är fortfarande seg.');
+  await editor.press('Enter');
+  await expect(page.getByRole('group', { name: 'Correction' })).toBeVisible();
+  await page.getByRole('group', { name: 'Correction' }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+}
+
 async function datePicker(page: Page) {
   await open(page, '/?mock=reset');
   await board(page);
@@ -177,6 +190,24 @@ test('400x800 13-recording', async ({ page }) => {
   await recording(page);
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'screens/400x800/13-recording.png' });
+});
+
+test('400x800 14b-correction', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await correction(page);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'screens/400x800/14b-correction.png' });
+});
+
+// A line being edited, before it is saved.
+test('400x800 14c-line-editing', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await open(page, '/meetings?mock=reset');
+  await page.getByRole('list', { name: 'Meetings' }).getByRole('link').first().click();
+  await page.getByRole('button', { name: 'Edit line at 29:00' }).click();
+  await page.getByRole('textbox', { name: 'Line at 29:00' }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'screens/400x800/14c-line-editing.png' });
 });
 
 // Boards need a wider window; the inbox shows the calendar in a narrow one.
