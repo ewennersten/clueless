@@ -2335,7 +2335,9 @@ export function commands(e: Engine): CommandImpl {
     },
 
     // In the order they were added; the browser builds no prompt, so nothing is left out.
-    vocabulary_list: () => out({ entries: db.vocabulary, leftOut: [] }),
+    // Tests: window.__cluelessMockLeftOut = ["word", …] reports those as not fitting the prompt.
+    vocabulary_list: () =>
+      out({ entries: db.vocabulary, leftOut: (globalThis as { __cluelessMockLeftOut?: string[] }).__cluelessMockLeftOut ?? [] }),
 
     vocabulary_add: ({ text }) => {
       const word = required(text, 'empty_text', 'Word');

@@ -9,6 +9,7 @@ import { ModelSettings } from './ModelSettings';
 import { QuickAddSettings } from './QuickAddSettings';
 import { RecordingSettings } from './RecordingSettings';
 import { SummarySettings } from './SummarySettings';
+import { VocabularySettings } from './VocabularySettings';
 
 /** How long the page keeps the linked section in place while the sections above it fill in. */
 const SETTLE_MS = 1500;
@@ -40,6 +41,7 @@ export function SettingsPage() {
         <LanguageSettings />
         <QuickAddSettings />
         <RecordingSettings />
+        <VocabularySettings />
         <ModelSettings />
         <SummarySettings />
       </div>

@@ -135,6 +135,7 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await expect(page.getByRole('combobox', { name: 'Microphone' })).toBeVisible();
     },
   },
+  { name: '16c-word-list', go: wordList },
   {
     name: '16b-dropdown',
     go: async (page) => {
@@ -170,6 +171,23 @@ async function correction(page: Page) {
   await editor.press('Enter');
   await expect(page.getByRole('group', { name: 'Correction' })).toBeVisible();
   await page.getByRole('group', { name: 'Correction' }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+}
+
+/** Settings scrolled to the word list, with a few entries and a left-out line. */
+async function wordList(page: Page) {
+  await open(page, '/settings?mock=reset');
+  const region = page.getByRole('region', { name: 'Word list', exact: true });
+  const field = region.getByRole('textbox', { name: 'New word' });
+  for (const text of ['Clueless', 'Wennersten', 'Kungsholmen Strandpromenad Konferensanläggning']) {
+    await field.fill(text);
+    await field.press('Enter');
+  }
+  await expect(region.getByRole('listitem')).toHaveCount(3);
+  await page.evaluate(() => ((window as unknown as { __cluelessMockLeftOut: string[] }).__cluelessMockLeftOut = ['Alfa', 'Beta']));
+  await field.fill('Gamma');
+  await field.press('Enter');
+  await expect(region.getByText('2 entries don')).toBeVisible();
+  await region.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 }
 
 async function datePicker(page: Page) {
@@ -208,6 +226,13 @@ test('400x800 14c-line-editing', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Line at 29:00' }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'screens/400x800/14c-line-editing.png' });
+});
+
+test('400x800 16c-word-list', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await wordList(page);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'screens/400x800/16c-word-list.png' });
 });
 
 // Boards need a wider window; the inbox shows the calendar in a narrow one.

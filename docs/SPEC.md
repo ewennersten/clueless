@@ -290,6 +290,21 @@ or rough.
   suggestions. Accepted and dismissed suggestions stay; a new suggestion whose quote
   overlaps one of them (normalized, word boundaries) is not shown again. A failed
   analysis shows a warning with the re-run button.
+- **Transcript corrections:** a line of the transcript can be edited on the meeting
+  page, only when the meeting is **ready** (not while it is waiting or processing, since
+  the fine pass would overwrite the edit). When one word changed, a prompt offers
+  "replace everywhere" (whole words, case-insensitive; an occurrence with an upper-case
+  first letter gets an upper-case first letter, otherwise the replacement as typed) and
+  a per-correction choice, unchecked by default, to add the new word to the word list.
+  The quotes of items and pending suggestions follow the transcript; accepted tasks'
+  own fields are never changed. A correction marks the analysis outdated (a banner with
+  "Run analysis again"); the analysis never starts by itself. **Undo is toast-only**
+  (it also reverts a word-list addition made with "replace everywhere"); "Done" alone
+  has no undo, so remove the word in Settings.
+- **Word list** (Settings → Word list): one global list of names and terms. It is given
+  to the fine pass as Whisper's initial prompt, **word list first, then the names from
+  People**, capped at 400 characters (entries that don't fit are listed in Settings as
+  left out). It applies to the final transcript of **future** meetings only.
 
 ### Screens
 - **Meetings list:** title, date, length, status (recording / waiting / processing /

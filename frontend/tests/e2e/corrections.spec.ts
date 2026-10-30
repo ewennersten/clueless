@@ -185,3 +185,54 @@ test("typing n while editing doesn't create a task", async ({ page }) => {
   await expect(editor).toHaveValue('Exporten är fortfarande seg.n');
   await expect(page).toHaveURL(/\/meeting\?id=/);
 });
+
+const wordList = (page: Page) => page.getByRole('region', { name: 'Word list', exact: true });
+
+async function openSettings(page: Page) {
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(wordList(page)).toBeVisible();
+}
+
+test('adds and removes a word', async ({ page }) => {
+  await openSettings(page);
+  const list = wordList(page);
+  await list.getByRole('textbox', { name: 'New word' }).fill('Clueless');
+  await list.getByRole('button', { name: 'Add' }).click();
+  await expect(list.getByRole('listitem')).toHaveText(['Clueless']);
+  // Enter adds too, and the field is ready for the next word.
+  const field = list.getByRole('textbox', { name: 'New word' });
+  await expect(field).toHaveValue('');
+  await field.fill('Wennersten');
+  await field.press('Enter');
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+
+  await page.reload();
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(list.getByText('Clueless', { exact: true })).toBeVisible();
+
+  await list.getByRole('button', { name: 'Remove «Clueless»' }).click();
+  await expect(list.getByText('Clueless', { exact: true })).toHaveCount(0);
+  await expect(list.getByRole('listitem')).toHaveText(['Wennersten']);
+});
+
+test('duplicate is refused with a message', async ({ page }) => {
+  await openSettings(page);
+  const list = wordList(page);
+  const field = list.getByRole('textbox', { name: 'New word' });
+  await field.fill('Clueless');
+  await field.press('Enter');
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await field.fill('clueless');
+  await field.press('Enter');
+  await expect(page.getByText("That's already in the word list.")).toBeVisible();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  // The typed text stays so it can be fixed.
+  await expect(field).toHaveValue('clueless');
+});
+
+test("shows entries that don't fit", async ({ page }) => {
+  await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
+  await page.evaluate(() => ((window as unknown as { __cluelessMockLeftOut: string[] }).__cluelessMockLeftOut = ['Alfa', 'Beta']));
+  await openSettings(page);
+  await expect(wordList(page).getByText("2 entries don't fit and are left out: Alfa, Beta")).toBeVisible();
+});

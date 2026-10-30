@@ -466,6 +466,14 @@
       "neverKeepAudio": "Never keep audio",
       "neverKeepAudioHint": "Nothing is written to disk. The high-accuracy pass then can't run, so transcripts stay as rough as the live pass left them."
     },
+    "wordList": {
+      "title": "Word list",
+      "hint": "Names and terms the transcription should expect. Names from People are included automatically. Applies to the final transcript of future meetings.",
+      "new": "New word",
+      "remove": "Remove «{{text}}»",
+      "leftOut_one": "{{count}} entry doesn't fit and is left out: {{words}}",
+      "leftOut_other": "{{count}} entries don't fit and are left out: {{words}}"
+    },
     "models": {
       "title": "Models",
       "hint": "Transcription models run on this computer. Each one is downloaded once.",

@@ -101,6 +101,23 @@ Plan: `docs/superpowers/plans/2026-10-29-app-controls.md`.
 - The recording view's "Live transcript" `<details>` has its own rotating chevron
   instead of the browser's triangle.
 
+## Transcript corrections and word list (2026-10-30)
+Plan: `docs/superpowers/plans/2026-10-30-transcript-corrections.md`; behaviour in SPEC
+("Transcript corrections", "Word list").
+- Commands `segment_correct`, `transcript_apply_word`, `transcript_correction_undo`,
+  `vocabulary_list/add/delete`; `meetings.analysis_outdated`; table `vocabulary`.
+  `vocabulary_list` also returns `leftOut` (entries that didn't fit the prompt).
+- Decided behaviour: a per-correction choice to add the word to the word list (unchecked
+  by default); undo is toast-only (including a word-list addition made with "replace
+  everywhere"; "Done" alone has no undo, remove the word in Settings); one global list;
+  it applies to the final transcript of future meetings only; the prompt is capped at 400
+  characters with the word list before the People names; the capitalisation rule is "an
+  upper-case occurrence gets an upper-case first letter, otherwise the replacement as
+  typed"; editing only when the meeting is ready.
+- UI: `meetings/Transcript.tsx` + `CorrectionPrompt.tsx` (editing),
+  `settings/VocabularySettings.tsx` (Settings → Word list). The transcript no longer
+  collapses in narrow windows (`lg:min-h-0` in `Transcript.tsx`).
+
 ## What exists (phase 2)
 - **clueless-core:** migrations `20261023000000…000200` (drop the legacy meeting
   tables; `meetings`, `meeting_speakers`, `transcript_segments`, `meetings_fts`,
@@ -128,7 +145,7 @@ Plan: `docs/superpowers/plans/2026-10-29-app-controls.md`.
   downloads a model.
 - **Frontend `src/features/`:** `meetings/` (list, recording view, meeting page,
   transcript, notes, "Who's who?", analysis column), `inbox/` (rows, keys, undo),
-  `settings/` (recording, models, summary model), the drawer's source link. The mock
+  `settings/` (recording, word list, models, summary model), the drawer's source link. The mock
   implements every new command (`mocks/engine.ts`, `clueless-mock.ts`, seed meetings);
   desktop-only commands are stubbed in `mocks/tauri/core.ts`.
 - **Tray:** recording icon and tooltip, the inbox count, start/pause/resume/stop.
@@ -236,6 +253,13 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
      list's sort and filter (including the date filter), the drawer's and the inbox's
      dates — and click a checkbox. No macOS popup, menu or calendar appears anywhere,
      and the search fields show no grey "x".
+   - **(i) Corrections** (release app, rebuilt): in a ready meeting fix a misheard name
+     in one line, replace it everywhere, tick "add to word list", undo once and redo,
+     run the analysis again and check the summary uses the corrected name.
+   - **(j) Word list:** in Settings → Word list add two unusual names, record a short
+     meeting saying them, and compare the fine transcript with and without the list.
+     Silent stretches must not produce the list's words (prompt echo is only checked
+     manually; there is no automatic test).
 
 ## Open items / follow-ups
 - The manual check above; the KB-Whisper style is revisited after it.
@@ -284,6 +308,9 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   description is plain text (Markdown shows as typed); a dropped card covers its new
   place for the 200 ms drop animation; there is no rich-text editor (BlockNote was
   removed unused).
+- Word list follow-ups: the placeholder "Me" person's name lands in the prompt; a very
+  long entry blocks later entries (the prompt trims by prefix); prompt echo on silence
+  is only checked manually (manual check (j)).
 - Qwen 3.8 27B: retry after a llama.cpp upgrade (multi-token-prediction layer).
 - **For the maintainer to decide** (left native by the form-controls work):
   - Textarea resize grips (RecordingView notes, NotesEditor, PeoplePage, TaskPanel).
@@ -336,7 +363,8 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   `__cluelessMockAnalysisError` drive the error paths; `__cluelessMockUnplugged =
   "<stored device>"` makes that microphone fail to open in `recording_switch_mic`;
   `__cluelessMockPlugged = [device…]` adds devices to the next device list (a headset
-  plugged in after the page loaded).
+  plugged in after the page loaded); `__cluelessMockLeftOut = ["word", …]` makes
+  `vocabulary_list` report those as left out of the prompt.
 - i18n edits: targeted inserts keep the JSON layout. Literal strings in JSX trip
   `i18next/no-literal-string`; use constants.
 - pnpm 11: settings live in `frontend/pnpm-workspace.yaml`. Next 14 ignores flat

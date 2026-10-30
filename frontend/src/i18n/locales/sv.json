@@ -466,6 +466,14 @@
       "neverKeepAudio": "Spara aldrig ljud",
       "neverKeepAudioHint": "Inget skrivs till disk. Då kan passet med hög noggrannhet inte köras, så transkriptet blir lika grovt som efter livepasset."
     },
+    "wordList": {
+      "title": "Ordlista",
+      "hint": "Namn och termer som transkriberingen ska vänta sig. Namn från Personer tas med automatiskt. Gäller den slutliga transkriptionen av kommande möten.",
+      "new": "Nytt ord",
+      "remove": "Ta bort «{{text}}»",
+      "leftOut_one": "{{count}} post ryms inte och utelämnas: {{words}}",
+      "leftOut_other": "{{count}} poster ryms inte och utelämnas: {{words}}"
+    },
     "models": {
       "title": "Modeller",
       "hint": "Transkriptionsmodellerna körs på den här datorn. Varje modell laddas ner en gång.",
