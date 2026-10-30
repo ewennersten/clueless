@@ -43,6 +43,7 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [x] Motion spec with Framer Motion, respecting prefers-reduced-motion
 - [x] Playwright screenshots of every screen at 1440×900 and 1280×800, compared with the design
 - [x] After the 1B manual test (2026-10-18 – 10-20): property default values, column drag by header, drawn completion strike and toast motion, drawer shows only the task's boards' properties, card fields per board and per task (incl. the whole checklist, checkable on the card), quick add `#board` suggestions
+- [x] App-styled form controls (dropdowns, checkboxes, sliders, number and search fields, calendar): no native macOS popups
 
 ## Phase 2 — meetings
 - [x] Fine pass, diarization and audio deletion (temporary audio, crash-safe cleanup, "never keep audio" option)
