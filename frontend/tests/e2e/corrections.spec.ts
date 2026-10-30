@@ -127,6 +127,23 @@ test('escape cancels', async ({ page }) => {
   await expect(banner(page)).toHaveCount(0);
 });
 
+test('a failed save keeps the draft in the editor', async ({ page }) => {
+  await openWeekly(page);
+  await page.getByRole('button', { name: 'Edit line at 29:00' }).click();
+  const editor = page.getByRole('textbox', { name: 'Line at 29:00' });
+  // Only spaces: the command refuses with empty_text.
+  await editor.fill('   ');
+  await editor.press('Enter');
+  await expect(page.getByText('Enter some text.')).toBeVisible();
+  await expect(editor).toHaveValue('   ');
+  await expect(editor).toBeFocused();
+  // The draft can still be fixed and saved.
+  await editor.fill('Exportjobbet är fortfarande seg.');
+  await editor.press('Enter');
+  await expect(editor).toHaveCount(0);
+  await expect(lines(page).filter({ hasText: 'Exportjobbet är fortfarande seg.' })).toHaveCount(1);
+});
+
 test('clicking the text edits the line; Shift+Enter is a new line, blur saves', async ({ page }) => {
   await openWeekly(page);
   await lines(page).filter({ hasText: 'Exporten är fortfarande seg.' }).getByText('Exporten är fortfarande seg.').click();

@@ -88,7 +88,14 @@ export const Transcript = forwardRef<
     const { draft } = editing;
     setEditing(null);
     const byKey = how !== 'blur';
-    const saved = how !== 'escape' && draft.trim() !== s.text ? await mutate(() => clueless.meetings.correctSegment(s.id, draft)) : undefined;
+    const changed = how !== 'escape' && draft.trim() !== s.text;
+    const saved = changed ? await mutate(() => clueless.meetings.correctSegment(s.id, draft)) : undefined;
+    if (changed && !saved) {
+      // The save failed (its error is already toasted): reopen with the draft instead of losing it.
+      settled.current = false;
+      setEditing({ id: s.id, draft });
+      return;
+    }
     if (saved) undoToast(t('meetings.correction.corrected'), saved.undo);
     if (saved?.change) setPrompt({ id: s.id, text: saved.segment.text, change: saved.change, others: saved.others, focus: byKey });
     else if (byKey) refocus(s.id);
