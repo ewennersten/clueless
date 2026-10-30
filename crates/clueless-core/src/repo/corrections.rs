@@ -14,8 +14,9 @@ use crate::model::{
     Correction, CorrectionUndo, Meeting, MeetingStatus, Segment, SegmentCorrection, TextRestore,
     VocabularyEntry, VocabularyState, WordChange,
 };
-use crate::repo::{meetings, required};
+use crate::repo::{meetings, people, required};
 use crate::util::{new_id, now_iso};
+use crate::vocabulary_prompt::{vocabulary_prompt, VocabularyPrompt};
 use crate::{CoreError, Result};
 
 /// Tables whose rows quote a segment in `quote_text` / `quote_segment_id`.
@@ -276,16 +277,35 @@ pub async fn undo(conn: &mut SqliteConnection, undo: &CorrectionUndo) -> Result<
 
 // --- the word list --------------------------------------------------------
 
-/// In the order they were added. `left_out` is filled by the app (it builds the prompt).
-pub async fn list_vocabulary(conn: &mut SqliteConnection) -> Result<VocabularyState> {
-    let entries = sqlx::query_as::<_, VocabularyEntry>(
+async fn entries(conn: &mut SqliteConnection) -> Result<Vec<VocabularyEntry>> {
+    Ok(sqlx::query_as::<_, VocabularyEntry>(
         "SELECT id, text FROM vocabulary ORDER BY created_at, rowid",
     )
     .fetch_all(conn)
-    .await?;
+    .await?)
+}
+
+/// The fine pass's `initial_prompt`: the word list, then the names and aliases of People.
+pub async fn prompt(conn: &mut SqliteConnection, language: &str) -> Result<VocabularyPrompt> {
+    let words: Vec<String> = entries(&mut *conn)
+        .await?
+        .into_iter()
+        .map(|e| e.text)
+        .collect();
+    let names: Vec<String> = people::list(conn)
+        .await?
+        .into_iter()
+        .flat_map(|p| std::iter::once(p.display_name).chain(p.aliases))
+        .collect();
+    Ok(vocabulary_prompt(&words, &names, language))
+}
+
+/// In the order they were added; `left_out` are the entries the prompt has no room for.
+pub async fn list_vocabulary(conn: &mut SqliteConnection) -> Result<VocabularyState> {
     Ok(VocabularyState {
-        entries,
-        left_out: Vec::new(),
+        entries: entries(&mut *conn).await?,
+        // The lead's length barely differs between languages.
+        left_out: prompt(conn, "sv").await?.left_out,
     })
 }
 

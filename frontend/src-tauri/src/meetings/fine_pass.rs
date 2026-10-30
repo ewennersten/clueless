@@ -8,6 +8,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use clueless_core::extract::drop_echo;
 use clueless_core::model::{Channel, FineSegment, Meeting};
+use clueless_core::Store;
 use tauri::{AppHandle, Runtime};
 
 use super::diarize::{self, Diarizer, Turn};
@@ -33,8 +34,9 @@ pub struct Piece {
 #[async_trait]
 #[allow(clippy::double_must_use)] // async_trait adds #[must_use] to the boxed futures
 pub trait FineTranscriber: Send + Sync + 'static {
-    /// The text of one piece; `language` is a language code, never "auto".
-    async fn transcribe(&self, piece: &Piece, language: &str) -> Result<String, String>;
+    /// The text of one piece; `language` is a language code, never "auto". `prompt` is
+    /// Whisper's `initial_prompt` (the word list and People), the same for the whole meeting.
+    async fn transcribe(&self, piece: &Piece, language: &str, prompt: Option<&str>) -> Result<String, String>;
     /// The queue ran dry: free the model.
     async fn release(&self) {}
 }
@@ -169,6 +171,18 @@ fn cut_at_turns(speech: &[Piece], turns: &[Turn]) -> Vec<(Piece, i64)> {
     pieces
 }
 
+/// The word list and People as the meeting's `initial_prompt`; without one (or when the
+/// store fails) the pass runs unprompted.
+pub async fn prompt_for(store: &Store, meeting: &Meeting) -> Option<String> {
+    match store.vocabulary_prompt(meeting.language.clone()).await {
+        Ok(prompt) => prompt.text,
+        Err(e) => {
+            log::warn!("no word list for meeting {}: {e}", meeting.id);
+            None
+        }
+    }
+}
+
 /// Fine segments of both channels: the mic as `speaker: None`, the system channel by
 /// diarized speaker, minus mic lines that only repeat what the system channel said.
 /// Waits at `pause` before every piece, so a new recording gets the machine to itself.
@@ -179,6 +193,7 @@ pub async fn run(
     meeting: &Meeting,
     dir: &Path,
     pause: &mut Pause<'_>,
+    prompt: Option<&str>,
 ) -> Result<Vec<FineSegment>, String> {
     let mut segments = Vec::new();
     for channel in [Channel::Mic, Channel::System] {
@@ -200,7 +215,7 @@ pub async fn run(
         };
         for (piece, speaker) in pieces {
             pause.wait().await;
-            let text = transcriber.transcribe(&piece, &meeting.language).await?;
+            let text = transcriber.transcribe(&piece, &meeting.language, prompt).await?;
             let text = text.trim();
             if !text.is_empty() {
                 segments.push(FineSegment {
@@ -224,7 +239,7 @@ pub struct WhisperFine<R: Runtime> {
 
 #[async_trait]
 impl<R: Runtime> FineTranscriber for WhisperFine<R> {
-    async fn transcribe(&self, piece: &Piece, language: &str) -> Result<String, String> {
+    async fn transcribe(&self, piece: &Piece, language: &str, prompt: Option<&str>) -> Result<String, String> {
         if language.trim().is_empty() || language.starts_with("auto") {
             return Err(format!("the fine pass needs a language, got {language:?}"));
         }
@@ -246,7 +261,7 @@ impl<R: Runtime> FineTranscriber for WhisperFine<R> {
                 .map_err(|e| format!("Failed to load model '{model}': {e}"))?;
         }
         engine
-            .transcribe_audio(piece.samples.clone(), Some(language.into()))
+            .transcribe_audio(piece.samples.clone(), Some(language.into()), prompt.map(String::from))
             .await
             .map_err(|e| e.to_string())
     }

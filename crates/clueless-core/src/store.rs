@@ -14,6 +14,7 @@ use crate::repo::{
     board_tasks, boards, cards, checklist, columns, comments, completion, corrections, meetings,
     people, properties, search, suggestions, tasks, views,
 };
+use crate::vocabulary_prompt::VocabularyPrompt;
 use crate::Result;
 
 #[derive(Clone)]
@@ -425,6 +426,10 @@ impl Store {
     }
     pub async fn vocabulary_list(&self) -> Result<VocabularyState> {
         tx!(self, |c| corrections::list_vocabulary(c).await?)
+    }
+    /// The fine pass's `initial_prompt` for a meeting in `language`.
+    pub async fn vocabulary_prompt(&self, language: String) -> Result<VocabularyPrompt> {
+        tx!(self, |c| corrections::prompt(c, &language).await?)
     }
     pub async fn vocabulary_add(&self, text: String) -> Result<VocabularyEntry> {
         tx!(self, |c| corrections::add_word(c, &text).await?)

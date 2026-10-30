@@ -210,7 +210,8 @@ impl Worker {
                 None
             }
         };
-        let segments = fine_pass::run(&*self.transcriber, diarizer, meeting, &dir, pause).await?;
+        let prompt = fine_pass::prompt_for(&self.store, meeting).await;
+        let segments = fine_pass::run(&*self.transcriber, diarizer, meeting, &dir, pause, prompt.as_deref()).await?;
         if segments.is_empty() && live_text {
             return Err("the fine pass found no speech".into());
         }
@@ -311,7 +312,7 @@ mod tests {
     use crate::meetings::fine_pass::tests::speech;
     use crate::meetings::fine_pass::Piece;
     use async_trait::async_trait;
-    use clueless_core::model::{Channel, CreateMeetingInput, FineSegment, NewSegment, Pass};
+    use clueless_core::model::{Channel, CreateMeetingInput, FineSegment, NewSegment, Pass, PersonInput};
     use std::sync::Mutex;
     use std::time::Duration;
     use temp_audio::ChannelWriter;
@@ -332,12 +333,15 @@ mod tests {
         says: Option<&'static str>,
         hook: Mutex<Option<Hook>>,
         seen: Mutex<Vec<String>>,
+        /// The initial prompt of every piece.
+        prompts: Mutex<Vec<Option<String>>>,
     }
 
     #[async_trait]
     impl FineTranscriber for Arc<Fake> {
-        async fn transcribe(&self, _piece: &Piece, language: &str) -> Result<String, String> {
+        async fn transcribe(&self, _piece: &Piece, language: &str, prompt: Option<&str>) -> Result<String, String> {
             self.seen.lock().unwrap().push(language.into());
+            self.prompts.lock().unwrap().push(prompt.map(String::from));
             let hook = self.hook.lock().unwrap().take();
             match hook {
                 Some(Hook::StartRecording(queue)) => queue.set_recording(true),
@@ -483,6 +487,29 @@ mod tests {
         assert!(s.fake.seen.lock().unwrap().iter().all(|l| l == "sv"));
         assert!(!audio_exists(&s.root, &id));
         assert_eq!(s.notices.lock().unwrap().last(), Some(&format!("ready {id}")));
+    }
+
+    #[tokio::test]
+    async fn every_piece_gets_the_word_list_and_people_as_prompt() {
+        let s = setup(false).await;
+        s.store.vocabulary_add("Clueless".into()).await.unwrap();
+        let input = PersonInput {
+            display_name: "Björn".into(),
+            organization: None,
+            email: None,
+            aliases: vec!["Bjorn".into()],
+            notes: None,
+        };
+        s.store.person_create(input).await.unwrap();
+        let expected = s.store.vocabulary_prompt("sv".into()).await.unwrap().text;
+        assert!(expected.as_deref().is_some_and(|t| t.starts_with("Ord och namn: Clueless, ") && t.ends_with("Björn, Bjorn")));
+
+        let id = meeting(&s, "sv", &speech(12.0), true).await;
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id), &mut gate).await;
+        let prompts = s.fake.prompts.lock().unwrap().clone();
+        assert!(prompts.len() >= 2, "both channels were transcribed");
+        assert!(prompts.iter().all(|p| *p == expected), "{prompts:?}");
     }
 
     struct TwoTurns;

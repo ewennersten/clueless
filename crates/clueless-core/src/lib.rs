@@ -16,6 +16,7 @@ pub mod order;
 pub mod repo;
 pub mod store;
 pub mod util;
+pub mod vocabulary_prompt;
 
 pub use error::{CommandError, CoreError, Result};
 pub use store::Store;

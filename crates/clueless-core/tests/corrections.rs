@@ -442,3 +442,33 @@ async fn vocabulary_add_and_delete() {
     let gone = s.vocabulary_delete(entry.id).await.unwrap_err();
     assert_eq!(gone.code(), "not_found");
 }
+
+#[tokio::test]
+async fn vocabulary_list_reports_what_the_prompt_leaves_out() {
+    let s = store().await;
+    s.person_create(PersonInput {
+        display_name: "Björn".into(),
+        organization: None,
+        email: None,
+        aliases: vec!["Bjorn".into()],
+        notes: None,
+    })
+    .await
+    .unwrap();
+    s.vocabulary_add("Clueless".into()).await.unwrap();
+    let prompt = s.vocabulary_prompt("sv".into()).await.unwrap();
+    assert_eq!(
+        prompt.text.as_deref(),
+        Some("Ord och namn: Clueless, Me, Björn, Bjorn")
+    );
+    assert!(s.vocabulary_list().await.unwrap().left_out.is_empty());
+
+    for i in 0..40 {
+        s.vocabulary_add(format!("Långtordsnummer{i:02}"))
+            .await
+            .unwrap();
+    }
+    let left_out = s.vocabulary_list().await.unwrap().left_out;
+    assert!(left_out.contains(&"Björn".to_string()));
+    assert!(!left_out.contains(&"Clueless".to_string()));
+}
