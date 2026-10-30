@@ -293,10 +293,11 @@ or rough.
 - **Transcript corrections:** a line of the transcript can be edited on the meeting
   page, only when the meeting is **ready** (not while it is waiting or processing, since
   the fine pass would overwrite the edit). When one word changed, a prompt offers
-  "replace everywhere" (whole words, case-insensitive; the replacement's first letter
-  takes each occurrence's case — "Exporten"→"Exportjobbet" also turns "exporten" into
-  "exportjobbet" — unless the edit itself raised it: "ana"→"Anna" gives "Anna"
-  everywhere) and a per-correction choice, unchecked by default, to add the new word to
+  "replace everywhere" (whole words, case-insensitive; a replacement with an upper-case
+  letter after its first — "SAP", "iPhone", "KB-Whisper" — is used as typed everywhere;
+  otherwise its first letter takes each occurrence's case — "Exporten"→"Exportjobbet"
+  also turns "exporten" into "exportjobbet" — unless the edit itself raised it:
+  "ana"→"Anna" gives "Anna" everywhere) and a per-correction choice, unchecked by default, to add the new word to
   the word list. The quotes of items and of suggestions of **every** status follow the
   transcript and stay verbatim in the edited line (an edit that drops words turns a
   broken quote into the whole new line), so a re-run still recognises dismissed and
@@ -309,7 +310,8 @@ or rough.
   "Done" alone has no undo, so remove the word in Settings.
 - **Word list** (Settings → Word list): one global list of names and terms. It is given
   to the fine pass as Whisper's initial prompt, **word list first, then the names from
-  People**, capped at 400 characters (entries that don't fit are listed in Settings as
+  People** (Me's name only once renamed from the seed "Me"; aliases always), capped at
+  400 characters (entries that don't fit are listed in Settings as
   left out). It applies to the final transcript of **future** meetings only.
 
 ### Screens

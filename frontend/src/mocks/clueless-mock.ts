@@ -569,6 +569,9 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   e.meeting(cm.id).status = 'processing';
   expectCode(() => c.segment_correct({ segmentId: first.id, text: 'Anna' }), 'busy');
   e.meeting(cm.id).status = 'ready';
+  // A replacement with an upper-case letter after its first is as typed, whatever the occurrence's case.
+  c.transcript_apply_word({ meetingId: cm.id, change: { from: 'ana', to: 'ANNA' }, addToVocabulary: false });
+  check(lines() === 'ANNA tar budgeten|Sen pratar ANNA, (ANNA) och Anas bil', 'mixed-case or all-caps words are kept as typed');
   passed.push('corrections');
 
   return { ok: true, checks: passed };

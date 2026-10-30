@@ -1387,11 +1387,12 @@ function wordMatches(text: string, from: string): [number, number][] {
 const UPPER = /^\p{Uppercase}/u;
 const LOWER = /^\p{Lowercase}/u;
 
-/** correct::replacement: the first letter takes the occurrence's case, unless the edit raised it ("ana" → "Anna"). */
+/** correct::replacement: a `to` with an upper-case letter after its first is as typed; else the first letter takes the occurrence's case, unless the edit raised it ("ana" → "Anna"). */
 function replacement(occurrence: string, from: string, to: string): string {
   const first = charAt(to, 0);
   if (first === undefined) return to;
   const rest = to.slice(first.length);
+  if (/\p{Uppercase}/u.test(rest)) return to;
   const raised = LOWER.test(from) && UPPER.test(to);
   if (UPPER.test(occurrence)) return first.toUpperCase() + rest;
   if (LOWER.test(occurrence) && !raised) return first.toLowerCase() + rest;

@@ -45,6 +45,16 @@ fn replacement_follows_first_letter_case() {
     assert_eq!(replace_word("Ana och ana", "ana", "anna"), "Anna och anna");
     assert_eq!(replace_word("Ana och ana", "Ana", "Anna"), "Anna och anna");
     assert_eq!(replace_word("2a och 2A", "2a", "3b"), "3b och 3b");
+    // Mixed case or all caps: as typed for every occurrence.
+    assert_eq!(replace_word("sap och Sap", "sap", "SAP"), "SAP och SAP");
+    assert_eq!(
+        replace_word("Iphone och iphone", "iphone", "iPhone"),
+        "iPhone och iPhone"
+    );
+    assert_eq!(
+        replace_word("Kb-whisper och kb whisper", "kb-whisper", "KB-Whisper"),
+        "KB-Whisper och kb whisper"
+    );
     // A case-only fix leaves the occurrences that are already right.
     assert_eq!(count_changes("Ana och ana", "ana", "Ana"), 1);
     assert_eq!(count_changes("Ana och ana", "ana", "Anna"), 2);
@@ -644,10 +654,29 @@ async fn vocabulary_list_reports_what_the_prompt_leaves_out() {
     .await
     .unwrap();
     let prompt = s.vocabulary_prompt("sv".into()).await.unwrap();
-    // The placeholder name "Me" is left out, Me's aliases are not.
+    // The seeded name "Me" is left out, Me's aliases are not.
     assert_eq!(
         prompt.text.as_deref(),
         Some("Ord och namn: Clueless, Elias, Björn, Bjorn")
+    );
+    // A renamed Me joins the prompt like anyone else.
+    let me = s.person_get_me().await.unwrap();
+    s.person_update(
+        me.id,
+        PersonInput {
+            display_name: "Mia".into(),
+            organization: None,
+            email: None,
+            aliases: vec!["Elias".into()],
+            notes: None,
+        },
+    )
+    .await
+    .unwrap();
+    let prompt = s.vocabulary_prompt("sv".into()).await.unwrap();
+    assert_eq!(
+        prompt.text.as_deref(),
+        Some("Ord och namn: Clueless, Mia, Elias, Björn, Bjorn")
     );
     assert!(s.vocabulary_list().await.unwrap().left_out.is_empty());
 

@@ -111,10 +111,12 @@ Plan: `docs/superpowers/plans/2026-10-30-transcript-corrections.md`; behaviour i
   by default); undo is toast-only (including a word-list addition made with "replace
   everywhere"; "Done" alone has no undo, remove the word in Settings); one global list;
   it applies to the final transcript of future meetings only; the prompt is capped at 400
-  characters with the word list before the People names (Me's placeholder display name
-  is left out, its aliases are kept); the capitalisation rule is "the replacement's first
-  letter takes each occurrence's case, unless the edit raised it (`from` lower-case, `to`
-  upper-case), then `to` as typed"; editing only when the meeting is ready.
+  characters with the word list before the People names (Me's display name is left out only
+  while it is still the seed "Me"; a renamed Me and all aliases are kept); the
+  capitalisation rule is "a `to` with an upper-case letter after its first ("SAP",
+  "iPhone") is used as typed everywhere; otherwise the replacement's first letter takes
+  each occurrence's case, unless the edit raised it (`from` lower-case, `to` upper-case),
+  then `to` as typed"; editing only when the meeting is ready.
 - Quotes of every suggestion status follow a correction (that keeps dismissed ones from
   returning on a re-run); after a line edit a quote of that line that no longer matches
   (normalized) becomes the whole new line. Undo restores the earlier "analysis outdated"

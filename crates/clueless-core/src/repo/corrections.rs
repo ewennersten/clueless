@@ -327,9 +327,10 @@ pub async fn prompt(conn: &mut SqliteConnection, language: &str) -> Result<Vocab
     let names: Vec<String> = people::list(conn)
         .await?
         .into_iter()
-        // Me's display name is a placeholder, not a word said in meetings; its aliases count.
+        // Me's seeded display name is a placeholder, not a word said in meetings; a
+        // renamed Me and all aliases count.
         .flat_map(|p| {
-            (!p.is_me)
+            (!(p.is_me && p.display_name == "Me"))
                 .then_some(p.display_name)
                 .into_iter()
                 .chain(p.aliases)

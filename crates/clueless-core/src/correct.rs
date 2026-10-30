@@ -94,12 +94,16 @@ pub fn count_changes(text: &str, from: &str, to: &str) -> usize {
         .count()
 }
 
-/// `to` for one occurrence: its first letter takes the occurrence's case ("Exporten"
-/// → "Exportjobbet", "exporten" → "exportjobbet"), unless the edit itself raised it
-/// (`from` lower-case, `to` upper-case, as "ana" → "Anna"); then `to` as typed.
+/// `to` for one occurrence. A `to` with an upper-case letter after its first ("SAP",
+/// "iPhone") is always as typed. Otherwise its first letter takes the occurrence's case
+/// ("Exporten" → "Exportjobbet", "exporten" → "exportjobbet"), unless the edit itself
+/// raised it (`from` lower-case, `to` upper-case, as "ana" → "Anna"); then as typed.
 fn replacement(occurrence: &str, from: &str, to: &str) -> String {
     let mut chars = to.chars();
     let raised = from.starts_with(char::is_lowercase) && to.starts_with(char::is_uppercase);
+    if to.chars().skip(1).any(char::is_uppercase) {
+        return to.to_string();
+    }
     match chars.next() {
         Some(first) if occurrence.starts_with(char::is_uppercase) => {
             first.to_uppercase().chain(chars).collect()
