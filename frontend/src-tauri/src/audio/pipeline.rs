@@ -32,6 +32,10 @@ const CHANNEL_SAMPLE_RATE: u32 = 16000;
 /// during continuous speech is tracked separately in #756.
 const VAD_REDEMPTION_TIME_MS: u32 = 500;
 
+/// A mic chunk this far (s) ahead of the audio emitted so far means the mic was
+/// closed (a swap); the gap is filled with silence. Smaller drift is jitter.
+const MIC_GAP_PAD_S: f64 = 0.5;
+
 /// One capture channel (mic or system) with its own 16 kHz resampler and VAD,
 /// so each channel is segmented and transcribed on its own.
 struct ChannelProcessor {
@@ -46,6 +50,8 @@ struct ChannelProcessor {
     vad: ContinuousVadProcessor,
     /// Recording time (s) of this channel's first chunk; VAD times count from it.
     offset_s: Option<f64>,
+    /// 16 kHz samples handed to the sink and the VAD since the first chunk.
+    emitted: u64,
 }
 
 impl ChannelProcessor {
@@ -58,6 +64,7 @@ impl ChannelProcessor {
             skip: 0,
             vad: ContinuousVadProcessor::new(CHANNEL_SAMPLE_RATE, VAD_REDEMPTION_TIME_MS)?,
             offset_s: None,
+            emitted: 0,
         };
         processor.set_input_rate(input_rate)?;
         Ok(processor)
@@ -87,6 +94,7 @@ impl ChannelProcessor {
             self.set_input_rate(rate)?;
         }
         resampled.extend(self.resample(samples, flush)?);
+        self.emitted += resampled.len() as u64;
         if let Some(sink) = sink.as_mut() {
             if !resampled.is_empty() {
                 sink(self.channel, &resampled);
@@ -536,8 +544,9 @@ impl AudioCapture {
         //     }
         // }
 
-        // Use global recording timestamp for proper synchronization
-        let timestamp = self.state.get_recording_duration().unwrap_or(0.0);
+        // Recording time without pauses: chunks are dropped while paused, so the
+        // channels' audio (and the pipeline's mic gap check) skip pauses too.
+        let timestamp = self.state.get_active_recording_duration().unwrap_or(0.0);
 
         // RAW AUDIO CHUNK: No gain applied - will be mixed and gained downstream
         // Use 48kHz if we resampled, otherwise use original rate
@@ -702,20 +711,38 @@ impl AudioPipeline {
             DeviceType::Microphone => &mut self.mic,
             DeviceType::System => &mut self.system,
         };
+        let mut segments = Vec::new();
         let (samples, rate, flush) = match chunk {
             Some(chunk) => {
-                channel.offset_s.get_or_insert(chunk.timestamp);
+                let offset_s = *channel.offset_s.get_or_insert(chunk.timestamp);
+                // The mic is closed during a swap: fill the gap with silence (sink and
+                // VAD alike) so later mic audio keeps its place on the timeline.
+                let gap_s = chunk.timestamp - offset_s - channel.emitted as f64 / CHANNEL_SAMPLE_RATE as f64;
+                if device_type == DeviceType::Microphone && gap_s > MIC_GAP_PAD_S {
+                    info!("Mic gap of {:.2}s padded with silence", gap_s);
+                    // In 1 s blocks: a long outage must not allocate the whole gap at once.
+                    let silence = vec![0.0; chunk.sample_rate as usize];
+                    let mut left = (gap_s * chunk.sample_rate as f64).round() as usize;
+                    while left > 0 {
+                        let n = left.min(silence.len());
+                        match channel.feed(&silence[..n], chunk.sample_rate, false, &mut self.audio_sink) {
+                            Ok(padded) => segments.extend(padded),
+                            Err(e) => warn!("⚠️ [{:?}] VAD/resample error: {}", device_type, e),
+                        }
+                        left -= n;
+                    }
+                }
                 (&chunk.data[..], chunk.sample_rate, false)
             }
             None => (&[][..], channel.input_rate, true),
         };
-        let segments = match channel.feed(samples, rate, flush, &mut self.audio_sink) {
-            Ok(segments) => segments,
+        match channel.feed(samples, rate, flush, &mut self.audio_sink) {
+            Ok(fed) => segments.extend(fed),
             Err(e) => {
                 warn!("⚠️ [{:?}] VAD/resample error: {}", device_type, e);
                 return;
             }
-        };
+        }
         for segment in segments {
             let duration_ms = segment.end_timestamp_ms - segment.start_timestamp_ms;
             if segment.samples.len() < 800 {  // Minimum 50ms at 16kHz - matches Parakeet capability
@@ -1094,5 +1121,121 @@ mod tests {
         // Speech runs to 4 s; at the old rate the 16 kHz half would shrink to a third (ending at ≈ 2.7 s).
         let end = chunks.iter().map(|c| c.timestamp + c.data.len() as f64 / 16000.0).fold(0.0, f64::max);
         assert!(end > 3.9, "transcribed speech ends at {end:.2} s, expected ~4 s");
+    }
+
+    /// A 48 kHz pipeline whose sink collects the mic channel's 16 kHz samples.
+    fn mic_pipeline() -> (AudioPipeline, Arc<std::sync::Mutex<Vec<f32>>>) {
+        use super::super::device_detection::InputDeviceKind;
+
+        let (_audio_tx, audio_rx) = mpsc::unbounded_channel();
+        let (transcription_tx, _transcription_rx) = mpsc::unbounded_channel();
+        let sunk = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mic = sunk.clone();
+        let sink: AudioSink = Box::new(move |channel, samples| {
+            if channel == Channel::Mic {
+                mic.lock().unwrap().extend_from_slice(samples);
+            }
+        });
+        let pipeline = AudioPipeline::new(
+            audio_rx,
+            transcription_tx,
+            RecordingState::new(),
+            0,
+            48000,
+            String::new(),
+            InputDeviceKind::Unknown,
+            String::new(),
+            InputDeviceKind::Unknown,
+            Some(sink),
+        )
+        .unwrap();
+        (pipeline, sunk)
+    }
+
+    /// `seconds` of a constant (non-silent) 48 kHz mic signal in 10 ms chunks,
+    /// chunk `i` stamped `start + i * step`.
+    fn feed_mic(pipeline: &mut AudioPipeline, start: f64, step: f64, seconds: f64) {
+        for i in 0..(seconds * 100.0).round() as usize {
+            let chunk = AudioChunk {
+                data: vec![0.5; 480],
+                sample_rate: 48000,
+                timestamp: start + i as f64 * step,
+                chunk_id: i as u64,
+                device_type: DeviceType::Microphone,
+            };
+            pipeline.feed(DeviceType::Microphone, Some(&chunk));
+        }
+    }
+
+    fn silent(samples: &[f32]) -> usize {
+        samples.iter().filter(|x| x.abs() < 1e-3).count()
+    }
+
+    /// While the mic is closed for a swap no chunks arrive; the gap is filled with
+    /// silence so later mic audio keeps its place on the recording timeline.
+    #[tokio::test]
+    async fn mic_gap_is_padded_with_silence() {
+        let (mut pipeline, sunk) = mic_pipeline();
+        feed_mic(&mut pipeline, 0.0, 0.01, 1.0);
+        feed_mic(&mut pipeline, 4.0, 0.01, 1.0); // 3 s without mic chunks
+        pipeline.feed(DeviceType::Microphone, None);
+
+        let samples = sunk.lock().unwrap();
+        assert!((samples.len() as i64 - 80_000).abs() <= 160, "sink got {} samples, expected ~80000", samples.len());
+        let zeros = silent(&samples);
+        assert!((zeros as i64 - 48_000).abs() <= 160, "{zeros} silent samples, expected ~48000");
+    }
+
+    /// Jitter under the threshold pads nothing, and a mic that runs ahead of the
+    /// clock is neither padded backwards nor trimmed.
+    #[tokio::test]
+    async fn mic_jitter_and_bursts_are_not_padded() {
+        let (mut pipeline, sunk) = mic_pipeline();
+        feed_mic(&mut pipeline, 0.0, 0.0, 1.0); // a burst: 1 s of audio all stamped 0 s
+        feed_mic(&mut pipeline, 1.4, 0.01, 1.0); // 0.4 s late
+        pipeline.feed(DeviceType::Microphone, None);
+
+        let samples = sunk.lock().unwrap();
+        assert!((samples.len() as i64 - 32_000).abs() <= 160, "sink got {} samples, expected ~32000", samples.len());
+        assert!(silent(&samples) <= 160, "{} silent samples, expected none", silent(&samples));
+    }
+
+    /// Chunks are dropped while paused and the temp files skip the pause, so the
+    /// capture's chunk timestamps must skip it too or the pause would be padded.
+    #[tokio::test]
+    async fn a_pause_is_not_padded() {
+        use super::super::devices::configuration::DeviceType as IoType;
+
+        let state = RecordingState::new();
+        state.start_recording().unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        state.set_audio_sender(tx);
+        let capture = AudioCapture::new(
+            Arc::new(AudioDevice::new("Test mic".into(), IoType::Input)),
+            state.clone(),
+            48000,
+            1,
+            DeviceType::Microphone,
+            None,
+        );
+        let block = vec![0.5; 4800]; // 100 ms
+        capture.process_audio_data(&block);
+        state.pause_recording().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        capture.process_audio_data(&block); // dropped while paused
+        state.resume_recording().unwrap();
+        capture.process_audio_data(&block);
+
+        let (mut pipeline, sunk) = mic_pipeline();
+        let mut sent = 0;
+        while let Ok(chunk) = rx.try_recv() {
+            sent += chunk.data.len();
+            pipeline.feed(DeviceType::Microphone, Some(&chunk));
+        }
+        pipeline.feed(DeviceType::Microphone, None);
+        assert_eq!(sent, 9600, "the paused block must be dropped");
+
+        let n = sunk.lock().unwrap().len();
+        assert!((n as i64 - sent as i64 / 3).abs() <= 160, "sink got {n} samples for {sent} at 48 kHz");
     }
 }

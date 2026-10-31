@@ -353,10 +353,6 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   - UX: `record()` pushes to the recording view once `start()` resolves, even if the
     user navigated elsewhere meanwhile.
 - Microphone picker follow-ups:
-  - **Mic timeline gap during a swap:** no silence is padded while the mic is closed,
-    and the fine pass places mic samples by index, so later "Me" lines shift earlier
-    by the swap time (pre-existing for the disconnect fallback too). Fix: pad silence
-    by wall clock.
   - The cpal enumeration in `switch_mic` blocks while `MIC_SWAP_IN_PROGRESS` is held.
   - `SwapGuard::take()` has no unit test.
   - A stale open-reload (the picker reloads the devices each time it opens) can
