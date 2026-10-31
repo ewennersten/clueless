@@ -926,8 +926,8 @@ pub struct TextRestore {
     pub text: String,
 }
 
-/// The inverse of one correction: segment texts, item and suggestion quotes, the word
-/// it added to the word list and the meeting's earlier "analysis outdated" flag.
+/// The inverse of one correction: segment texts, item and suggestion quotes and the
+/// word it added to the word list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -937,10 +937,6 @@ pub struct CorrectionUndo {
     pub items: Vec<TextRestore>,
     pub suggestions: Vec<TextRestore>,
     pub vocabulary_id: Option<String>,
-    pub was_outdated: bool,
-    /// The meeting's `updated_at` after the correction; if it has moved on since,
-    /// something else happened and undo leaves the analysis flagged as outdated.
-    pub corrected_at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]

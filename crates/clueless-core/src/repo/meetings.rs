@@ -56,6 +56,19 @@ pub(crate) async fn current_segments(
     .await?)
 }
 
+/// The current transcript as one string: the segment texts in order, one per line.
+pub(crate) async fn transcript_text(
+    conn: &mut SqliteConnection,
+    meeting: &Meeting,
+) -> Result<String> {
+    let texts: Vec<String> = current_segments(conn, meeting)
+        .await?
+        .into_iter()
+        .map(|s| s.text)
+        .collect();
+    Ok(texts.join("\n"))
+}
+
 /// Up to three of the speaker's longest segments with at least four words.
 fn lines_for(speaker_id: &str, segments: &[Segment]) -> Vec<String> {
     let mut lines: Vec<&str> = segments

@@ -323,11 +323,6 @@ async fn apply_word_that_changes_nothing_writes_no_activity() {
     assert_eq!(activity_count(&s).await, before + 1);
 }
 
-/// Lets the meeting's `updated_at` (millisecond precision) move on between writes.
-fn tick() {
-    std::thread::sleep(std::time::Duration::from_millis(3));
-}
-
 async fn outdated(s: &Store, meeting_id: &str) -> bool {
     s.meeting_get(meeting_id.into())
         .await
@@ -336,18 +331,30 @@ async fn outdated(s: &Store, meeting_id: &str) -> bool {
         .analysis_outdated
 }
 
+fn empty() -> Analysis {
+    Analysis {
+        summary: "x".into(),
+        items: vec![],
+        suggestions: vec![],
+    }
+}
+
 #[tokio::test]
-async fn undo_restores_the_flag_only_if_nothing_happened_since() {
+async fn undo_leaves_the_flag_off_when_the_text_is_back() {
     let s = store().await;
     let (m, segs) = ready_meeting(&s, &["Ana tar budgeten", "Per tar resten"]).await;
+    s.meeting_apply_analysis(m.id.clone(), empty())
+        .await
+        .unwrap();
 
     let one = s
         .segment_correct(segs[0].id.clone(), "Anna tar budgeten".into())
         .await
         .unwrap();
+    assert!(outdated(&s, &m.id).await);
     let before = activity_count(&s).await;
     s.transcript_correction_undo(one.undo).await.unwrap();
-    assert!(!outdated(&s, &m.id).await, "nothing else happened");
+    assert!(!outdated(&s, &m.id).await, "back to what was analyzed");
     assert_eq!(activity_count(&s).await, before + 1);
     let action: String =
         sqlx::query_scalar("SELECT action FROM activity_log ORDER BY rowid DESC LIMIT 1")
@@ -356,34 +363,42 @@ async fn undo_restores_the_flag_only_if_nothing_happened_since() {
             .unwrap();
     assert_eq!(action, "transcript_correction_undone");
 
-    // Two corrections; undoing the first leaves the second standing.
-    tick();
+    // Two corrections: undoing only the first leaves the second standing...
     let first = s
         .segment_correct(segs[0].id.clone(), "Anna tar budgeten".into())
         .await
         .unwrap();
-    tick();
-    s.segment_correct(segs[1].id.clone(), "Pär tar resten".into())
+    let second = s
+        .segment_correct(segs[1].id.clone(), "Pär tar resten".into())
         .await
         .unwrap();
-    s.transcript_correction_undo(first.undo).await.unwrap();
+    s.transcript_correction_undo(first.undo.clone())
+        .await
+        .unwrap();
     assert!(outdated(&s, &m.id).await);
+    // ...and undoing the second as well brings the analyzed text back.
+    s.transcript_correction_undo(second.undo).await.unwrap();
+    assert!(!outdated(&s, &m.id).await);
+
+    // Undo in the order they were made.
+    let a = s
+        .segment_correct(segs[0].id.clone(), "Anna tar budgeten".into())
+        .await
+        .unwrap();
+    let b = s
+        .segment_correct(segs[1].id.clone(), "Pär tar resten".into())
+        .await
+        .unwrap();
+    s.transcript_correction_undo(b.undo).await.unwrap();
+    assert!(outdated(&s, &m.id).await);
+    s.transcript_correction_undo(a.undo).await.unwrap();
+    assert!(!outdated(&s, &m.id).await);
 
     // A re-run after the correction: the old text is back but the analysis is newer.
-    let empty = || Analysis {
-        summary: "x".into(),
-        items: vec![],
-        suggestions: vec![],
-    };
-    s.meeting_apply_analysis(m.id.clone(), empty())
-        .await
-        .unwrap();
-    tick();
     let again = s
         .segment_correct(segs[0].id.clone(), "Anna tar budgeten".into())
         .await
         .unwrap();
-    tick();
     s.meeting_apply_analysis(m.id.clone(), empty())
         .await
         .unwrap();
@@ -398,6 +413,47 @@ async fn undo_restores_the_flag_only_if_nothing_happened_since() {
         .unwrap();
     let busy = s.transcript_correction_undo(again.undo).await.unwrap_err();
     assert_eq!(busy.code(), "busy");
+}
+
+#[tokio::test]
+async fn editing_back_to_the_analyzed_text_clears_the_flag() {
+    let s = store().await;
+    let (m, segs) = ready_meeting(&s, &["Ana tar budgeten"]).await;
+    s.meeting_apply_analysis(m.id.clone(), empty())
+        .await
+        .unwrap();
+    s.segment_correct(segs[0].id.clone(), "Anna tar budgeten".into())
+        .await
+        .unwrap();
+    assert!(outdated(&s, &m.id).await);
+    s.segment_correct(segs[0].id.clone(), "Ana tar budgeten".into())
+        .await
+        .unwrap();
+    assert!(!outdated(&s, &m.id).await);
+
+    // The same through "replace everywhere".
+    s.transcript_apply_word(m.id.clone(), change("Ana", "Anna"), false)
+        .await
+        .unwrap();
+    assert!(outdated(&s, &m.id).await);
+    s.transcript_apply_word(m.id.clone(), change("Anna", "Ana"), false)
+        .await
+        .unwrap();
+    assert!(!outdated(&s, &m.id).await);
+}
+
+#[tokio::test]
+async fn unknown_analyzed_text_stays_outdated_after_undo() {
+    let s = store().await;
+    // Never analyzed here (as a meeting analyzed before the text was stored).
+    let (m, segs) = ready_meeting(&s, &["Ana tar budgeten"]).await;
+    let one = s
+        .segment_correct(segs[0].id.clone(), "Anna tar budgeten".into())
+        .await
+        .unwrap();
+    assert!(outdated(&s, &m.id).await);
+    s.transcript_correction_undo(one.undo).await.unwrap();
+    assert!(outdated(&s, &m.id).await);
 }
 
 #[tokio::test]

@@ -562,10 +562,12 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   c.transcript_correction_undo({ undo: all.undo });
   check(lines() === 'Anna tar budgeten|Sen pratar Ana, (ana) och Anas bil' && c.vocabulary_list({}).entries.length === 0, 'undo restores the lines and the word list');
   c.meeting_reanalyze({ id: cm.id });
-  // As if the re-run wrote the meeting later than the correction (the clock may not have moved).
-  e.meeting(cm.id).updatedAt = '2099-01-01T00:00:00.000Z';
+  check(!c.meeting_get({ id: cm.id }).meeting.analysisOutdated, 'a re-run clears the banner');
   c.transcript_correction_undo({ undo: fixed.undo });
   check(lines().startsWith('Ana tar budgeten') && c.meeting_get({ id: cm.id }).meeting.analysisOutdated, 'undo after a re-run restores what still exists and keeps the banner');
+  c.segment_correct({ segmentId: first.id, text: 'Anna tar budgeten' });
+  check(!c.meeting_get({ id: cm.id }).meeting.analysisOutdated, 'editing back to the analyzed text clears the banner');
+  c.segment_correct({ segmentId: first.id, text: 'Ana tar budgeten' });
   e.meeting(cm.id).status = 'processing';
   expectCode(() => c.segment_correct({ segmentId: first.id, text: 'Anna' }), 'busy');
   e.meeting(cm.id).status = 'ready';

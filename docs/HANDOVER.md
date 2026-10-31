@@ -142,9 +142,11 @@ Plan: `docs/superpowers/plans/2026-10-30-transcript-corrections.md`; behaviour i
   then `to` as typed"; editing only when the meeting is ready.
 - Quotes of every suggestion status follow a correction (that keeps dismissed ones from
   returning on a re-run); after a line edit a quote of that line that no longer matches
-  (normalized) becomes the whole new line. Undo restores the earlier "analysis outdated"
-  flag only while `meetings.updated_at` still equals the correction's (`corrected_at` in
-  `CorrectionUndo`), otherwise it leaves the banner on.
+  (normalized) becomes the whole new line. `meetings.analysis_outdated`
+  means "the transcript differs from what the analysis read": `apply_analysis` stores the
+  text in `meetings.analyzed_transcript` (segment texts joined with `\n`), and every
+  correction and undo recompares. NULL (analysed before the column) always counts as
+  outdated.
 - UI: `meetings/Transcript.tsx` + `CorrectionPrompt.tsx` (editing),
   `settings/VocabularySettings.tsx` (Settings → Word list). The transcript no longer
   collapses in narrow windows (`lg:min-h-0` in `Transcript.tsx`).
@@ -343,8 +345,6 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   - A failed save on blur pulls focus back into the editor until Escape.
   - Blur on line A then click on line B can race; fix with `setEditing(cur => cur ?? …)`.
   - No `aria-describedby` hint for Enter / Shift+Enter / Esc in the line editor.
-  - Undo after several corrections leaves the banner on even when undone back to the
-    original text (any write since the correction counts as "something happened").
 - Qwen 3.8 27B: retry after a llama.cpp upgrade (multi-token-prediction layer).
 - **For the maintainer to decide** (left native by the form-controls work):
   - Textarea resize grips (RecordingView notes, NotesEditor, PeoplePage, TaskPanel).

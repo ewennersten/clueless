@@ -75,20 +75,21 @@ async fn set_quote(
         .rows_affected())
 }
 
-/// Returns the `updated_at` it wrote.
-async fn set_outdated(
-    conn: &mut SqliteConnection,
-    meeting_id: &str,
-    outdated: bool,
-) -> Result<String> {
-    let now = now_iso();
-    sqlx::query("UPDATE meetings SET analysis_outdated = ?, updated_at = ? WHERE id = ?")
-        .bind(outdated)
-        .bind(&now)
-        .bind(meeting_id)
-        .execute(conn)
-        .await?;
-    Ok(now)
+/// The analysis is outdated when the transcript differs from the text it read; an
+/// unknown analysed text (NULL, from before it was stored) always counts as different.
+async fn refresh_outdated(conn: &mut SqliteConnection, meeting: &Meeting) -> Result<()> {
+    let transcript = meetings::transcript_text(conn, meeting).await?;
+    sqlx::query(
+        "UPDATE meetings SET analysis_outdated = (analyzed_transcript IS NULL OR analyzed_transcript != ?),
+                updated_at = ?
+         WHERE id = ?",
+    )
+    .bind(transcript)
+    .bind(now_iso())
+    .bind(&meeting.id)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// `quote` is in `line` as whole words, compared as the analysis finds quotes.
@@ -165,7 +166,7 @@ pub async fn correct_segment(
             .map(|s| count_changes(&s.text, &change.from, &change.to))
             .sum::<usize>() as i64;
     }
-    let corrected_at = set_outdated(conn, &meeting.id, true).await?;
+    refresh_outdated(conn, &meeting).await?;
     let [items, suggestions] = quotes;
     activity::record(
         conn,
@@ -185,8 +186,6 @@ pub async fn correct_segment(
         items,
         suggestions,
         vocabulary_id: None,
-        was_outdated: meeting.analysis_outdated,
-        corrected_at,
     };
     Ok(SegmentCorrection {
         segment: Segment { text, ..before },
@@ -231,10 +230,9 @@ pub async fn apply_word(
         true => insert_new_word(conn, &change.to).await?,
         false => None,
     };
-    let corrected_at = match segments.is_empty() {
-        true => meeting.updated_at.clone(),
-        false => set_outdated(conn, meeting_id, true).await?,
-    };
+    if !segments.is_empty() {
+        refresh_outdated(conn, &meeting).await?;
+    }
     let [items, suggestions] = quotes;
     // Quotes only change with their segments, so this is the whole "did anything happen" test.
     if !segments.is_empty() || vocabulary_id.is_some() {
@@ -261,15 +259,12 @@ pub async fn apply_word(
             items,
             suggestions,
             vocabulary_id,
-            was_outdated: meeting.analysis_outdated,
-            corrected_at,
         },
     })
 }
 
 /// Put back what a correction changed. Rows that are gone since (a re-run deletes
-/// pending suggestions and all decisions) are skipped, never recreated. The earlier
-/// "analysis outdated" flag comes back only if nothing changed the meeting since.
+/// pending suggestions and all decisions) are skipped, never recreated.
 pub async fn undo(conn: &mut SqliteConnection, undo: &CorrectionUndo) -> Result<Vec<Segment>> {
     let meeting = meetings::get(conn, &undo.meeting_id).await?;
     editable(&meeting)?;
@@ -295,9 +290,7 @@ pub async fn undo(conn: &mut SqliteConnection, undo: &CorrectionUndo) -> Result<
             .execute(&mut *conn)
             .await?;
     }
-    // shortcut: two meeting writes in the same millisecond look like one; fine at human speed.
-    let untouched = meeting.updated_at == undo.corrected_at;
-    set_outdated(conn, &meeting.id, undo.was_outdated || !untouched).await?;
+    refresh_outdated(conn, &meeting).await?;
     activity::record(
         conn,
         None,

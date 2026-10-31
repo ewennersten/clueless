@@ -138,6 +138,24 @@ test('undo restores the lines', async ({ page }) => {
   await expect(banner(page)).toBeVisible();
 });
 
+test('undoing every correction takes the banner away', async ({ page }) => {
+  await openWeekly(page);
+  await correctExport(page);
+  await page.getByRole('button', { name: 'Edit line at 27:10' }).click();
+  const editor = page.getByRole('textbox', { name: 'Line at 27:10' });
+  await editor.fill('Sist ut är exporten. Det är flera som klagat.');
+  await editor.press('Enter');
+  await expect(editor).toHaveCount(0);
+  const undos = page.locator('[data-sonner-toast]').filter({ hasText: 'Line corrected' }).getByRole('button', { name: 'Undo' });
+  await expect(undos).toHaveCount(2);
+  await undos.first().click();
+  await expect(banner(page)).toBeVisible();
+  await expect(undos).toHaveCount(1);
+  await undos.first().click();
+  await expect(lines(page).filter({ hasText: /Exporten är fortfarande seg\./ })).toHaveCount(1);
+  await expect(banner(page)).toHaveCount(0);
+});
+
 test('escape cancels', async ({ page }) => {
   await openWeekly(page);
   await page.getByRole('button', { name: 'Edit line at 29:00' }).click();

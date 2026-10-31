@@ -79,7 +79,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 12;
+export const MOCK_DB_VERSION = 13;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -115,6 +115,8 @@ export interface MockDb {
   recording: RecordingStatus;
   /** Not a table: meeting id → the canned analysis last applied, which meeting_reanalyze applies again. */
   analyses: Record<string, Analysis>;
+  /** meetings.analyzed_transcript: meeting id → the transcript text its analysis read (absent = unknown). */
+  analyzedTranscripts: Record<string, string>;
 }
 
 /** Built-in list fields and the ones a list can be grouped by (views.rs). */
@@ -188,6 +190,7 @@ export function emptyDb(clock: Clock): MockDb {
     taskCardFields: {},
     recording: { meetingId: null, paused: false, startedAt: null, micDevice: null },
     analyses: {},
+    analyzedTranscripts: {},
     people: [
       {
         id: clock.newId(),
@@ -955,6 +958,17 @@ export class Engine {
     return this.db.meetings.find((m) => m.id === id) ?? notFound('meeting', id);
   }
 
+  /** meetings::transcript_text: the segment texts in order, one per line. */
+  transcriptText(meeting: Meeting): string {
+    return this.meetingSegments(meeting).map((s) => s.text).join('\n');
+  }
+
+  /** corrections::refresh_outdated: outdated = the transcript differs from the text the analysis read (unknown counts as different). */
+  refreshOutdated(meeting: Meeting) {
+    const analyzed = this.db.analyzedTranscripts[meeting.id];
+    Object.assign(meeting, { analysisOutdated: analyzed === undefined || analyzed !== this.transcriptText(meeting), updatedAt: this.now() });
+  }
+
   /** The meeting with the segments of its current pass and its speakers, the microphone first. */
   meetingSegments(meeting: Meeting): Wire<Segment>[] {
     const pass: Pass = meeting.transcript === 'fine' ? 'fine' : 'live';
@@ -1042,6 +1056,7 @@ export class Engine {
     const db = this.db;
     const meeting = this.meeting(meetingId);
     db.analyses[meetingId] = analysis;
+    db.analyzedTranscripts[meetingId] = this.transcriptText(meeting);
     Object.assign(meeting, { summary: analysis.summary, analysisError: null, analysisOutdated: false, updatedAt: this.now() });
     db.meetingItems = db.meetingItems.filter((i) => i.meetingId !== meetingId);
     db.suggestions = db.suggestions.filter((s) => !(s.meetingId === meetingId && s.status === 'pending'));
@@ -2149,6 +2164,7 @@ export function commands(e: Engine): CommandImpl {
       db.meetingItems = db.meetingItems.filter((i) => i.meetingId !== id);
       db.suggestions = db.suggestions.filter((s) => s.meetingId !== id);
       delete db.analyses[id];
+      delete db.analyzedTranscripts[id];
       for (const task of db.tasks.filter((t) => t.sourceMeetingId === id)) task.sourceMeetingId = null;
       e.record(null, 'meeting', id, 'deleted', {});
       return null;
@@ -2293,9 +2309,7 @@ export function commands(e: Engine): CommandImpl {
       const others = change
         ? e.meetingSegments(meeting).reduce((n, s) => n + countChanges(s.text, change.from, change.to), 0)
         : 0;
-      const wasOutdated = meeting.analysisOutdated;
-      const correctedAt = e.now();
-      Object.assign(meeting, { analysisOutdated: true, updatedAt: correctedAt });
+      e.refreshOutdated(meeting);
       e.record(null, 'meeting', meeting.id, 'transcript_corrected', { segmentId, items: items.length, suggestions: suggestions.length });
       const undo = {
         meetingId: meeting.id,
@@ -2303,8 +2317,6 @@ export function commands(e: Engine): CommandImpl {
         items,
         suggestions,
         vocabularyId: null,
-        wasOutdated,
-        correctedAt,
       };
       return out({ segment, change, others, undo });
     },
@@ -2330,16 +2342,14 @@ export function commands(e: Engine): CommandImpl {
         vocabularyId = e.newId();
         db.vocabulary.push({ id: vocabularyId, text: word });
       }
-      const wasOutdated = meeting.analysisOutdated;
-      if (segments.length) Object.assign(meeting, { analysisOutdated: true, updatedAt: e.now() });
-      const correctedAt = meeting.updatedAt;
+      if (segments.length) e.refreshOutdated(meeting);
       e.record(null, 'meeting', meetingId, 'transcript_corrected', {
         segments: segments.length,
         items: items.length,
         suggestions: suggestions.length,
         vocabularyId,
       });
-      return out({ segments, undo: { meetingId, segments: old, items, suggestions, vocabularyId, wasOutdated, correctedAt } });
+      return out({ segments, undo: { meetingId, segments: old, items, suggestions, vocabularyId } });
     },
 
     // Rows gone since (a re-run deletes pending suggestions and decisions) are skipped, never recreated.
@@ -2364,9 +2374,7 @@ export function commands(e: Engine): CommandImpl {
         }
       }
       db.vocabulary = db.vocabulary.filter((v) => v.id !== undo.vocabularyId);
-      // The earlier flag comes back only if nothing changed the meeting since the correction.
-      const untouched = meeting.updatedAt === undo.correctedAt;
-      Object.assign(meeting, { analysisOutdated: undo.wasOutdated || !untouched, updatedAt: e.now() });
+      e.refreshOutdated(meeting);
       e.record(null, 'meeting', meeting.id, 'transcript_correction_undone', {
         segments: restored.length,
         quotes,
