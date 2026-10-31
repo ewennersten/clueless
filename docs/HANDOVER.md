@@ -329,8 +329,6 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   - The shortcut can't cancel a start that is still loading the live model.
   - Mock: `person_delete` doesn't clear speakers' person ids; ranking only
     approximates bm25.
-  - `transcription-error` is emitted once per failed chunk, so a run of failing chunks
-    stacks one toast each (give the toast a dedupe id).
   - `LANGUAGE_PREFERENCE` is never set any more, so the live Whisper fallback always
     transcribes "sv" (Pianissimo/Parakeet ignore it); pass the meeting language instead.
   - Quitting while a job runs: `queue::quit` writes a status read a moment earlier, so
@@ -346,9 +344,6 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
 - Correction follow-ups:
   - A quote spanning two segments is rewritten only via its start segment; an edit of
     the second segment leaves it as it was.
-  - No in-flight guard on Replace/Done: a double click runs the replace twice (the
-    second toast says "Replaced in 0 lines"); a no-op `transcript_apply_word` still
-    writes an activity row.
   - A failed save on blur pulls focus back into the editor until Escape.
   - Blur on line A then click on line B can race; fix with `setEditing(cur => cur ?? …)`.
   - No `aria-describedby` hint for Enter / Shift+Enter / Esc in the line editor.
@@ -367,7 +362,6 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
     by the swap time (pre-existing for the disconnect fallback too). Fix: pad silence
     by wall clock.
   - The cpal enumeration in `switch_mic` blocks while `MIC_SWAP_IN_PROGRESS` is held.
-  - `switch_mic` accepts "X (output)"; add a `device_type == Input` check.
   - `SwapGuard::take()` has no unit test.
   - A stale open-reload (the picker reloads the devices each time it opens) can
     overwrite a fresh `before` choice in the display; the race remains.

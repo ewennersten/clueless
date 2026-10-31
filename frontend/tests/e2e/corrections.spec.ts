@@ -80,6 +80,19 @@ test('replaces everywhere with the count shown', async ({ page }) => {
   await expect(page.getByText(/“Sist ut är exportjobbet\. Det är flera som har klagat\.”/)).toBeVisible();
 });
 
+test('a double click on Replace runs it once', async ({ page }) => {
+  await openWeekly(page);
+  await correctExport(page);
+  // Slow IPC: the first call is still in flight when the second click lands.
+  await page.evaluate(() => ((window as unknown as { __cluelessMockLatency: number }).__cluelessMockLatency = 300));
+  await prompt(page).getByRole('button', { name: /^Replace/ }).dblclick();
+  await expect(page.getByText('Replaced in 2 lines')).toHaveCount(1);
+  await expect(page.getByText('Replaced in 0 lines')).toHaveCount(0);
+  // Give a (wrongly) second call time to answer.
+  await page.waitForTimeout(600);
+  await expect(page.getByText('Replaced in 0 lines')).toHaveCount(0);
+});
+
 test('a quote follows an edit that drops a word', async ({ page }) => {
   await openWeekly(page);
   await page.getByRole('button', { name: 'Edit line at 27:10' }).click();

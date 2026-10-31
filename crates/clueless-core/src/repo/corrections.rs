@@ -236,20 +236,23 @@ pub async fn apply_word(
         false => set_outdated(conn, meeting_id, true).await?,
     };
     let [items, suggestions] = quotes;
-    activity::record(
-        conn,
-        None,
-        "meeting",
-        meeting_id,
-        "transcript_corrected",
-        json!({
-            "segments": segments.len(),
-            "items": items.len(),
-            "suggestions": suggestions.len(),
-            "vocabularyId": vocabulary_id,
-        }),
-    )
-    .await?;
+    // Quotes only change with their segments, so this is the whole "did anything happen" test.
+    if !segments.is_empty() || vocabulary_id.is_some() {
+        activity::record(
+            conn,
+            None,
+            "meeting",
+            meeting_id,
+            "transcript_corrected",
+            json!({
+                "segments": segments.len(),
+                "items": items.len(),
+                "suggestions": suggestions.len(),
+                "vocabularyId": vocabulary_id,
+            }),
+        )
+        .await?;
+    }
     Ok(Correction {
         segments,
         undo: CorrectionUndo {

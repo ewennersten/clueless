@@ -487,6 +487,15 @@ fn swap_error(code: &str, message: impl Into<String>) -> CommandError {
     CommandError { code: code.into(), message: message.into() }
 }
 
+/// "Name (input)" as a device; an "(output)" name is not a microphone.
+fn parse_input_device(name: &str) -> Result<super::AudioDevice, String> {
+    let device = parse_audio_device(name).map_err(|e| e.to_string())?;
+    match device.device_type {
+        super::DeviceType::Input => Ok(device),
+        super::DeviceType::Output => Err(format!("'{}' is not a microphone", device.name)),
+    }
+}
+
 /// The user's mid-recording mic switch: record from `device` ("Name (input)";
 /// `None` = the system default) in the same session and pipeline. Returns the
 /// opened mic as "Name (input)". Errors: `not_recording`, `mic_switch_busy` (a
@@ -503,7 +512,7 @@ pub async fn switch_mic<R: Runtime>(app: &AppHandle<R>, device: Option<String>) 
         .ok_or_else(|| swap_error("mic_switch_busy", "the microphone is already being switched"))?;
     let unavailable = |e: String| swap_error("mic_unavailable", e);
     let target = match device.filter(|d| !d.trim().is_empty()) {
-        Some(name) => parse_audio_device(&name).map_err(|e| unavailable(e.to_string()))?,
+        Some(name) => parse_input_device(&name).map_err(unavailable)?,
         None => default_input_device().map_err(|e| unavailable(e.to_string()))?,
     };
     // The swap stops the current mic before opening the new one: check first.
@@ -931,5 +940,17 @@ async fn trigger_mic_fallback_to_default<R: Runtime>(
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_input_device;
+
+    #[test]
+    fn switch_mic_accepts_only_inputs() {
+        assert_eq!(parse_input_device("USB Mic (input)").unwrap().name, "USB Mic");
+        assert!(parse_input_device("Speakers (output)").unwrap_err().contains("not a microphone"));
+        assert!(parse_input_device("USB Mic").is_err());
     }
 }

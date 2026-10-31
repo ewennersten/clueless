@@ -153,9 +153,10 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
     if (!inDesktop()) return;
     const stops = [
       // Capture trouble while recording, and a failed start from the tray or shortcut.
-      ...Object.entries(CAPTURE_ERROR_EVENTS).map(([event, key]) => listen(event, () => toast.error(t(`meetings.capture.${key}`)))),
+      ...Object.entries(CAPTURE_ERROR_EVENTS).map(([event, key]) => listen(event, () => toast.error(t(`meetings.capture.${key}`), { id: event }))),
       ...Object.entries(CAPTURE_WARNING_EVENTS).map(([event, key]) =>
-        listen<Record<string, unknown>>(event, ({ payload }) => toast(t(`meetings.capture.${key}`, { ...payload }))),
+        // The event name as id: a repeat (one per failed chunk) replaces the toast instead of stacking.
+        listen<Record<string, unknown>>(event, ({ payload }) => toast(t(`meetings.capture.${key}`, { ...payload }), { id: event })),
       ),
       listen<{ code: string; message: string }>(RECORDING_START_FAILED_EVENT, ({ payload }) =>
         toast.error(t(`errors.${payload.code}`, { defaultValue: t('errors.unknown') })),

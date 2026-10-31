@@ -299,6 +299,30 @@ async fn apply_word_everywhere_and_vocabulary() {
     );
 }
 
+#[tokio::test]
+async fn apply_word_that_changes_nothing_writes_no_activity() {
+    let s = store().await;
+    let (m, _) = ready_meeting(&s, &["Hej alla", "Vi kör"]).await;
+    let before = activity_count(&s).await;
+
+    // No segment has the word, nothing to add to the list: nothing happened.
+    let none = s
+        .transcript_apply_word(m.id.clone(), change("Ana", "Anna"), false)
+        .await
+        .unwrap();
+    assert!(none.segments.is_empty());
+    assert_eq!(activity_count(&s).await, before);
+
+    // A new list word with no segment change is still a change.
+    let added = s
+        .transcript_apply_word(m.id.clone(), change("Ana", "Anna"), true)
+        .await
+        .unwrap();
+    assert!(added.segments.is_empty());
+    assert!(added.undo.vocabulary_id.is_some());
+    assert_eq!(activity_count(&s).await, before + 1);
+}
+
 /// Lets the meeting's `updated_at` (millisecond precision) move on between writes.
 fn tick() {
     std::thread::sleep(std::time::Duration::from_millis(3));

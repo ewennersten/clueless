@@ -55,26 +55,41 @@ export function CorrectionPrompt({
     [autoFocus],
   );
 
+  // A second click while Replace or Done is in flight would run it again.
+  const [busy, setBusy] = useState(false);
+
   const replace = async () => {
-    const done = await mutate(() => clueless.meetings.applyWord(meetingId, change, add));
-    if (!done) return;
-    onClose();
-    undoToast(t('meetings.correction.replaced', { count: done.segments.length }), done.undo);
+    if (busy) return;
+    setBusy(true);
+    try {
+      const done = await mutate(() => clueless.meetings.applyWord(meetingId, change, add));
+      if (!done) return;
+      onClose();
+      undoToast(t('meetings.correction.replaced', { count: done.segments.length }), done.undo);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const finish = async () => {
-    if (add) {
-      try {
-        await clueless.vocabulary.add(change.to);
-      } catch (error) {
-        // Already in the list is what the user wanted.
-        if (!(error instanceof CluelessError && error.code === 'duplicate')) {
-          toast.error(message(error));
-          return;
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (add) {
+        try {
+          await clueless.vocabulary.add(change.to);
+        } catch (error) {
+          // Already in the list is what the user wanted.
+          if (!(error instanceof CluelessError && error.code === 'duplicate')) {
+            toast.error(message(error));
+            return;
+          }
         }
       }
+      onClose();
+    } finally {
+      setBusy(false);
     }
-    onClose();
   };
 
   return (
@@ -89,7 +104,7 @@ export function CorrectionPrompt({
     >
       {others > 0 && (
         // The copy names both words, so it wraps in a narrow window instead of widening the page.
-        <Button size="sm" variant="primary" className="max-w-full !h-auto min-h-7 !whitespace-normal py-1 text-left" onClick={() => void replace()}>
+        <Button size="sm" variant="primary" className="max-w-full !h-auto min-h-7 !whitespace-normal py-1 text-left" disabled={busy} onClick={() => void replace()}>
           {t('meetings.correction.replace', { from: change.from, to: change.to, count: others })}
         </Button>
       )}
@@ -97,7 +112,7 @@ export function CorrectionPrompt({
         <Checkbox checked={add} onCheckedChange={setAdd} />
         {t('meetings.correction.addWord', { to: change.to })}
       </label>
-      <Button size="sm" onClick={() => void finish()}>
+      <Button size="sm" disabled={busy} onClick={() => void finish()}>
         {t('meetings.correction.done')}
       </Button>
     </div>
