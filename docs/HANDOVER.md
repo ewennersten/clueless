@@ -1,13 +1,15 @@
-# Handover — phase 2 (meetings) plus follow-ups built and pushed, manual check pending (2026-10-30)
+# Handover — phase 2 (meetings) plus follow-ups; cleanup round done locally, manual check pending (2026-10-31)
 
 Start here, then read CLAUDE.md, docs/SPEC.md (§4 is the meetings behavior) and
 docs/ROADMAP.md. This note covers what those don't: state, deviations, open items and
 gotchas. Replace it at the end of each phase.
 
 ## State
-- **2026-10-30: everything is on `origin/main` (c3fdfd5), working tree clean.** The
-  release app was rebuilt from c3fdfd5 and is the one installed at
-  `target/release/bundle/macos/Clueless.app`.
+- **2026-10-31: the cleanup round (the six follow-ups) is done, in 5 commits on local
+  `main` after c3fdfd5 (plus a plan commit and this handover); none is pushed.**
+  `origin/main` is at a6e7fc9. The installed release app
+  (`target/release/bundle/macos/Clueless.app`) is still c3fdfd5, so **rebuild and
+  reinstall it before Monday's meeting (2026-11-02)** or none of the round is in it.
 - Phase 2 is built: recording with a shortcut and the tray,
   separate mic/system channels, temporary audio, the fine pass with KB-Whisper and
   on-device diarization, "Who's who?", structured extraction with the verbatim-quote
@@ -17,19 +19,21 @@ gotchas. Replace it at the end of each phase.
 - Built after phase 2, each with its own section below: the microphone picker, the
   app-styled form controls (no native macOS controls), and transcript corrections with
   the word list.
-- Last full green run (fb07f16): `pnpm test:e2e` 94, `pnpm test:screens` 47. c3fdfd5
-  (case rule + Me name) re-ran core tests, clippy, `cargo test -p clueless --lib` (180
-  passed), lint, tsc and the corrections + smoke e2e (33), not the full suites.
-- **The maintainer's next real meeting is Monday 2026-11-02.** Until then the options
-  offered (maintainer hasn't picked yet):
-  1. A cleanup round of follow-ups that could show up in that meeting: the refetch
-     storm, the mic timeline gap on a swap, the `transcription-error` toast dedupe, the
-     Replace double-click guard, `switch_mic` accepting outputs, the banner after undo
-     back to the original (all under "Open items").
+- Last green run (the cleanup round's final fix wave, 2026-10-31): `cargo test -p
+  clueless-core` 208, `cargo test -p clueless --lib` (186 passed, 4 ignored), clippy on
+  the app lib 60 warnings (unchanged), lint, tsc, `pnpm test:e2e` 96. `pnpm build`,
+  `check:style`, `check:i18n` and `pnpm test:screens` were not re-run (last full
+  `test:screens` run: fb07f16, 47).
+- **The maintainer's next real meeting is Monday 2026-11-02.** The options offered:
+  1. ~~A cleanup round of follow-ups~~ — **done** (the refetch storm, the mic timeline
+     gap on a swap, the `transcription-error` toast dedupe, the Replace double-click
+     guard, `switch_mic` accepting outputs, the banner after undo back to the original).
   2. A dress rehearsal: record a ~1-hour Swedish podcast played through the speakers
      and run the manual checks below (switch the summary model to Gemma 4 12B first).
+     Rebuild and reinstall the release app first.
   3. Phase 3 (ROADMAP), which starts only when the maintainer says go.
-  The four "For the maintainer to decide" items under "Open items" are also open.
+  The maintainer hasn't picked between 2 and 3. The four "For the maintainer to decide"
+  items under "Open items" are also open.
 - **Next:** the maintainer's manual check on a real ~1-hour Swedish meeting (below).
   Its results may change two defaults (fine model, diarization threshold). Phase 3
   doesn't start until the maintainer says go.
@@ -91,6 +95,13 @@ gotchas. Replace it at the end of each phase.
   `mic_unavailable`. A failed switch reopens the previous mic; if that fails too it
   emits `mic-unavailable` (the "No microphone" toast). A successful switch resets the
   disconnect-fallback budget.
+- **Mic timeline** (`audio/pipeline.rs`): chunks are stamped with the recording time
+  without pauses (they are dropped while paused). The mic channel is padded with
+  silence for a gap > 0.5 s before a chunk (the mic closed for a swap, or a stall), so
+  later "Me" lines keep their place in the live segments and the fine pass; a mic that
+  joins late (the recording started without one) is anchored to the system channel's
+  start, the same way. Each pad logs `Mic gap of …s padded with silence`. The system
+  channel is never padded.
 - UI: `features/meetings/MicPicker.tsx` (`before`: the saved preference; `during`: the
   open mic, a change switches live and shows the new choice disabled until it settles)
   and `useAudioDevices.ts` (shared with Settings → Recording; reloads when a picker
@@ -280,7 +291,10 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
      fine transcript has no chipmunk/slow audio at the switch. A headset plugged in
      during the recording shows up in the list the moment the picker is opened (the
      house Select reloads the devices on open). Unplug the headset while it is
-     selected: the recording falls back to another mic with a toast.
+     selected: the recording falls back to another mic with a toast. After the
+     meeting, grep the app log for `Mic gap of`: expect one line per switch and none
+     otherwise (more means mic clock drift). "Me" lines after a switch sit at the right
+     time in the fine transcript.
    - **(h) No native controls** (rebuild the release app first): open every dropdown —
      Meetings mic, the recording view's language and mic, Settings, board settings, the
      list's sort and filter (including the date filter), the drawer's and the inbox's
@@ -353,6 +367,12 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   - UX: `record()` pushes to the recording view once `start()` resolves, even if the
     user navigated elsewhere meanwhile.
 - Microphone picker follow-ups:
+  - The system channel is never padded (a stalled tap or an output-device switch can
+    still shift it), and the late-mic anchor uses 0 when the mic's first chunk precedes
+    the system's. After Monday: anchor both channels at 0 and pad the system channel's
+    leading gap too.
+  - The recording view's elapsed timer counts wall time including pauses, while live
+    line times now exclude pauses (cosmetic; see R5).
   - The cpal enumeration in `switch_mic` blocks while `MIC_SWAP_IN_PROGRESS` is held.
   - `SwapGuard::take()` has no unit test.
   - A stale open-reload (the picker reloads the devices each time it opens) can
