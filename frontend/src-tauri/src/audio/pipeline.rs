@@ -707,6 +707,7 @@ impl AudioPipeline {
     /// Feeds one capture chunk to its channel (`None` flushes the channel) and
     /// sends the finished speech segments to transcription.
     fn feed(&mut self, device_type: DeviceType, chunk: Option<&AudioChunk>) {
+        let anchor_s = self.system.offset_s.unwrap_or(0.0);
         let channel = match device_type {
             DeviceType::Microphone => &mut self.mic,
             DeviceType::System => &mut self.system,
@@ -714,7 +715,10 @@ impl AudioPipeline {
         let mut segments = Vec::new();
         let (samples, rate, flush) = match chunk {
             Some(chunk) => {
-                let offset_s = *channel.offset_s.get_or_insert(chunk.timestamp);
+                // A mic that joins late (the recording started without one) starts at
+                // the system channel's start; the gap check below pads the difference.
+                let late_mic = device_type == DeviceType::Microphone && chunk.timestamp - anchor_s > MIC_GAP_PAD_S;
+                let offset_s = *channel.offset_s.get_or_insert(if late_mic { anchor_s } else { chunk.timestamp });
                 // The mic is closed during a swap: fill the gap with silence (sink and
                 // VAD alike) so later mic audio keeps its place on the timeline.
                 let gap_s = chunk.timestamp - offset_s - channel.emitted as f64 / CHANNEL_SAMPLE_RATE as f64;
@@ -1152,19 +1156,52 @@ mod tests {
         (pipeline, sunk)
     }
 
-    /// `seconds` of a constant (non-silent) 48 kHz mic signal in 10 ms chunks,
+    /// `seconds` of a constant (non-silent) 48 kHz signal in 10 ms chunks,
     /// chunk `i` stamped `start + i * step`.
-    fn feed_mic(pipeline: &mut AudioPipeline, start: f64, step: f64, seconds: f64) {
+    fn feed_on(pipeline: &mut AudioPipeline, device_type: DeviceType, start: f64, step: f64, seconds: f64) {
         for i in 0..(seconds * 100.0).round() as usize {
             let chunk = AudioChunk {
                 data: vec![0.5; 480],
                 sample_rate: 48000,
                 timestamp: start + i as f64 * step,
                 chunk_id: i as u64,
-                device_type: DeviceType::Microphone,
+                device_type: device_type.clone(),
             };
-            pipeline.feed(DeviceType::Microphone, Some(&chunk));
+            pipeline.feed(device_type.clone(), Some(&chunk));
         }
+    }
+
+    fn feed_mic(pipeline: &mut AudioPipeline, start: f64, step: f64, seconds: f64) {
+        feed_on(pipeline, DeviceType::Microphone, start, step, seconds);
+    }
+
+    /// A recording that starts without a mic and gains one later: the mic's audio
+    /// starts at the system channel's start, so the gap before it is silence.
+    #[tokio::test]
+    async fn late_mic_is_padded_from_the_system_start() {
+        let (mut pipeline, sunk) = mic_pipeline();
+        feed_on(&mut pipeline, DeviceType::System, 0.0, 0.01, 0.1);
+        feed_mic(&mut pipeline, 3.0, 0.01, 1.0);
+        pipeline.feed(DeviceType::Microphone, None);
+
+        let samples = sunk.lock().unwrap();
+        assert!((samples.len() as i64 - 64_000).abs() <= 160, "sink got {} samples, expected ~64000", samples.len());
+        let zeros = silent(&samples);
+        assert!((zeros as i64 - 48_000).abs() <= 160, "{zeros} silent samples, expected ~48000");
+        assert!(samples[..47_000].iter().all(|x| x.abs() < 1e-3), "the silence must lead");
+    }
+
+    /// A mic that opens within 0.5 s of the system channel is not padded.
+    #[tokio::test]
+    async fn mic_starting_with_the_system_is_not_padded() {
+        let (mut pipeline, sunk) = mic_pipeline();
+        feed_on(&mut pipeline, DeviceType::System, 0.0, 0.01, 0.1);
+        feed_mic(&mut pipeline, 0.4, 0.01, 1.0);
+        pipeline.feed(DeviceType::Microphone, None);
+
+        let samples = sunk.lock().unwrap();
+        assert!((samples.len() as i64 - 16_000).abs() <= 160, "sink got {} samples, expected ~16000", samples.len());
+        assert!(silent(&samples) <= 160, "{} silent samples, expected none", silent(&samples));
     }
 
     fn silent(samples: &[f32]) -> usize {
