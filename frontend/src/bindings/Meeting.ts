@@ -8,6 +8,6 @@ export type Meeting = { id: string, title: string | null, language: string, stat
  */
 speakersDone: boolean, 
 /**
- * The transcript was corrected after the last analysis.
+ * The transcript differs from what the last analysis read.
  */
 analysisOutdated: boolean, createdAt: string, updatedAt: string, };

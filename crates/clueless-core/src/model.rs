@@ -768,7 +768,7 @@ pub struct Meeting {
     pub analysis_error: Option<String>,
     /// "Who's who?" is finished or skipped.
     pub speakers_done: bool,
-    /// The transcript was corrected after the last analysis.
+    /// The transcript differs from what the last analysis read.
     pub analysis_outdated: bool,
     pub created_at: String,
     pub updated_at: String,

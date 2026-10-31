@@ -191,9 +191,13 @@ impl RecordingState {
         }
 
         // Calculate pause duration and add to total
-        if let Some(pause_start) = self.pause_start.lock().unwrap().take() {
+        // Add to the total before clearing pause_start, so a concurrent
+        // get_active_recording_duration() never sees the pause in neither.
+        let pause_start = *self.pause_start.lock().unwrap();
+        if let Some(pause_start) = pause_start {
             let pause_duration = pause_start.elapsed();
             *self.total_pause_duration.lock().unwrap() += pause_duration;
+            *self.pause_start.lock().unwrap() = None;
             log::info!("Recording resumed after pause of {:.2}s", pause_duration.as_secs_f64());
         }
 

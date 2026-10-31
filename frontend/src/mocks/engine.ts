@@ -2343,12 +2343,14 @@ export function commands(e: Engine): CommandImpl {
         db.vocabulary.push({ id: vocabularyId, text: word });
       }
       if (segments.length) e.refreshOutdated(meeting);
-      e.record(null, 'meeting', meetingId, 'transcript_corrected', {
-        segments: segments.length,
-        items: items.length,
-        suggestions: suggestions.length,
-        vocabularyId,
-      });
+      if (segments.length || vocabularyId) {
+        e.record(null, 'meeting', meetingId, 'transcript_corrected', {
+          segments: segments.length,
+          items: items.length,
+          suggestions: suggestions.length,
+          vocabularyId,
+        });
+      }
       return out({ segments, undo: { meetingId, segments: old, items, suggestions, vocabularyId } });
     },
 
