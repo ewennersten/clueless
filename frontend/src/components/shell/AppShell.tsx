@@ -151,6 +151,9 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
   const lastRecording = useRef<string | null>(null);
   useEffect(() => {
     if (!inDesktop()) return;
+    // One event per stored live segment: refresh lists and counts at most every 2 s
+    // (the meeting page reloads itself per event). The timer fires after the last event.
+    let pending: number | undefined;
     const stops = [
       // Capture trouble while recording, and a failed start from the tray or shortcut.
       ...Object.entries(CAPTURE_ERROR_EVENTS).map(([event, key]) => listen(event, () => toast.error(t(`meetings.capture.${key}`), { id: event }))),
@@ -161,7 +164,12 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
       listen<{ code: string; message: string }>(RECORDING_START_FAILED_EVENT, ({ payload }) =>
         toast.error(t(`errors.${payload.code}`, { defaultValue: t('errors.unknown') })),
       ),
-      listen(MEETING_CHANGED_EVENT, () => notifyDataChanged()),
+      listen(MEETING_CHANGED_EVENT, () => {
+        pending ??= window.setTimeout(() => {
+          pending = undefined;
+          notifyDataChanged();
+        }, 2000);
+      }),
       listen<RecordingStatus>(RECORDING_STATUS_EVENT, ({ payload }) => {
         notifyDataChanged();
         const id = payload.meetingId;
@@ -172,6 +180,7 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
       }),
     ];
     return () => {
+      window.clearTimeout(pending);
       stops.forEach((stop) => void stop.then((unlisten) => unlisten()));
     };
   }, [router, t]);

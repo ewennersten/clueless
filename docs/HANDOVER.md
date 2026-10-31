@@ -294,10 +294,6 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
 
 ## Open items / follow-ups
 - The manual check above; the KB-Whisper style is revisited after it.
-- **Refetch storm:** every stored live segment emits `meeting-changed`, and AppShell
-  calls `notifyDataChanged()`, so every open query (lists, counts, the meeting page)
-  refetches once per segment while recording. Scope the refresh to the meeting (or
-  throttle it) — known, not fixed in the fix wave.
 - **Language change after stop:** changing the meeting language once recording has
   stopped does not re-run the fine pass in the new language; the transcript keeps the
   language it was transcribed in. Known, not fixed.
