@@ -335,16 +335,10 @@ impl RecordingState {
     pub fn get_active_recording_duration(&self) -> Option<f64> {
         self.recording_start.lock().unwrap().map(|start| {
             let total_duration = start.elapsed().as_secs_f64();
+            // Read the open pause before the total (resume_recording writes them in
+            // the opposite order): a race can count a pause twice, never zero times.
+            let current_pause = self.get_current_pause_duration().unwrap_or(0.0);
             let pause_duration = self.get_total_pause_duration();
-            let current_pause = if self.is_paused() {
-                self.pause_start
-                    .lock()
-                    .unwrap()
-                    .map(|p| p.elapsed().as_secs_f64())
-                    .unwrap_or(0.0)
-            } else {
-                0.0
-            };
             total_duration - pause_duration - current_pause
         })
     }

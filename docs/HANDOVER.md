@@ -5,9 +5,8 @@ docs/ROADMAP.md. This note covers what those don't: state, deviations, open item
 gotchas. Replace it at the end of each phase.
 
 ## State
-- **2026-10-31: the cleanup round (the six follow-ups) is done, in 5 commits on local
-  `main` after c3fdfd5 (plus a plan commit and this handover); none is pushed.**
-  `origin/main` is at a6e7fc9. The installed release app
+- **2026-10-31: the cleanup round (the six follow-ups) is done and pushed to
+  `origin/main`.** The installed release app
   (`target/release/bundle/macos/Clueless.app`) is still c3fdfd5, so **rebuild and
   reinstall it before Monday's meeting (2026-11-02)** or none of the round is in it.
 - Phase 2 is built: recording with a shortcut and the tray,
