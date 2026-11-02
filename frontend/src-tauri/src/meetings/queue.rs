@@ -547,19 +547,42 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fine_pass_labels_system_speakers_and_drops_mic_echo() {
+    async fn speaker_mode_transcribes_only_the_system_channel_here() {
         let mut s = setup_with(Fake { says: Some("vi behöver skicka offerten"), ..Fake::default() }).await;
         s.worker.diarizer = Arc::new(|| Ok(Arc::new(TwoTurns) as Arc<dyn Diarizer>));
-        // Both channels carry the same audio, so the fake hears the same words on both:
-        // the mic line is the system's echo.
+        // Both channels carry the same audio, so the mic speaks during all of the system's
+        // speech: speaker mode cuts the mic away before it is transcribed.
         let id = meeting(&s, "sv", &speech(12.0), true).await;
         let (_queue, mut gate) = gate();
         s.worker.process(Job::Full(id.clone()), &mut gate).await;
 
         let detail = s.store.meeting_get(id.clone()).await.unwrap();
         assert_eq!(detail.meeting.transcript, TranscriptQuality::Fine);
-        assert!(detail.segments.iter().all(|seg| seg.channel == Channel::System), "mic echo is gone");
+        assert!(detail.segments.iter().all(|seg| seg.channel == Channel::System), "the mic is cut away");
+        assert_eq!(s.fake.seen.lock().unwrap().len(), 2, "only the two system pieces were transcribed");
         assert_eq!(system_speakers(&s.store, &id).await, vec![1, 2]);
+    }
+
+    #[tokio::test]
+    async fn fine_pass_drops_a_mic_line_that_repeats_the_system_outside_speaker_mode() {
+        let s = setup_with(Fake { says: Some("vi behöver skicka offerten"), ..Fake::default() }).await;
+        let id = meeting(&s, "sv", &speech(12.0), true).await;
+        // The system speech is about 0.45 to 1.63 s. The mic speaks from 1.13 s to 1.98 s:
+        // half a second of overlap is 42 % of the system speech (under speaker mode's 60 %)
+        // and 59 % of the mic line (over the echo rule's 50 %).
+        let dir = temp_audio::meeting_dir(&s.root, &id).unwrap();
+        let mut mic = vec![0.0; 680 * 16];
+        mic.extend(speech(1.3));
+        let mut writer = ChannelWriter::create(&dir, Channel::Mic).unwrap();
+        writer.write(&mic).unwrap();
+        writer.finish().unwrap();
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id.clone()), &mut gate).await;
+
+        let detail = s.store.meeting_get(id).await.unwrap();
+        assert_eq!(s.fake.seen.lock().unwrap().len(), 2, "the mic was transcribed as well");
+        assert!(!detail.segments.is_empty());
+        assert!(detail.segments.iter().all(|seg| seg.channel == Channel::System), "drop_echo removed the mic line");
     }
 
     #[tokio::test]
