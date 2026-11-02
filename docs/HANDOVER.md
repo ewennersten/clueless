@@ -322,7 +322,7 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   headset (or back) may get the duplicated Me lines back for the speaker part if it is
   under 60 % of the system speech.
 - The release app writes no log file (`env_logger` to stderr, lost when started from
-  Finder), so manual check (g)'s `Mic gap of` grep and the new `Speaker mode` line can
+  Finder), so manual check (g)'s `Mic gap of` grep and the `Speaker mode`/`Headset mode` line can
   only be checked under `pnpm tauri:dev`.
 - **Language change after stop:** changing the meeting language once recording has
   stopped does not re-run the fine pass in the new language; the transcript keeps the
