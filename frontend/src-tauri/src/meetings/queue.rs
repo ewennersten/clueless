@@ -442,6 +442,17 @@ mod tests {
         }
     }
 
+    /// The mic speaks after the system channel is done (a headset), so the fine pass is
+    /// not in speaker mode and transcribes both channels.
+    fn write_headset_mic(root: &Path, id: &str) {
+        let dir = temp_audio::meeting_dir(root, id).unwrap();
+        let mut mic = vec![0.0; 8 * 16_000];
+        mic.extend(speech(4.0));
+        let mut writer = ChannelWriter::create(&dir, Channel::Mic).unwrap();
+        writer.write(&mic).unwrap();
+        writer.finish().unwrap();
+    }
+
     fn audio_exists(root: &Path, id: &str) -> bool {
         temp_audio::meeting_dir(root, id).unwrap().exists()
     }
@@ -505,6 +516,7 @@ mod tests {
         assert!(expected.as_deref().is_some_and(|t| t.starts_with("Ord och namn: Clueless, ") && t.ends_with("Björn, Bjorn")));
 
         let id = meeting(&s, "sv", &speech(12.0), true).await;
+        write_headset_mic(&s.root, &id);
         let (_queue, mut gate) = gate();
         s.worker.process(Job::Full(id), &mut gate).await;
         let prompts = s.fake.prompts.lock().unwrap().clone();
@@ -718,6 +730,7 @@ mod tests {
     async fn paused_job_shows_waiting_then_finishes() {
         let s = setup(false).await;
         let id = meeting(&s, "sv", &speech(6.0), true).await;
+        write_headset_mic(&s.root, &id);
         let queue = Arc::new(ProcessingQueue::new().0);
         // A second recording starts during the first piece; the next piece waits for it.
         *s.fake.hook.lock().unwrap() = Some(Hook::StartRecording(queue.clone()));

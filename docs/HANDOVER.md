@@ -294,6 +294,8 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
      meeting, grep the app log for `Mic gap of`: expect one line per switch and none
      otherwise (more means mic clock drift). "Me" lines after a switch sit at the right
      time in the fine transcript.
+     Without headphones, the fine transcript has no duplicated lines and "Me" has only
+     what the user said.
    - **(h) No native controls** (rebuild the release app first): open every dropdown —
      Meetings mic, the recording view's language and mic, Settings, board settings, the
      list's sort and filter (including the date filter), the drawer's and the inbox's
@@ -309,6 +311,11 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
 
 ## Open items / follow-ups
 - The manual check above; the KB-Whisper style is revisited after it.
+- The live transcript still shows the echo as "Me" lines while recording without
+  headphones; the fine pass replaces it.
+- The release app writes no log file (`env_logger` to stderr, lost when started from
+  Finder), so manual check (g)'s `Mic gap of` grep and the new `Speaker mode` line can
+  only be checked under `pnpm tauri:dev`.
 - **Language change after stop:** changing the meeting language once recording has
   stopped does not re-run the fine pass in the new language; the transcript keeps the
   language it was transcribed in. Known, not fixed.

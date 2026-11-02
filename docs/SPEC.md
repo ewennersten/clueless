@@ -254,9 +254,12 @@ or rough.
 - The mic channel is always "Me" (the `is_me` person). The system channel is diarized
   on-device (pyannote segmentation-3.0 + WeSpeaker ResNet34-LM embeddings, ONNX) into
   "Speaker 1…n" ("Talare 1…n"). No voiceprints are stored across meetings.
-- A mic line that repeats a system line at the same time (echo without headphones) is
-  dropped, but only for lines of four words or more, so short commitments ("jag tar
-  det") survive. Headphones work best.
+- Without headphones the mic hears the speakers. When the mic has speech during at least
+  60 % of the system channel's speech (speaker mode), the fine pass transcribes the mic
+  only where the system channel is silent (with 0.5 s margin), so what the user says over
+  someone else is lost; headphones work best. In both modes a mic line that repeats a
+  system line at the same time is dropped, but only for lines of four words or more, so
+  short commitments ("jag tar det") survive.
 - **"Who's who?"** sits on top of the meeting page until every system speaker has a
   person or the user skips it. Each speaker shows up to three of their longest lines
   as text (the audio is gone) and a person picker that can also create a person.

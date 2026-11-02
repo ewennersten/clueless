@@ -24,6 +24,11 @@ const SAMPLES_PER_MS: i64 = 16;
 const MIN_SLICE_MS: i64 = 300;
 /// Bridges natural pauses (the batch value of `audio::vad`).
 const VAD_REDEMPTION_MS: u32 = 2000;
+/// The mic has speech during at least this share of the system channel's speech time.
+const SPEAKER_MODE_OVERLAP: f64 = 0.6;
+/// System speech regions are widened by this much on both sides before the mic is cut
+/// (echo delay and room tail).
+const ECHO_MARGIN_MS: i64 = 500;
 
 pub struct Piece {
     pub start_ms: i64,
@@ -44,19 +49,27 @@ pub trait FineTranscriber: Send + Sync + 'static {
 /// Speech regions of `samples` (16 kHz mono), merged while a piece stays within
 /// `max_ms` and cut where a single region is longer.
 pub fn split_speech(samples: &[f32], max_ms: i64) -> Vec<Piece> {
+    speech_pieces(samples, &speech_regions(samples), max_ms)
+}
+
+/// `(start_ms, end_ms)` of the speech in `samples`; the whole channel when the VAD fails.
+fn speech_regions(samples: &[f32]) -> Vec<(i64, i64)> {
+    match crate::audio::vad::get_speech_chunks(samples, VAD_REDEMPTION_MS) {
+        Ok(found) => found
+            .iter()
+            .map(|s| (s.start_timestamp_ms as i64, s.end_timestamp_ms as i64))
+            .collect(),
+        Err(e) => {
+            log::warn!("VAD failed ({e}); the fine pass takes the whole channel");
+            vec![(0, samples.len() as i64 / SAMPLES_PER_MS)]
+        }
+    }
+}
+
+/// The audio of `regions` as pieces (see `spans`).
+fn speech_pieces(samples: &[f32], regions: &[(i64, i64)], max_ms: i64) -> Vec<Piece> {
     let len_ms = samples.len() as i64 / SAMPLES_PER_MS;
-    let regions: Vec<(i64, i64)> =
-        match crate::audio::vad::get_speech_chunks(samples, VAD_REDEMPTION_MS) {
-            Ok(found) => found
-                .iter()
-                .map(|s| (s.start_timestamp_ms as i64, s.end_timestamp_ms as i64))
-                .collect(),
-            Err(e) => {
-                log::warn!("VAD failed ({e}); the fine pass takes the whole channel");
-                vec![(0, len_ms)]
-            }
-        };
-    spans(&regions, len_ms, max_ms)
+    spans(regions, len_ms, max_ms)
         .into_iter()
         .map(|(start_ms, end_ms)| Piece {
             start_ms,
@@ -65,6 +78,59 @@ pub fn split_speech(samples: &[f32], max_ms: i64) -> Vec<Piece> {
                 .to_vec(),
         })
         .collect()
+}
+
+/// Regions in order with overlapping or touching ones joined.
+fn merged(regions: &[(i64, i64)]) -> Vec<(i64, i64)> {
+    let mut sorted = regions.to_vec();
+    sorted.sort_unstable();
+    let mut out: Vec<(i64, i64)> = Vec::new();
+    for (start, end) in sorted {
+        match out.last_mut() {
+            Some(last) if start <= last.1 => last.1 = last.1.max(end),
+            _ => out.push((start, end)),
+        }
+    }
+    out
+}
+
+/// Without headphones the mic hears the speakers. `Some(share)` when the mic has speech
+/// during at least `SPEAKER_MODE_OVERLAP` of the system channel's speech time.
+fn speaker_mode(mic: &[(i64, i64)], system: &[(i64, i64)]) -> Option<f64> {
+    let (mic, system) = (merged(mic), merged(system));
+    let system_ms: i64 = system.iter().map(|r| r.1 - r.0).sum();
+    if system_ms == 0 {
+        return None;
+    }
+    // shortcut: quadratic in region counts (hundreds each); a sweep if hours-long meetings crawl.
+    let overlap_ms: i64 = mic
+        .iter()
+        .flat_map(|m| system.iter().map(move |s| (m.1.min(s.1) - m.0.max(s.0)).max(0)))
+        .sum();
+    let share = overlap_ms as f64 / system_ms as f64;
+    (share >= SPEAKER_MODE_OVERLAP).then_some(share)
+}
+
+/// The mic regions minus the system regions widened by `ECHO_MARGIN_MS`; parts shorter
+/// than `MIN_SLICE_MS` are dropped.
+fn gate_mic(mic: &[(i64, i64)], system: &[(i64, i64)]) -> Vec<(i64, i64)> {
+    let mut parts = mic.to_vec();
+    for &(from, to) in system {
+        let (from, to) = (from - ECHO_MARGIN_MS, to + ECHO_MARGIN_MS);
+        parts = parts
+            .into_iter()
+            .flat_map(|(start, end)| {
+                if to <= start || from >= end {
+                    return vec![(start, end)];
+                }
+                let before = (start < from).then_some((start, from));
+                let after = (to < end).then_some((to, end));
+                before.into_iter().chain(after).collect()
+            })
+            .collect();
+    }
+    parts.retain(|r| r.1 - r.0 >= MIN_SLICE_MS);
+    parts
 }
 
 /// `(start_ms, end_ms)` of each piece, from speech regions in order.
@@ -102,10 +168,14 @@ pub fn onnx_diarizer<R: Runtime>(app: AppHandle<R>) -> DiarizerLoader {
     })
 }
 
-/// The speech of the system channel with a speaker (1..n) per piece. Pieces are the VAD
-/// speech cut at the diarizer's turns. Without a diarizer, or when it fails or finds
+/// The speech of the system channel (`speech`, the VAD pieces of `samples`) with a speaker
+/// (1..n) per piece. Pieces are the speech cut at the diarizer's turns. Without a diarizer, or when it fails or finds
 /// nobody, the channel is one speaker, `Talare 1`: diarization never fails a fine pass.
-async fn system_pieces(samples: Arc<Vec<f32>>, diarizer: Option<Arc<dyn Diarizer>>) -> Vec<(Piece, i64)> {
+async fn system_pieces(
+    samples: Arc<Vec<f32>>,
+    speech: Vec<Piece>,
+    diarizer: Option<Arc<dyn Diarizer>>,
+) -> Vec<(Piece, i64)> {
     let turns = match diarizer {
         None => Vec::new(),
         Some(diarizer) => {
@@ -124,7 +194,6 @@ async fn system_pieces(samples: Arc<Vec<f32>>, diarizer: Option<Arc<dyn Diarizer
             }
         }
     };
-    let speech = split_speech(&samples, MAX_PIECE_MS);
     if turns.is_empty() {
         return speech.into_iter().map(|piece| (piece, 1)).collect();
     }
@@ -185,6 +254,9 @@ pub async fn prompt_for(store: &Store, meeting: &Meeting) -> Option<String> {
 
 /// Fine segments of both channels: the mic as `speaker: None`, the system channel by
 /// diarized speaker, minus mic lines that only repeat what the system channel said.
+/// Without headphones the mic hears the speakers; when the mic has speech during most of
+/// the system channel's speech (speaker mode) it is transcribed only where the system
+/// channel is silent.
 /// Waits at `pause` before every piece, so a new recording gets the machine to itself.
 // shortcut: a channel is read whole (~230 MB per hour); stream it if meetings get long.
 pub async fn run(
@@ -196,39 +268,66 @@ pub async fn run(
     prompt: Option<&str>,
 ) -> Result<Vec<FineSegment>, String> {
     let mut segments = Vec::new();
-    for channel in [Channel::Mic, Channel::System] {
-        let Some(samples) = temp_audio::read_channel(dir, channel).map_err(|e| e.to_string())?
-        else {
-            continue;
-        };
-        let pieces = match channel {
-            Channel::Mic => split_speech(&samples, MAX_PIECE_MS).into_iter().map(|p| (p, None)).collect(),
-            Channel::System => {
-                // Diarization is heavy too: a new recording gets the machine first.
-                pause.wait().await;
-                system_pieces(Arc::new(samples), diarizer.clone())
-                    .await
-                    .into_iter()
-                    .map(|(p, speaker)| (p, Some(speaker)))
-                    .collect::<Vec<_>>()
+    let system = temp_audio::read_channel(dir, Channel::System).map_err(|e| e.to_string())?;
+    let system_regions = system.as_deref().map(speech_regions);
+    if let Some(samples) = temp_audio::read_channel(dir, Channel::Mic).map_err(|e| e.to_string())? {
+        let regions = speech_regions(&samples);
+        let pieces = match system_regions.as_deref().and_then(|sys| speaker_mode(&regions, sys).map(|share| (sys, share))) {
+            Some((sys, share)) => {
+                log::info!(
+                    "Speaker mode: mic speech overlaps {:.0}% of system speech; the mic is transcribed only where the system channel is silent",
+                    share * 100.0
+                );
+                // Each part on its own: a piece must not bridge the system speech between parts.
+                gate_mic(&regions, sys)
+                    .iter()
+                    .flat_map(|&r| speech_pieces(&samples, &[r], MAX_PIECE_MS))
+                    .collect()
             }
+            None => speech_pieces(&samples, &regions, MAX_PIECE_MS),
         };
-        for (piece, speaker) in pieces {
-            pause.wait().await;
-            let text = transcriber.transcribe(&piece, &meeting.language, prompt).await?;
-            let text = text.trim();
-            if !text.is_empty() {
-                segments.push(FineSegment {
-                    channel,
-                    speaker,
-                    start_ms: piece.start_ms,
-                    end_ms: piece.end_ms,
-                    text: text.into(),
-                });
-            }
-        }
+        let pieces = pieces.into_iter().map(|p| (p, None)).collect();
+        transcribe_pieces(transcriber, meeting, pause, prompt, Channel::Mic, pieces, &mut segments).await?;
+    }
+    if let (Some(samples), Some(regions)) = (system, system_regions) {
+        // Diarization is heavy too: a new recording gets the machine first.
+        pause.wait().await;
+        let speech = speech_pieces(&samples, &regions, MAX_PIECE_MS);
+        let pieces = system_pieces(Arc::new(samples), speech, diarizer)
+            .await
+            .into_iter()
+            .map(|(p, speaker)| (p, Some(speaker)))
+            .collect();
+        transcribe_pieces(transcriber, meeting, pause, prompt, Channel::System, pieces, &mut segments).await?;
     }
     Ok(drop_echo(segments))
+}
+
+/// Transcribes each piece of one channel into `segments`, skipping empty text.
+async fn transcribe_pieces(
+    transcriber: &dyn FineTranscriber,
+    meeting: &Meeting,
+    pause: &mut Pause<'_>,
+    prompt: Option<&str>,
+    channel: Channel,
+    pieces: Vec<(Piece, Option<i64>)>,
+    segments: &mut Vec<FineSegment>,
+) -> Result<(), String> {
+    for (piece, speaker) in pieces {
+        pause.wait().await;
+        let text = transcriber.transcribe(&piece, &meeting.language, prompt).await?;
+        let text = text.trim();
+        if !text.is_empty() {
+            segments.push(FineSegment {
+                channel,
+                speaker,
+                start_ms: piece.start_ms,
+                end_ms: piece.end_ms,
+                text: text.into(),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The app's fine model on the Whisper engine. The model follows the meeting's
@@ -381,7 +480,7 @@ pub(crate) mod tests {
         // Silero hears speech from about 0.45 s to 1.6 s in this signal.
         let audio = Arc::new(speech(12.0));
         let turns = Fixed(Ok(vec![turn(0, 1_000, 1), turn(1_000, 9_000, 2)]));
-        let got = labelled(&system_pieces(audio, Some(Arc::new(turns))).await);
+        let got = labelled(&system_pieces(audio.clone(), split_speech(&audio, MAX_PIECE_MS), Some(Arc::new(turns))).await);
         assert_eq!(got.len(), 2, "{got:?}");
         assert_eq!((got[0].1, got[0].2), (1_000, 1));
         assert_eq!((got[1].0, got[1].2), (1_000, 2));
@@ -390,14 +489,14 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn without_turns_the_system_channel_is_one_speaker() {
         let audio = Arc::new(speech(12.0));
-        let plain = labelled(&system_pieces(audio.clone(), None).await);
+        let plain = labelled(&system_pieces(audio.clone(), split_speech(&audio, MAX_PIECE_MS), None).await);
         assert!(!plain.is_empty() && plain.iter().all(|p| p.2 == 1));
         let spans: Vec<_> = split_speech(&audio, MAX_PIECE_MS).iter().map(|p| (p.start_ms, p.end_ms)).collect();
         assert_eq!(plain.iter().map(|p| (p.0, p.1)).collect::<Vec<_>>(), spans);
 
         // A diarizer that fails or hears nobody changes nothing.
         for fixed in [Fixed(Err("model broke".into())), Fixed(Ok(vec![]))] {
-            let got = labelled(&system_pieces(audio.clone(), Some(Arc::new(fixed))).await);
+            let got = labelled(&system_pieces(audio.clone(), split_speech(&audio, MAX_PIECE_MS), Some(Arc::new(fixed))).await);
             assert_eq!(got, plain);
         }
     }
@@ -407,9 +506,37 @@ pub(crate) mod tests {
         let audio = Arc::new(speech(12.0));
         // Turns reach past the audio, and one is empty.
         let turns = Fixed(Ok(vec![turn(0, 100_000, 1), turn(50_000, 50_000, 2)]));
-        let got = labelled(&system_pieces(audio, Some(Arc::new(turns))).await);
+        let got = labelled(&system_pieces(audio.clone(), split_speech(&audio, MAX_PIECE_MS), Some(Arc::new(turns))).await);
         assert!(!got.is_empty());
         assert!(got.iter().all(|&(a, b, s)| s == 1 && b > a && b - a <= MAX_PIECE_MS && b <= 12_000));
+    }
+
+    #[test]
+    fn speaker_mode_needs_the_mic_over_the_system_speech() {
+        let system = [(2_000, 8_000), (12_000, 20_000)];
+        // The mic covers most of the system speech: the speakers are heard.
+        assert!(speaker_mode(&[(0, 9_000), (11_000, 21_000)], &system).is_some_and(|share| share > 0.99));
+        assert!(speaker_mode(&[(2_000, 8_000)], &system).is_none()); // 6/14
+        assert!(speaker_mode(&[(2_000, 8_000), (12_000, 17_000)], &system).is_some()); // 11/14
+        // A headset: the mic speaks only in the system's silences.
+        assert!(speaker_mode(&[(0, 1_500), (9_000, 11_000), (21_000, 30_000)], &system).is_none());
+        // Overlapping mic regions are not counted twice.
+        assert!(speaker_mode(&[(2_000, 5_000), (4_000, 6_000)], &system).is_none());
+        // No system speech.
+        assert!(speaker_mode(&[(0, 30_000)], &[]).is_none());
+        assert!(speaker_mode(&[], &[]).is_none());
+    }
+
+    #[test]
+    fn the_mic_is_cut_where_the_system_speaks() {
+        let system = [(2_000, 8_000), (12_000, 20_000)];
+        assert_eq!(gate_mic(&[(0, 30_000)], &system), vec![(0, 1_500), (8_500, 11_500), (20_500, 30_000)]);
+        // A gap under MIN_SLICE_MS after widening is dropped.
+        assert_eq!(gate_mic(&[(0, 30_000)], &[(2_000, 8_000), (9_100, 20_000)]), vec![(0, 1_500), (20_500, 30_000)]);
+        // Mic speech entirely inside system speech: nothing.
+        assert!(gate_mic(&[(3_000, 7_000), (13_000, 19_000)], &system).is_empty());
+        // Mic speech away from the system is untouched.
+        assert_eq!(gate_mic(&[(25_000, 28_000)], &system), vec![(25_000, 28_000)]);
     }
 
     #[test]
