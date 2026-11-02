@@ -48,9 +48,9 @@ struct ChannelProcessor {
     /// Resampler delay still to drop from the start of the output.
     skip: usize,
     vad: ContinuousVadProcessor,
-    /// Recording time (s) of this channel's first chunk; VAD times count from it.
-    offset_s: Option<f64>,
-    /// 16 kHz samples handed to the sink and the VAD since the first chunk.
+    /// Whether the first chunk has arrived (and the time before it was padded).
+    started: bool,
+    /// 16 kHz samples handed to the sink and the VAD; sample 0 is recording time 0.
     emitted: u64,
 }
 
@@ -63,7 +63,7 @@ impl ChannelProcessor {
             pending: Vec::new(),
             skip: 0,
             vad: ContinuousVadProcessor::new(CHANNEL_SAMPLE_RATE, VAD_REDEMPTION_TIME_MS)?,
-            offset_s: None,
+            started: false,
             emitted: 0,
         };
         processor.set_input_rate(input_rate)?;
@@ -707,7 +707,6 @@ impl AudioPipeline {
     /// Feeds one capture chunk to its channel (`None` flushes the channel) and
     /// sends the finished speech segments to transcription.
     fn feed(&mut self, device_type: DeviceType, chunk: Option<&AudioChunk>) {
-        let anchor_s = self.system.offset_s.unwrap_or(0.0);
         let channel = match device_type {
             DeviceType::Microphone => &mut self.mic,
             DeviceType::System => &mut self.system,
@@ -715,18 +714,24 @@ impl AudioPipeline {
         let mut segments = Vec::new();
         let (samples, rate, flush) = match chunk {
             Some(chunk) => {
-                // A mic that joins late (the recording started without one) starts at
-                // the system channel's start; the gap check below pads the difference.
-                let late_mic = device_type == DeviceType::Microphone && chunk.timestamp - anchor_s > MIC_GAP_PAD_S;
-                let offset_s = *channel.offset_s.get_or_insert(if late_mic { anchor_s } else { chunk.timestamp });
-                // The mic is closed during a swap: fill the gap with silence (sink and
-                // VAD alike) so later mic audio keeps its place on the timeline.
-                let gap_s = chunk.timestamp - offset_s - channel.emitted as f64 / CHANNEL_SAMPLE_RATE as f64;
-                if device_type == DeviceType::Microphone && gap_s > MIC_GAP_PAD_S {
+                // Silence (sink and VAD alike) keeps both channels on the recording
+                // timeline: before a channel's first chunk, so mic and system share
+                // time 0, and where the mic was closed for a swap.
+                let gap_s = chunk.timestamp - channel.emitted as f64 / CHANNEL_SAMPLE_RATE as f64;
+                let mut left = (gap_s.max(0.0) * chunk.sample_rate as f64).round() as usize;
+                if !channel.started {
+                    channel.started = true;
+                    if left > 0 {
+                        info!("{:?} channel starts {:.2}s into the recording; padded with silence", device_type, gap_s);
+                    }
+                } else if device_type == DeviceType::Microphone && gap_s > MIC_GAP_PAD_S {
                     info!("Mic gap of {:.2}s padded with silence", gap_s);
+                } else {
+                    left = 0;
+                }
+                if left > 0 {
                     // In 1 s blocks: a long outage must not allocate the whole gap at once.
                     let silence = vec![0.0; chunk.sample_rate as usize];
-                    let mut left = (gap_s * chunk.sample_rate as f64).round() as usize;
                     while left > 0 {
                         let n = left.min(silence.len());
                         match channel.feed(&silence[..n], chunk.sample_rate, false, &mut self.audio_sink) {
@@ -759,7 +764,7 @@ impl AudioPipeline {
             let transcription_chunk = AudioChunk {
                 data: segment.samples,
                 sample_rate: CHANNEL_SAMPLE_RATE,
-                timestamp: channel.offset_s.unwrap_or(0.0) + segment.start_timestamp_ms / 1000.0,
+                timestamp: segment.start_timestamp_ms / 1000.0, // channel time is recording time
                 chunk_id: self.chunk_id_counter,
                 device_type: device_type.clone(),
             };
@@ -1064,12 +1069,14 @@ mod tests {
         let mic: Vec<f64> = chunks.iter().filter(|c| c.device_type == DeviceType::Microphone).map(|c| c.timestamp).collect();
         let sys: Vec<f64> = chunks.iter().filter(|c| c.device_type == DeviceType::System).map(|c| c.timestamp).collect();
         assert!(!mic.is_empty() && mic.iter().all(|&t| t < 2.0), "mic segments: {mic:?}");
-        assert!(!sys.is_empty() && sys.iter().all(|&t| t >= 2.0), "system segments: {sys:?}");
+        // Recording times; the VAD starts a segment 300 ms before its speech.
+        assert!(!sys.is_empty() && sys.iter().all(|&t| t >= 1.65), "system segments: {sys:?}");
         assert!(chunks.iter().all(|c| c.sample_rate == 16000));
 
+        // The system channel starts 2 s in, so it leads with 2 s of silence.
         let (mic_samples, sys_samples) = *sunk.lock().unwrap();
-        for n in [mic_samples, sys_samples] {
-            assert!((n as i64 - 32_000).abs() < 800, "sink got {n} samples, expected ~32000");
+        for (n, expected) in [(mic_samples, 32_000), (sys_samples, 64_000)] {
+            assert!((n as i64 - expected).abs() < 800, "sink got {n} samples, expected ~{expected}");
         }
     }
 
@@ -1129,15 +1136,20 @@ mod tests {
 
     /// A 48 kHz pipeline whose sink collects the mic channel's 16 kHz samples.
     fn mic_pipeline() -> (AudioPipeline, Arc<std::sync::Mutex<Vec<f32>>>) {
+        channel_pipeline(Channel::Mic)
+    }
+
+    /// A 48 kHz pipeline whose sink collects `sunk_channel`'s 16 kHz samples.
+    fn channel_pipeline(sunk_channel: Channel) -> (AudioPipeline, Arc<std::sync::Mutex<Vec<f32>>>) {
         use super::super::device_detection::InputDeviceKind;
 
         let (_audio_tx, audio_rx) = mpsc::unbounded_channel();
         let (transcription_tx, _transcription_rx) = mpsc::unbounded_channel();
         let sunk = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let mic = sunk.clone();
+        let collected = sunk.clone();
         let sink: AudioSink = Box::new(move |channel, samples| {
-            if channel == Channel::Mic {
-                mic.lock().unwrap().extend_from_slice(samples);
+            if channel == sunk_channel {
+                collected.lock().unwrap().extend_from_slice(samples);
             }
         });
         let pipeline = AudioPipeline::new(
@@ -1175,33 +1187,25 @@ mod tests {
         feed_on(pipeline, DeviceType::Microphone, start, step, seconds);
     }
 
-    /// A recording that starts without a mic and gains one later: the mic's audio
-    /// starts at the system channel's start, so the gap before it is silence.
+    /// Both channels start at recording time 0: a channel whose first chunk comes
+    /// t s in (stream setup, or a recording that gains a mic later) leads with t s
+    /// of silence, even under the mic gap threshold.
     #[tokio::test]
-    async fn late_mic_is_padded_from_the_system_start() {
-        let (mut pipeline, sunk) = mic_pipeline();
-        feed_on(&mut pipeline, DeviceType::System, 0.0, 0.01, 0.1);
-        feed_mic(&mut pipeline, 3.0, 0.01, 1.0);
-        pipeline.feed(DeviceType::Microphone, None);
+    async fn a_channel_starts_at_recording_time_zero() {
+        for (device_type, channel) in [(DeviceType::Microphone, Channel::Mic), (DeviceType::System, Channel::System)] {
+            for start in [0.4, 3.0] {
+                let (mut pipeline, sunk) = channel_pipeline(channel);
+                feed_on(&mut pipeline, device_type.clone(), start, 0.01, 1.0);
+                pipeline.feed(device_type.clone(), None);
 
-        let samples = sunk.lock().unwrap();
-        assert!((samples.len() as i64 - 64_000).abs() <= 160, "sink got {} samples, expected ~64000", samples.len());
-        let zeros = silent(&samples);
-        assert!((zeros as i64 - 48_000).abs() <= 160, "{zeros} silent samples, expected ~48000");
-        assert!(samples[..47_000].iter().all(|x| x.abs() < 1e-3), "the silence must lead");
-    }
-
-    /// A mic that opens within 0.5 s of the system channel is not padded.
-    #[tokio::test]
-    async fn mic_starting_with_the_system_is_not_padded() {
-        let (mut pipeline, sunk) = mic_pipeline();
-        feed_on(&mut pipeline, DeviceType::System, 0.0, 0.01, 0.1);
-        feed_mic(&mut pipeline, 0.4, 0.01, 1.0);
-        pipeline.feed(DeviceType::Microphone, None);
-
-        let samples = sunk.lock().unwrap();
-        assert!((samples.len() as i64 - 16_000).abs() <= 160, "sink got {} samples, expected ~16000", samples.len());
-        assert!(silent(&samples) <= 160, "{} silent samples, expected none", silent(&samples));
+                let samples = sunk.lock().unwrap();
+                let expected = ((start + 1.0) * 16_000.0) as i64;
+                assert!((samples.len() as i64 - expected).abs() <= 160, "{device_type:?} at {start} s: sink got {} samples, expected ~{expected}", samples.len());
+                let leading = samples.iter().take_while(|x| x.abs() < 1e-3).count() as i64;
+                let expected = (start * 16_000.0) as i64;
+                assert!((leading - expected).abs() <= 160, "{device_type:?} at {start} s: {leading} leading silent samples, expected ~{expected}");
+            }
+        }
     }
 
     fn silent(samples: &[f32]) -> usize {
@@ -1265,14 +1269,18 @@ mod tests {
 
         let (mut pipeline, sunk) = mic_pipeline();
         let mut sent = 0;
+        let mut first = None;
         while let Ok(chunk) = rx.try_recv() {
             sent += chunk.data.len();
+            first.get_or_insert(chunk.timestamp);
             pipeline.feed(DeviceType::Microphone, Some(&chunk));
         }
         pipeline.feed(DeviceType::Microphone, None);
         assert_eq!(sent, 9600, "the paused block must be dropped");
 
+        // The capture's setup before the first block is the channel's leading silence.
+        let lead = (first.unwrap() * 16_000.0).round() as i64;
         let n = sunk.lock().unwrap().len();
-        assert!((n as i64 - sent as i64 / 3).abs() <= 160, "sink got {n} samples for {sent} at 48 kHz");
+        assert!((n as i64 - lead - sent as i64 / 3).abs() <= 160, "sink got {n} samples for {sent} at 48 kHz after {lead} of lead");
     }
 }

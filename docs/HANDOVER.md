@@ -95,12 +95,14 @@ gotchas. Replace it at the end of each phase.
   emits `mic-unavailable` (the "No microphone" toast). A successful switch resets the
   disconnect-fallback budget.
 - **Mic timeline** (`audio/pipeline.rs`): chunks are stamped with the recording time
-  without pauses (they are dropped while paused). The mic channel is padded with
-  silence for a gap > 0.5 s before a chunk (the mic closed for a swap, or a stall), so
-  later "Me" lines keep their place in the live segments and the fine pass; a mic that
-  joins late (the recording started without one) is anchored to the system channel's
-  start, the same way. Each pad logs `Mic gap of …s padded with silence`. The system
-  channel is never padded.
+  without pauses (they are dropped while paused). Both channels start at recording
+  time 0, so mic ms and system ms match in the fine pass: the time before a channel's
+  first chunk (stream setup, or a mic that joins late) is padded with silence and
+  logged once per channel as `Microphone|System channel starts …s into the recording;
+  padded with silence`. Later, the mic channel is padded with silence for a gap > 0.5 s
+  before a chunk (the mic closed for a swap, or a stall), so later "Me" lines keep
+  their place in the live segments and the fine pass; each such pad logs `Mic gap of
+  …s padded with silence`. The system channel is not padded mid-recording.
 - UI: `features/meetings/MicPicker.tsx` (`before`: the saved preference; `during`: the
   open mic, a change switches live and shows the new choice disabled until it settles)
   and `useAudioDevices.ts` (shared with Settings → Recording; reloads when a picker
@@ -174,7 +176,8 @@ Plan: `docs/superpowers/plans/2026-10-30-transcript-corrections.md`; behaviour i
   DB, temp audio writers, the ⌥⌘R shortcut), `temp_audio.rs`
   (`<cache>/recording-tmp/<id>/{mic,system}.f32`, the startup sweep, the legacy
   `~/Movies` cleanup), `queue.rs` (one worker, oldest first, paused while recording),
-  `fine_pass.rs` (diarize system → slices per turn → Whisper → `drop_echo` →
+  `fine_pass.rs` (mic: VAD → in speaker mode only outside the system's speech →
+  Whisper; system: diarize → slices per turn → Whisper; then `drop_echo` →
   `transcript_replace` → delete audio), `diarize/` (pyannote segmentation + WeSpeaker
   embeddings via `ort`, Kaldi fbank in Rust, agglomerative clustering),
   `analysis/` (prompts, GBNF/JSON schema, `run_extraction`, the built-in and Ollama
@@ -295,7 +298,9 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
      otherwise (more means mic clock drift). "Me" lines after a switch sit at the right
      time in the fine transcript.
      Without headphones, the fine transcript has no duplicated lines and "Me" has only
-     what the user said.
+     what the user said. Still without headphones, answer a question at once ("ja, jag tar
+     det") and check it appears as a Me line; under `pnpm tauri:dev` the log shows both
+     channels' start offsets and the Speaker/Headset mode share.
    - **(h) No native controls** (rebuild the release app first): open every dropdown —
      Meetings mic, the recording view's language and mic, Settings, board settings, the
      list's sort and filter (including the date filter), the drawer's and the inbox's
@@ -313,6 +318,9 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
 - The manual check above; the KB-Whisper style is revisited after it.
 - The live transcript still shows the echo as "Me" lines while recording without
   headphones; the fine pass replaces it.
+- Speaker mode is decided once per meeting; a meeting that switches from speakers to a
+  headset (or back) may get the duplicated Me lines back for the speaker part if it is
+  under 60 % of the system speech.
 - The release app writes no log file (`env_logger` to stderr, lost when started from
   Finder), so manual check (g)'s `Mic gap of` grep and the new `Speaker mode` line can
   only be checked under `pnpm tauri:dev`.
@@ -373,10 +381,8 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   - UX: `record()` pushes to the recording view once `start()` resolves, even if the
     user navigated elsewhere meanwhile.
 - Microphone picker follow-ups:
-  - The system channel is never padded (a stalled tap or an output-device switch can
-    still shift it), and the late-mic anchor uses 0 when the mic's first chunk precedes
-    the system's. After Monday: anchor both channels at 0 and pad the system channel's
-    leading gap too.
+  - The system channel is not padded mid-recording (a stalled tap or an output-device
+    switch can still shift it).
   - The recording view's elapsed timer counts wall time including pauses, while live
     line times now exclude pauses (cosmetic; see R5).
   - The cpal enumeration in `switch_mic` blocks while `MIC_SWAP_IN_PROGRESS` is held.

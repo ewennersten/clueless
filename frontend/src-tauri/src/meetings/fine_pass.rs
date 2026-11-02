@@ -26,9 +26,8 @@ const MIN_SLICE_MS: i64 = 300;
 const VAD_REDEMPTION_MS: u32 = 2000;
 /// The mic has speech during at least this share of the system channel's speech time.
 const SPEAKER_MODE_OVERLAP: f64 = 0.6;
-/// System speech regions are widened by this much on both sides before the mic is cut
-/// (echo delay and room tail).
-const ECHO_MARGIN_MS: i64 = 500;
+/// Echo only lags the speakers: system speech is extended this much after each region, never before.
+const ECHO_TAIL_MS: i64 = 500;
 
 pub struct Piece {
     pub start_ms: i64,
@@ -95,9 +94,10 @@ fn merged(regions: &[(i64, i64)]) -> Vec<(i64, i64)> {
     out
 }
 
-/// Without headphones the mic hears the speakers. `Some(share)` when the mic has speech
-/// during at least `SPEAKER_MODE_OVERLAP` of the system channel's speech time.
-fn speaker_mode(mic: &[(i64, i64)], system: &[(i64, i64)]) -> Option<f64> {
+/// The share of the system channel's speech time during which the mic has speech;
+/// without headphones the mic hears the speakers (speaker mode from
+/// `SPEAKER_MODE_OVERLAP`). `None` without system speech.
+fn mic_share(mic: &[(i64, i64)], system: &[(i64, i64)]) -> Option<f64> {
     let (mic, system) = (merged(mic), merged(system));
     let system_ms: i64 = system.iter().map(|r| r.1 - r.0).sum();
     if system_ms == 0 {
@@ -108,16 +108,15 @@ fn speaker_mode(mic: &[(i64, i64)], system: &[(i64, i64)]) -> Option<f64> {
         .iter()
         .flat_map(|m| system.iter().map(move |s| (m.1.min(s.1) - m.0.max(s.0)).max(0)))
         .sum();
-    let share = overlap_ms as f64 / system_ms as f64;
-    (share >= SPEAKER_MODE_OVERLAP).then_some(share)
+    Some(overlap_ms as f64 / system_ms as f64)
 }
 
-/// The mic regions minus the system regions widened by `ECHO_MARGIN_MS`; parts shorter
+/// The mic regions minus the system regions extended by `ECHO_TAIL_MS`; parts shorter
 /// than `MIN_SLICE_MS` are dropped.
 fn gate_mic(mic: &[(i64, i64)], system: &[(i64, i64)]) -> Vec<(i64, i64)> {
     let mut parts = merged(mic);
     for &(from, to) in system {
-        let (from, to) = (from - ECHO_MARGIN_MS, to + ECHO_MARGIN_MS);
+        let to = to + ECHO_TAIL_MS;
         parts = parts
             .into_iter()
             .flat_map(|(start, end)| {
@@ -248,7 +247,7 @@ fn silence_groups(parts: &[(i64, i64)], system: &[(i64, i64)]) -> Vec<Vec<(i64, 
     let mut groups: Vec<Vec<(i64, i64)>> = Vec::new();
     for &part in parts {
         let same_silence = |last: &(i64, i64)| {
-            !system.iter().any(|s| s.0 - ECHO_MARGIN_MS < part.0 && s.1 + ECHO_MARGIN_MS > last.1)
+            !system.iter().any(|s| s.0 < part.0 && s.1 + ECHO_TAIL_MS > last.1)
         };
         match groups.last_mut() {
             Some(group) if group.last().is_some_and(same_silence) => group.push(part),
@@ -288,13 +287,16 @@ pub async fn run(
 ) -> Result<Vec<FineSegment>, String> {
     let mut segments = Vec::new();
     let system = temp_audio::read_channel(dir, Channel::System).map_err(|e| e.to_string())?;
-    let system_regions = system.as_deref().map(|samples| speech_regions(samples).0);
+    let system_regions = system.as_deref().map(speech_regions);
     if let Some(samples) = temp_audio::read_channel(dir, Channel::Mic).map_err(|e| e.to_string())? {
         let (regions, vad_failed) = speech_regions(&samples);
         // A failed VAD made the whole channel one region: that says nothing about overlap.
-        let share = system_regions.as_deref().filter(|_| !vad_failed).and_then(|sys| speaker_mode(&regions, sys));
-        let pieces: Vec<Piece> = match (share, system_regions.as_deref()) {
-            (Some(share), Some(sys)) => {
+        let share = match &system_regions {
+            Some((sys, false)) if !vad_failed => mic_share(&regions, sys),
+            _ => None,
+        };
+        let pieces: Vec<Piece> = match (share, &system_regions) {
+            (Some(share), Some((sys, _))) if share >= SPEAKER_MODE_OVERLAP => {
                 log::info!(
                     "Speaker mode: mic speech overlaps {:.0}% of system speech; the mic is transcribed only where the system channel is silent",
                     share * 100.0
@@ -305,12 +307,17 @@ pub async fn run(
                     .flat_map(|group| speech_pieces(&samples, group, MAX_PIECE_MS))
                     .collect()
             }
-            _ => speech_pieces(&samples, &regions, MAX_PIECE_MS),
+            _ => {
+                if let Some(share) = share {
+                    log::info!("Headset mode: mic speech overlaps {:.0}% of system speech", share * 100.0);
+                }
+                speech_pieces(&samples, &regions, MAX_PIECE_MS)
+            }
         };
         let pieces = pieces.into_iter().map(|p| (p, None)).collect();
         transcribe_pieces(transcriber, meeting, pause, prompt, Channel::Mic, pieces, &mut segments).await?;
     }
-    if let (Some(samples), Some(regions)) = (system, system_regions) {
+    if let (Some(samples), Some((regions, _))) = (system, system_regions) {
         // Diarization is heavy too: a new recording gets the machine first.
         pause.wait().await;
         let speech = speech_pieces(&samples, &regions, MAX_PIECE_MS);
@@ -535,25 +542,27 @@ pub(crate) mod tests {
     #[test]
     fn speaker_mode_needs_the_mic_over_the_system_speech() {
         let system = [(2_000, 8_000), (12_000, 20_000)];
+        let speaker_mode = |mic: &[(i64, i64)]| mic_share(mic, &system).is_some_and(|s| s >= SPEAKER_MODE_OVERLAP);
         // The mic covers most of the system speech: the speakers are heard.
-        assert!(speaker_mode(&[(0, 9_000), (11_000, 21_000)], &system).is_some_and(|share| share > 0.99));
-        assert!(speaker_mode(&[(2_000, 8_000)], &system).is_none()); // 6/14
-        assert!(speaker_mode(&[(2_000, 8_000), (12_000, 17_000)], &system).is_some()); // 11/14
+        assert!(mic_share(&[(0, 9_000), (11_000, 21_000)], &system).is_some_and(|share| share > 0.99));
+        assert!(!speaker_mode(&[(2_000, 8_000)])); // 6/14
+        assert!(speaker_mode(&[(2_000, 8_000), (12_000, 17_000)])); // 11/14
         // A headset: the mic speaks only in the system's silences.
-        assert!(speaker_mode(&[(0, 1_500), (9_000, 11_000), (21_000, 30_000)], &system).is_none());
+        assert_eq!(mic_share(&[(0, 1_500), (9_000, 11_000), (21_000, 30_000)], &system), Some(0.0));
         // Overlapping mic regions are not counted twice.
-        assert!(speaker_mode(&[(2_000, 5_000), (4_000, 6_000)], &system).is_none());
+        assert_eq!(mic_share(&[(2_000, 5_000), (4_000, 6_000)], &system), Some(4.0 / 14.0));
         // No system speech.
-        assert!(speaker_mode(&[(0, 30_000)], &[]).is_none());
-        assert!(speaker_mode(&[], &[]).is_none());
+        assert!(mic_share(&[(0, 30_000)], &[]).is_none());
+        assert!(mic_share(&[], &[]).is_none());
     }
 
     #[test]
     fn the_mic_is_cut_where_the_system_speaks() {
         let system = [(2_000, 8_000), (12_000, 20_000)];
-        assert_eq!(gate_mic(&[(0, 30_000)], &system), vec![(0, 1_500), (8_500, 11_500), (20_500, 30_000)]);
-        // A gap under MIN_SLICE_MS after widening is dropped.
-        assert_eq!(gate_mic(&[(0, 30_000)], &[(2_000, 8_000), (9_100, 20_000)]), vec![(0, 1_500), (20_500, 30_000)]);
+        // The echo tail follows each system region; nothing is cut before it.
+        assert_eq!(gate_mic(&[(0, 30_000)], &system), vec![(0, 2_000), (8_500, 12_000), (20_500, 30_000)]);
+        // A gap under MIN_SLICE_MS after the tail is dropped.
+        assert_eq!(gate_mic(&[(0, 30_000)], &[(2_000, 8_000), (8_700, 20_000)]), vec![(0, 2_000), (20_500, 30_000)]);
         // Mic speech entirely inside system speech: nothing.
         assert!(gate_mic(&[(3_000, 7_000), (13_000, 19_000)], &system).is_empty());
         // Mic speech away from the system is untouched.
@@ -561,7 +570,7 @@ pub(crate) mod tests {
         // Overlapping mic regions are cut as one, so no audio is taken twice.
         assert_eq!(
             gate_mic(&[(0, 5_000), (3_000, 30_000)], &system),
-            vec![(0, 1_500), (8_500, 11_500), (20_500, 30_000)]
+            vec![(0, 2_000), (8_500, 12_000), (20_500, 30_000)]
         );
     }
 
@@ -575,7 +584,7 @@ pub(crate) mod tests {
         // Two parts in one silence make one piece.
         assert_eq!(pieces(&[(0, 1_000), (2_000, 3_000)]), vec![(0, 3_000)]);
         // Parts on either side of the system speech stay apart, however short the gap.
-        assert_eq!(pieces(&[(0, 20_000)]), vec![(0, 4_500), (8_500, 20_000)]);
+        assert_eq!(pieces(&[(0, 20_000)]), vec![(0, 5_000), (8_500, 20_000)]);
         assert_eq!(pieces(&[(0, 4_000), (9_000, 12_000), (13_000, 14_000)]), vec![(0, 4_000), (9_000, 14_000)]);
     }
 

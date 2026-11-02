@@ -256,8 +256,9 @@ or rough.
   "Speaker 1…n" ("Talare 1…n"). No voiceprints are stored across meetings.
 - Without headphones the mic hears the speakers. When the mic has speech during at least
   60 % of the system channel's speech (speaker mode), the fine pass transcribes the mic
-  only where the system channel is silent (with 0.5 s margin), so what the user says over
-  someone else is lost; headphones work best. In both modes a mic line that repeats a
+  only outside the system channel's speech (from where it starts until 0.5 s after it
+  ends), so what the user says over someone else is lost; headphones work best. Speaker
+  mode is decided once per meeting. In both modes a mic line that repeats a
   system line at the same time is dropped, but only for lines of four words or more, so
   short commitments ("jag tar det") survive.
 - **"Who's who?"** sits on top of the meeting page until every system speaker has a
