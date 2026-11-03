@@ -312,7 +312,9 @@ mod tests {
     use crate::meetings::fine_pass::tests::speech;
     use crate::meetings::fine_pass::Piece;
     use async_trait::async_trait;
-    use clueless_core::model::{Channel, CreateMeetingInput, FineSegment, NewSegment, Pass, PersonInput};
+    use clueless_core::model::{
+        Channel, CreateMeetingInput, FineSegment, NewSegment, Pass, PersonInput, UpdateMeetingInput,
+    };
     use std::sync::Mutex;
     use std::time::Duration;
     use temp_audio::ChannelWriter;
@@ -445,12 +447,30 @@ mod tests {
     /// The mic speaks after the system channel is done (a headset), so the fine pass is
     /// not in speaker mode and transcribes both channels.
     fn write_headset_mic(root: &Path, id: &str) {
-        let dir = temp_audio::meeting_dir(root, id).unwrap();
         let mut mic = vec![0.0; 8 * 16_000];
         mic.extend(speech(4.0));
+        write_mic(root, id, &mic);
+    }
+
+    fn write_mic(root: &Path, id: &str, audio: &[f32]) {
+        let dir = temp_audio::meeting_dir(root, id).unwrap();
         let mut writer = ChannelWriter::create(&dir, Channel::Mic).unwrap();
-        writer.write(&mic).unwrap();
+        writer.write(audio).unwrap();
         writer.finish().unwrap();
+    }
+
+    /// A stopped meeting, Hybrid or not, with one live mic segment and `speech(12.0)` on
+    /// the mic only: the link runs through the room equipment.
+    async fn room_meeting(s: &Setup, hybrid: bool) -> String {
+        let input = CreateMeetingInput { title: None, language: "sv".into() };
+        let id = s.store.meeting_create(input).await.unwrap().id;
+        let update = UpdateMeetingInput { hybrid: Some(hybrid), ..Default::default() };
+        s.store.meeting_update(id.clone(), update).await.unwrap();
+        let segment = NewSegment { channel: Channel::Mic, pass: Pass::Live, start_ms: 0, end_ms: 1000, text: "grovt".into() };
+        s.store.segment_append(id.clone(), segment).await.unwrap();
+        s.store.meeting_set_state(id.clone(), MeetingStatus::Waiting, None).await.unwrap();
+        write_mic(&s.root, &id, &speech(12.0));
+        id
     }
 
     fn audio_exists(root: &Path, id: &str) -> bool {
@@ -538,12 +558,56 @@ mod tests {
 
     /// The speakers (ordinals) of the transcript's system segments, in order.
     async fn system_speakers(store: &Store, id: &str) -> Vec<i64> {
+        speakers_of(store, id, Channel::System).await
+    }
+
+    /// The speakers (ordinals) of the transcript's segments on `channel`, in order.
+    async fn speakers_of(store: &Store, id: &str, channel: Channel) -> Vec<i64> {
         let detail = store.meeting_get(id.into()).await.unwrap();
         let ordinal = |speaker_id: &Option<String>| {
             detail.speakers.iter().find(|s| Some(&s.id) == speaker_id.as_ref()).map(|s| s.ordinal)
         };
-        let system = detail.segments.iter().filter(|seg| seg.channel == Channel::System);
-        system.map(|seg| ordinal(&seg.speaker_id).expect("a system speaker")).collect()
+        let segments = detail.segments.iter().filter(|seg| seg.channel == channel);
+        segments.map(|seg| ordinal(&seg.speaker_id).expect("a listed speaker")).collect()
+    }
+
+    /// The ordinals of the mic speakers `detail` lists.
+    async fn listed_mic_speakers(store: &Store, id: &str) -> Vec<i64> {
+        let detail = store.meeting_get(id.into()).await.unwrap();
+        let mut ordinals: Vec<i64> = detail.speakers.iter().filter(|s| s.channel == Channel::Mic).map(|s| s.ordinal).collect();
+        ordinals.sort_unstable();
+        ordinals
+    }
+
+    #[tokio::test]
+    async fn hybrid_meeting_diarizes_the_mic() {
+        let mut s = setup(false).await;
+        s.worker.diarizer = Arc::new(|| Ok(Arc::new(TwoTurns) as Arc<dyn Diarizer>));
+        let (_queue, mut gate) = gate();
+
+        let hybrid = room_meeting(&s, true).await;
+        s.worker.process(Job::Full(hybrid.clone()), &mut gate).await;
+        assert_eq!(s.store.meeting_get(hybrid.clone()).await.unwrap().meeting.transcript, TranscriptQuality::Fine);
+        assert_eq!(speakers_of(&s.store, &hybrid, Channel::Mic).await, vec![1, 2], "two room voices");
+        assert_eq!(listed_mic_speakers(&s.store, &hybrid).await, vec![1, 2], "no ordinal-0 mic speaker");
+
+        // Remote: the mic is not diarized and stays on ordinal 0 (as `speaker: None`).
+        let remote = room_meeting(&s, false).await;
+        s.worker.process(Job::Full(remote.clone()), &mut gate).await;
+        let mic = speakers_of(&s.store, &remote, Channel::Mic).await;
+        assert!(!mic.is_empty() && mic.iter().all(|&o| o == 0), "{mic:?}");
+        assert_eq!(listed_mic_speakers(&s.store, &remote).await, vec![0], "no mic speaker with ordinal ≥ 1");
+    }
+
+    #[tokio::test]
+    async fn hybrid_without_diarizer_is_one_room_voice() {
+        let s = setup(false).await;
+        let id = room_meeting(&s, true).await;
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id.clone()), &mut gate).await;
+
+        let mic = speakers_of(&s.store, &id, Channel::Mic).await;
+        assert!(!mic.is_empty() && mic.iter().all(|&o| o == 1), "{mic:?}");
     }
 
     #[tokio::test]

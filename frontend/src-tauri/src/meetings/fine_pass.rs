@@ -168,11 +168,12 @@ pub fn onnx_diarizer<R: Runtime>(app: AppHandle<R>) -> DiarizerLoader {
     })
 }
 
-/// The speech of the system channel (`speech`, the VAD pieces of `samples`) with a
-/// speaker (1..n) per piece. Pieces are the speech cut at the diarizer's turns. Without a
-/// diarizer, or when it fails or finds nobody, the channel is one speaker, `Talare 1`:
-/// diarization never fails a fine pass.
-async fn system_pieces(
+/// The speech of one channel (`speech`, pieces of `samples`) with a speaker (1..n) per
+/// piece. Pieces are the speech cut at the diarizer's turns over the whole channel.
+/// Without a diarizer, or when it fails or finds nobody, the channel is one speaker
+/// (`Talare 1`, `Rummet 1` on the mic): diarization never fails a fine pass.
+async fn speaker_pieces(
+    channel: Channel,
     samples: Arc<Vec<f32>>,
     speech: Vec<Piece>,
     diarizer: Option<Arc<dyn Diarizer>>,
@@ -185,11 +186,11 @@ async fn system_pieces(
             match tokio::task::spawn_blocking(move || diarizer.diarize(&audio)).await {
                 Ok(Ok(turns)) => turns,
                 Ok(Err(e)) => {
-                    log::warn!("diarization failed ({e}); the system channel is one speaker");
+                    log::warn!("diarization of the {channel:?} channel failed ({e}); it is one speaker");
                     Vec::new()
                 }
                 Err(e) => {
-                    log::warn!("diarization stopped ({e}); the system channel is one speaker");
+                    log::warn!("diarization of the {channel:?} channel stopped ({e}); it is one speaker");
                     Vec::new()
                 }
             }
@@ -269,8 +270,9 @@ pub async fn prompt_for(store: &Store, meeting: &Meeting) -> Option<String> {
     }
 }
 
-/// Fine segments of both channels: the mic as `speaker: None`, the system channel by
-/// diarized speaker, minus mic lines that only repeat what the system channel said.
+/// Fine segments of both channels: the system channel by diarized speaker, the mic by
+/// diarized room voice in a Hybrid meeting and as `speaker: None` otherwise, minus mic
+/// lines that only repeat what the system channel said. One diarizer serves both channels.
 /// Without headphones the mic hears the speakers; when the mic has speech during most of
 /// the system channel's speech (speaker mode) it is transcribed only where the system
 /// channel is silent.
@@ -314,14 +316,25 @@ pub async fn run(
                 speech_pieces(&samples, &regions, MAX_PIECE_MS)
             }
         };
-        let pieces = pieces.into_iter().map(|p| (p, None)).collect();
+        let pieces = if meeting.hybrid {
+            // As before the system channel's diarization.
+            pause.wait().await;
+            speaker_pieces(Channel::Mic, Arc::new(samples), pieces, diarizer.clone())
+                .await
+                .into_iter()
+                .map(|(p, speaker)| (p, Some(speaker)))
+                .collect()
+        } else {
+            // A Remote mic must stay `None`: `replace_transcript` would make `Some(n)` mic speaker n.
+            pieces.into_iter().map(|p| (p, None)).collect()
+        };
         transcribe_pieces(transcriber, meeting, pause, prompt, Channel::Mic, pieces, &mut segments).await?;
     }
     if let (Some(samples), Some((regions, _))) = (system, system_regions) {
         // Diarization is heavy too: a new recording gets the machine first.
         pause.wait().await;
         let speech = speech_pieces(&samples, &regions, MAX_PIECE_MS);
-        let pieces = system_pieces(Arc::new(samples), speech, diarizer)
+        let pieces = speaker_pieces(Channel::System, Arc::new(samples), speech, diarizer)
             .await
             .into_iter()
             .map(|(p, speaker)| (p, Some(speaker)))
@@ -333,18 +346,20 @@ pub async fn run(
     Ok(segments)
 }
 
-/// Renumbers the system speakers 1..n in order of first appearance (by start, then the
-/// existing order), so dropped lines leave no gaps. Mic segments (no speaker) stay as they are.
+/// Renumbers the speakers of each channel 1..n in order of first appearance (by start,
+/// then the existing order), so dropped lines leave no gaps. Segments without a speaker
+/// (a Remote meeting's mic) stay as they are.
 fn renumber_speakers(segments: &mut [FineSegment]) {
     let mut order: Vec<usize> = (0..segments.len()).filter(|&i| segments[i].speaker.is_some()).collect();
     order.sort_by_key(|&i| segments[i].start_ms);
-    let mut seen: Vec<i64> = Vec::new();
+    let mut seen: Vec<(Channel, i64)> = Vec::new();
     for i in order {
         if let Some(old) = segments[i].speaker {
-            let place = seen.iter().position(|&s| s == old).unwrap_or_else(|| {
-                seen.push(old);
-                seen.len() - 1
-            });
+            let key = (segments[i].channel, old);
+            if !seen.contains(&key) {
+                seen.push(key);
+            }
+            let place = seen.iter().filter(|s| s.0 == key.0).position(|&s| s == key).unwrap();
             segments[i].speaker = Some(place as i64 + 1);
         }
     }
@@ -527,7 +542,7 @@ pub(crate) mod tests {
         // Silero hears speech from about 0.45 s to 1.6 s in this signal.
         let audio = Arc::new(speech(12.0));
         let turns = Fixed(Ok(vec![turn(0, 1_000, 1), turn(1_000, 9_000, 2)]));
-        let got = labelled(&system_pieces(audio.clone(), split_speech(&audio, MAX_PIECE_MS), Some(Arc::new(turns))).await);
+        let got = labelled(&speaker_pieces(Channel::System, audio.clone(), split_speech(&audio, MAX_PIECE_MS), Some(Arc::new(turns))).await);
         assert_eq!(got.len(), 2, "{got:?}");
         assert_eq!((got[0].1, got[0].2), (1_000, 1));
         assert_eq!((got[1].0, got[1].2), (1_000, 2));
@@ -536,14 +551,14 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn without_turns_the_system_channel_is_one_speaker() {
         let audio = Arc::new(speech(12.0));
-        let plain = labelled(&system_pieces(audio.clone(), split_speech(&audio, MAX_PIECE_MS), None).await);
+        let plain = labelled(&speaker_pieces(Channel::System, audio.clone(), split_speech(&audio, MAX_PIECE_MS), None).await);
         assert!(!plain.is_empty() && plain.iter().all(|p| p.2 == 1));
         let spans: Vec<_> = split_speech(&audio, MAX_PIECE_MS).iter().map(|p| (p.start_ms, p.end_ms)).collect();
         assert_eq!(plain.iter().map(|p| (p.0, p.1)).collect::<Vec<_>>(), spans);
 
         // A diarizer that fails or hears nobody changes nothing.
         for fixed in [Fixed(Err("model broke".into())), Fixed(Ok(vec![]))] {
-            let got = labelled(&system_pieces(audio.clone(), split_speech(&audio, MAX_PIECE_MS), Some(Arc::new(fixed))).await);
+            let got = labelled(&speaker_pieces(Channel::System, audio.clone(), split_speech(&audio, MAX_PIECE_MS), Some(Arc::new(fixed))).await);
             assert_eq!(got, plain);
         }
     }
@@ -553,7 +568,7 @@ pub(crate) mod tests {
         let audio = Arc::new(speech(12.0));
         // Turns reach past the audio, and one is empty.
         let turns = Fixed(Ok(vec![turn(0, 100_000, 1), turn(50_000, 50_000, 2)]));
-        let got = labelled(&system_pieces(audio.clone(), split_speech(&audio, MAX_PIECE_MS), Some(Arc::new(turns))).await);
+        let got = labelled(&speaker_pieces(Channel::System, audio.clone(), split_speech(&audio, MAX_PIECE_MS), Some(Arc::new(turns))).await);
         assert!(!got.is_empty());
         assert!(got.iter().all(|&(a, b, s)| s == 1 && b > a && b - a <= MAX_PIECE_MS && b <= 12_000));
     }
@@ -627,6 +642,27 @@ pub(crate) mod tests {
         renumber_speakers(&mut segments);
         let speakers: Vec<_> = segments.iter().map(|s| s.speaker).collect();
         assert_eq!(speakers, vec![None, Some(1), Some(2), Some(1), Some(3)]);
+    }
+
+    #[test]
+    fn speakers_are_renumbered_per_channel() {
+        let segment = |channel, speaker, start_ms| FineSegment {
+            channel,
+            speaker,
+            start_ms,
+            end_ms: start_ms + 500,
+            text: "x".into(),
+        };
+        let mut segments = vec![
+            segment(Channel::Mic, Some(3), 0),
+            segment(Channel::System, Some(5), 1_000),
+            segment(Channel::Mic, Some(7), 2_000),
+            segment(Channel::System, Some(2), 3_000),
+            segment(Channel::Mic, None, 4_000),
+        ];
+        renumber_speakers(&mut segments);
+        let speakers: Vec<_> = segments.iter().map(|s| s.speaker).collect();
+        assert_eq!(speakers, vec![Some(1), Some(1), Some(2), Some(2), None]);
     }
 
     #[test]
