@@ -135,8 +135,8 @@ const SAMPLES_PER_MS: f64 = 16.0;
 const HOP: usize = WINDOW / 2;
 /// A local speaker needs this much speech in a window to get an embedding.
 const MIN_SPEECH_SAMPLES: usize = 16_000;
-/// Cosine distance below which clusters merge: pyannote's tuned value for this model pair
-/// (raised from 0.6 after the first real meeting).
+/// Cosine distance (average linkage) below which clusters merge; raised from 0.6 after
+/// the first real meeting split ~6 people into 30. Tuned in manual check (c).
 const THRESHOLD: f32 = 0.7;
 const MIN_GAP_MS: i64 = 500;
 

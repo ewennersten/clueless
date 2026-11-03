@@ -280,10 +280,11 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
      `CLUELESS_PIANISSIMO_DIR=<models>/parakeet/pianissimo-sv-int8 CLUELESS_SV_AUDIO=clip.wav cargo test -p clueless --lib pianissimo_loads_and_transcribes -- --ignored --nocapture`,
      then the same with `parakeet-tdt-0.6b-v3-int8`. Compare by eye.
    - **(c) Diarization:** "Who's who?" shows as many speakers as there were people on
-     the other end. Too many → raise `THRESHOLD` (cosine distance, now 0.7, pyannote's
-     value) in `frontend/src-tauri/src/meetings/diarize/mod.rs`; people merged → lower
-     it. Clusters under 3 window embeddings join the nearest speaker. The same WAV clips work with `diarize_smoke` (see its doc comment) to try
-     values without a new meeting.
+     the other end. Too many → raise `THRESHOLD` (cosine distance with average linkage,
+     now 0.7; 0.6 split the 2026-11-02 meeting's ~6 people into 30) in
+     `frontend/src-tauri/src/meetings/diarize/mod.rs`; people merged → lower it.
+     Clusters under 3 window embeddings join the nearest speaker. The same WAV clips
+     work with `diarize_smoke` (see its doc comment) to try values without a new meeting.
    - **(d) "Who's who?"** takes at most about 2 minutes.
    - **(e) Suggestions:** go through the inbox. **Any suggestion, decision or question
      that nobody said or wrote is a bug** — report it with its quote. Missed ones are
