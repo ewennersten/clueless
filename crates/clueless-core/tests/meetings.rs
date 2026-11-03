@@ -376,6 +376,51 @@ async fn assign_sets_person_and_lines_are_longest() {
     assert_eq!(err.code(), "not_found");
 }
 
+/// The lines the single system speaker of a fresh fine pass gets.
+async fn lines_of(texts: &[&str]) -> Vec<String> {
+    let s = store().await;
+    let m = new_meeting(&s, None).await;
+    let segments = texts
+        .iter()
+        .enumerate()
+        .map(|(i, t)| fine(Channel::System, Some(1), i as i64 * 1000, t))
+        .collect();
+    s.transcript_replace(m.id.clone(), segments).await.unwrap();
+    let d = s.meeting_get(m.id).await.unwrap();
+    d.speakers
+        .into_iter()
+        .find(|x| x.channel == Channel::System)
+        .unwrap()
+        .lines
+}
+
+#[tokio::test]
+async fn lines_fall_back_to_short_ones_longest_first() {
+    assert_eq!(
+        lines_of(&["ja", "precis så", "okej då", "nej"]).await,
+        ["precis så", "okej då", "nej"]
+    );
+}
+
+#[tokio::test]
+async fn long_line_beats_short_ones_and_short_fill_up() {
+    assert_eq!(
+        lines_of(&["en riktigt lång mening här", "hej då", "tack"]).await,
+        ["en riktigt lång mening här", "hej då", "tack"]
+    );
+    // A four-word line wins over a longer line of fewer words.
+    assert_eq!(
+        lines_of(&["fantastiskt", "a b c d"]).await,
+        ["a b c d", "fantastiskt"]
+    );
+}
+
+#[tokio::test]
+async fn lines_without_letters_or_digits_never_count() {
+    assert!(lines_of(&["."]).await.is_empty());
+    assert_eq!(lines_of(&[". . . .", "…", "ok"]).await, ["ok"]);
+}
+
 #[tokio::test]
 async fn assigning_last_speaker_marks_done() {
     let s = store().await;

@@ -179,6 +179,44 @@ test('creates a new person from the picker', async ({ page }) => {
   await expect(lines(page).nth(10)).toContainText('Sofia Berg');
 });
 
+test('a long Who is who list scrolls inside its box and leaves the analysis in view', async ({ page }) => {
+  await openMeeting(page, 'first');
+  // Add 12 more unnamed speakers to the meeting; the last one only said ".".
+  await page.evaluate(() => {
+    type Db = { meetings: { id: string; title: string }[]; meetingSpeakers: object[]; segments: object[] };
+    const key = 'clueless.mock.v1';
+    const db = JSON.parse(window.localStorage.getItem(key)!) as Db;
+    const meetingId = db.meetings.find((m) => m.title === 'Veckomöte produkt')!.id;
+    for (let ordinal = 3; ordinal <= 14; ordinal++) {
+      const speakerId = crypto.randomUUID();
+      db.meetingSpeakers.push({ id: speakerId, meetingId, channel: 'system', ordinal, personId: null, lines: [] });
+      db.segments.push({
+        id: crypto.randomUUID(),
+        meetingId,
+        speakerId,
+        channel: 'system',
+        pass: 'fine',
+        startMs: ordinal * 100_000,
+        endMs: ordinal * 100_000 + 3000,
+        text: ordinal === 14 ? '.' : `jag är talare nummer ${ordinal} i samtalet`,
+      });
+    }
+    window.localStorage.setItem(key, JSON.stringify(db));
+  });
+  await page.reload();
+
+  const box = whoIsWho(page);
+  await expect(box).toContainText('Speaker 14');
+  await expect(box.getByText('No lines')).toHaveCount(1);
+  await expect(box.getByRole('button', { name: 'Skip' })).toBeVisible();
+
+  const list = box.getByRole('list');
+  expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  expect(await list.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(0.4 * 900 + 1);
+  // The analysis below the box is still on screen.
+  await expect(page.getByRole('heading', { name: 'Summary' })).toBeInViewport();
+});
+
 test('a rough meeting has no Who is who box', async ({ page }) => {
   await openMeeting(page, 'last');
   await expect(lines(page)).toHaveCount(5);

@@ -373,6 +373,7 @@
       "title": "Vem är vem?",
       "hint": "Namnge de andra i samtalet utifrån vad de sa.",
       "quote": "”{{text}}”",
+      "noLines": "Inga repliker",
       "skip": "Hoppa över",
       "pick": "Välj person…",
       "pickFor": "Person för {{speaker}}",

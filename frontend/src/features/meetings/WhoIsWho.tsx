@@ -62,7 +62,9 @@ function SpeakerRow({ speaker, people }: { speaker: MeetingSpeaker; people: Pers
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-surface-3 px-[7px] text-[11px] font-[650]">{label}</span>
       <span className="min-w-[12rem] flex-1 italic text-fg-muted">
-        {speaker.lines.map((line) => t('meetings.whoIsWho.quote', { text: line })).join(' · ')}
+        {speaker.lines.length > 0
+          ? speaker.lines.map((line) => t('meetings.whoIsWho.quote', { text: line })).join(' · ')
+          : t('meetings.whoIsWho.noLines')}
       </span>
       {creating ? (
         <form
@@ -145,7 +147,7 @@ export function WhoIsWho({ meeting, speakers, people }: { meeting: Meeting; spea
           {t('meetings.whoIsWho.skip')}
         </Button>
       </div>
-      <ul className="flex flex-col gap-2">
+      <ul className="flex max-h-[40vh] flex-col gap-2 overflow-y-auto">
         {speakers
           .filter((s) => s.channel === 'system')
           .map((s) => (

@@ -69,15 +69,22 @@ pub(crate) async fn transcript_text(
     Ok(texts.join("\n"))
 }
 
-/// Up to three of the speaker's longest segments with at least four words.
+/// Up to three of the speaker's longest segments, those with at least four words first;
+/// shorter ones only fill up what is left. A segment without a letter or digit ("." or
+/// "…") never counts.
 fn lines_for(speaker_id: &str, segments: &[Segment]) -> Vec<String> {
     let mut lines: Vec<&str> = segments
         .iter()
         .filter(|s| s.speaker_id.as_deref() == Some(speaker_id))
         .map(|s| s.text.trim())
-        .filter(|t| t.split_whitespace().count() >= 4)
+        .filter(|t| t.chars().any(char::is_alphanumeric))
         .collect();
-    lines.sort_by_key(|t| std::cmp::Reverse(t.chars().count()));
+    lines.sort_by_key(|t| {
+        (
+            t.split_whitespace().count() < 4,
+            std::cmp::Reverse(t.chars().count()),
+        )
+    });
     lines.into_iter().take(3).map(String::from).collect()
 }
 

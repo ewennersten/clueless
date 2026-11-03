@@ -979,13 +979,17 @@ export class Engine {
       .map(({ segment }) => segment);
   }
 
-  /** Up to three of the speaker's longest segments with at least four words. */
+  /**
+   * Up to three of the speaker's longest segments, those with at least four words first;
+   * shorter ones only fill up what is left. A segment without a letter or digit never counts.
+   */
   speakerLines(speakerId: string, segments: Wire<Segment>[]): string[] {
+    const short = (t: string) => t.split(/\s+/).filter(Boolean).length < 4;
     return segments
       .filter((s) => s.speakerId === speakerId)
       .map((s) => s.text.trim())
-      .filter((t) => t.split(/\s+/).filter(Boolean).length >= 4)
-      .sort((a, b) => [...b].length - [...a].length)
+      .filter((t) => /[\p{L}\p{N}]/u.test(t))
+      .sort((a, b) => Number(short(a)) - Number(short(b)) || [...b].length - [...a].length)
       .slice(0, 3);
   }
 

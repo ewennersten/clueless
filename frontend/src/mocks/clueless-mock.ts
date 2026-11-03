@@ -376,7 +376,9 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   check(c.meetings_search({ query: 'exporten', limit: null })[0]?.title === 'Veckomöte', 'search covers the notes');
   check(c.meetings_search({ query: 'offert grov', limit: null }).length === 0, 'search needs every word in one row');
   check(c.meetings_search({ query: '  ', limit: null }).length === 0, 'a blank query finds nothing');
-  check(m.speakers[1].lines.join() === 'Offerten skickas på fredag' && m.speakers[0].lines.length === 0, 'speakers carry their lines of four words or more');
+  check(m.speakers[1].lines.join() === 'Offerten skickas på fredag' && m.speakers[0].lines.join() === 'Hej allihop', 'speakers carry their longest lines, short ones only fill up');
+  const said = (text: string) => ({ id: 'x', meetingId: 'm', speakerId: 's', channel: 'system' as const, pass: 'fine' as const, startMs: 0, endMs: 1, text });
+  check(e.speakerLines('s', [said('.'), said('ja')]).join() === 'ja', 'a line without letters or digits never counts');
   expectCode(() => c.speaker_assign({ id: m.speakers[0].id, personId: null }), 'invalid_speaker');
   expectCode(() => c.speaker_assign({ id: m.speakers[1].id, personId: 'missing' }), 'not_found');
   check(!m.meeting.speakersDone, 'Who is who is open until the speakers are named');

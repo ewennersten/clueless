@@ -373,6 +373,7 @@
       "title": "Who's who?",
       "hint": "Name the people on the call from what they said.",
       "quote": "“{{text}}”",
+      "noLines": "No lines",
       "skip": "Skip",
       "pick": "Choose person…",
       "pickFor": "Person for {{speaker}}",
