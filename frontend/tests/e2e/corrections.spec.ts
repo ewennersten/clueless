@@ -175,17 +175,37 @@ test('the replace bar needs a different replacement, and Escape closes it', asyn
   await expect(go).toBeDisabled();
   await field.fill('  ');
   await expect(go).toBeDisabled();
-  await field.fill('skåne');
+  await field.fill(' Skåne ');
   await expect(go).toBeDisabled();
+  // Only the case differs: that is a real fix.
+  await field.fill('skåne');
+  await expect(go).toBeEnabled();
   await field.fill('Blekinge');
   await expect(go).toBeEnabled();
-  // No line matches: nothing to replace.
-  await page.getByRole('searchbox', { name: 'Filter transcript' }).fill('Nowhere');
+  // No line's text matches: nothing to replace.
+  const filter = page.getByRole('searchbox', { name: 'Filter transcript' });
+  await filter.fill('Nowhere');
+  await expect(go).toBeDisabled();
+  // A speaker's name shows the line but is not text to replace.
+  await filter.fill('Lindqvist');
+  await expect(lines(page).first()).toBeVisible();
   await expect(go).toBeDisabled();
   await field.press('Escape');
   await expect(field).toHaveCount(0);
   await expect(toggle).toBeFocused();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Enter in the replacement field replaces, and a case-only fix rewrites the lines', async ({ page }) => {
+  await openWeekly(page);
+  await page.getByRole('searchbox', { name: 'Filter transcript' }).fill('skåne');
+  await page.getByRole('button', { name: 'Replace…' }).click();
+  const field = page.getByRole('textbox', { name: 'Replace with' });
+  await field.fill('SKÅNE');
+  await field.press('Enter');
+  await expect(page.getByText('Replaced in 3 lines')).toBeVisible();
+  await expect(lines(page).filter({ hasText: /SKÅNE/ })).toHaveCount(3);
+  await expect(lines(page).filter({ hasText: /Skåne/ })).toHaveCount(0);
 });
 
 test('a double click on Replace all runs it once', async ({ page }) => {

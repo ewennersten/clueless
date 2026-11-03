@@ -4,7 +4,8 @@
  * The searchable transcript: "mm:ss Name text" rows and a filter field. `scrollTo(startMs)`
  * (ref) or the `highlight` prop scrolls to the line that contains that moment and marks it
  * for a moment. With `editableIn`, a line's text can be corrected in place (click it, or its
- * edit button): Enter or blur saves, Shift+Enter is a new line, Escape cancels.
+ * edit button): Enter or blur saves, Shift+Enter is a new line, Escape cancels. Also with
+ * `editableIn`, the "Replace…" bar under the filter replaces the filtered word in every line.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -135,7 +136,12 @@ export const Transcript = forwardRef<
   const [busy, setBusy] = useState(false); // a second click while the replace is in flight would run it again
   const toggleRef = useRef<HTMLButtonElement>(null);
   const to = replacement.trim();
-  const canReplace = !!editableIn && !!term && !!to && needle !== to.toLowerCase() && shown.length > 0 && !busy;
+  // Exactly equal does nothing; a case-only fix ("sap" → "SAP") is a real change. Only a line's text counts, not a speaker's name.
+  const canReplace = !!editableIn && !!term && !!to && term !== to && segments.some((s) => s.text.toLowerCase().includes(needle)) && !busy;
+  // The meeting went back to processing: don't reopen the bar (and steal focus) when it is ready again.
+  useEffect(() => {
+    if (!editableIn) setReplaceOpen(false);
+  }, [editableIn]);
   const closeReplace = () => {
     setReplaceOpen(false);
     toggleRef.current?.focus();
@@ -218,6 +224,9 @@ export const Transcript = forwardRef<
             className="min-w-0 flex-1"
             value={replacement}
             onChange={(e) => setReplacement(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) void replaceAll();
+            }}
           />
           <label className="flex items-center gap-2">
             <Checkbox checked={addWord} onCheckedChange={setAddWord} />

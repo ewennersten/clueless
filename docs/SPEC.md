@@ -311,7 +311,10 @@ or rough.
   starts by itself. **Undo is toast-only** (it also reverts a word-list addition made
   with "replace everywhere"); it brings back the earlier banner state only if nothing
   changed the meeting since (another correction, a re-run), otherwise the banner stays.
-  "Done" alone has no undo, so remove the word in Settings.
+  "Done" alone has no undo, so remove the word in Settings. The transcript's filter also
+  has a **Replace bar** ("Replace…", same ready-only rule) that replaces the filtered
+  word everywhere (whole words, case-insensitive, same case rules, with undo and an
+  optional word-list addition).
 - **Word list** (Settings → Word list): one global list of names and terms. It is given
   to the fine pass as Whisper's initial prompt, **word list first, then the names from
   People** (Me's name only once renamed from the seed "Me"; aliases always), capped at
