@@ -8,7 +8,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 
 import type { Meeting } from '@/bindings/Meeting';
 import type { MeetingDetail } from '@/bindings/MeetingDetail';
@@ -42,13 +42,15 @@ function EditableTitle({ meeting }: { meeting: Meeting }) {
     return (
       <button
         type="button"
-        className="max-w-full truncate rounded-md text-left hover:bg-surface-2"
+        title={t('meetings.page.rename')}
+        className="group inline-flex max-w-full items-center gap-1.5 rounded-md text-left hover:bg-surface-2"
         onClick={() => {
           settled.current = false;
           setDraft(meeting.title ?? '');
         }}
       >
-        {title}
+        <span className="truncate">{title}</span>
+        <Pencil aria-hidden className="h-3.5 w-3.5 shrink-0 text-fg-subtle group-hover:text-fg-muted group-focus-visible:text-fg-muted" strokeWidth={1.75} />
       </button>
     );
   }

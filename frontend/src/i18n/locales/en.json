@@ -321,6 +321,7 @@
     },
     "page": {
       "title": "Title",
+      "rename": "Rename",
       "deleteMeeting": "Delete meeting",
       "deleteTitle": "Delete the meeting?",
       "deleteBody": "The transcript, notes and speakers are deleted. Tasks you have accepted are kept.",

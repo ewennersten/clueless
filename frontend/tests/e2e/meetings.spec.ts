@@ -75,6 +75,7 @@ test('renames and deletes a meeting', async ({ page }) => {
   await expect(page.getByText('48 min')).toBeVisible();
 
   // Esc cancels, Enter saves.
+  await expect(heading.getByRole('button')).toHaveAttribute('title', 'Rename');
   await heading.getByRole('button').click();
   await page.getByRole('textbox', { name: 'Title' }).fill('Nope');
   await page.keyboard.press('Escape');

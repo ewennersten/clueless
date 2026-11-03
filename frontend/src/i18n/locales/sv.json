@@ -321,6 +321,7 @@
     },
     "page": {
       "title": "Titel",
+      "rename": "Byt namn",
       "deleteMeeting": "Radera mötet",
       "deleteTitle": "Radera mötet?",
       "deleteBody": "Transkript, anteckningar och talare raderas. Uppgifter du har godtagit finns kvar.",
