@@ -21,10 +21,13 @@ import { speakerLabel } from './format';
 
 const NEW_PERSON = '__new__';
 
-/** Everyone to name: room voices first, then the call; not the user's own mic in a Remote meeting. */
+/**
+ * Everyone to name: room voices first, then the call. Never the mic's ordinal 0: the user in a Remote meeting,
+ * the room speech outside every voice ("Room") in a Hybrid one.
+ */
 function listed(meeting: Meeting, speakers: MeetingSpeaker[]): MeetingSpeaker[] {
   return speakers
-    .filter((s) => meeting.hybrid || s.channel === 'system')
+    .filter((s) => s.channel === 'system' || (meeting.hybrid && s.ordinal > 0))
     .sort((a, b) => Number(b.channel === 'mic') - Number(a.channel === 'mic') || a.ordinal - b.ordinal);
 }
 
@@ -149,7 +152,7 @@ export function WhoIsWho({ meeting, speakers, people }: { meeting: Meeting; spea
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="font-semibold">{t('meetings.whoIsWho.title')}</p>
-          <p className="text-fg-subtle">{t('meetings.whoIsWho.hint')}</p>
+          <p className="text-fg-subtle">{t(meeting.hybrid ? 'meetings.whoIsWho.hintHybrid' : 'meetings.whoIsWho.hint')}</p>
         </div>
         <Button size="sm" variant="ghost" onClick={() => void mutate(() => clueless.meetings.update(meeting.id, { speakersDone: true }))}>
           {t('meetings.whoIsWho.skip')}

@@ -716,3 +716,46 @@ async fn room_voice_can_be_named_me_and_fills_suggestions() {
         .unwrap();
     assert!(s.meeting_get(m.id).await.unwrap().meeting.speakers_done);
 }
+
+#[tokio::test]
+async fn hybrid_leftover_room_speech_is_never_named_and_never_blocks_done() {
+    let s = store().await;
+    let anna = person(&s, "Anna").await;
+    let m = new_meeting(&s, None).await;
+    set_hybrid(&s, &m.id, true).await.unwrap();
+    s.transcript_replace(
+        m.id.clone(),
+        vec![
+            fine(Channel::Mic, Some(1), 0, "hej allihopa"),
+            fine(Channel::Mic, None, 1000, "jag tar det"),
+            fine(Channel::System, Some(1), 2000, "hallå"),
+        ],
+    )
+    .await
+    .unwrap();
+    let d = s.meeting_get(m.id.clone()).await.unwrap();
+    let voice = |ch: Channel, n: i64| {
+        d.speakers
+            .iter()
+            .find(|x| x.channel == ch && x.ordinal == n)
+            .unwrap()
+            .id
+            .clone()
+    };
+    // The leftover lines sit on the mic's ordinal 0, without a person ("Rummet").
+    assert_eq!(mic_person(&s, &m.id).await, None);
+    let err = s
+        .speaker_assign(voice(Channel::Mic, 0), Some(anna.id.clone()))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid_speaker");
+    assert_eq!(mic_person(&s, &m.id).await, None);
+
+    s.speaker_assign(voice(Channel::Mic, 1), Some(anna.id.clone()))
+        .await
+        .unwrap();
+    s.speaker_assign(voice(Channel::System, 1), Some(anna.id))
+        .await
+        .unwrap();
+    assert!(s.meeting_get(m.id).await.unwrap().meeting.speakers_done);
+}

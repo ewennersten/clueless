@@ -112,7 +112,9 @@ export const Transcript = forwardRef<
     const map = new Map<string, string>();
     for (const s of speakers) {
       const person = people.find((p) => p.id === s.personId);
-      map.set(s.id, speakerLabel(t, s, person ? personName(person, t('people.me')) : undefined));
+      // Only a Remote meeting's live mic has a person: it is Me while People load (or if they fail).
+      const me = s.personId && s.channel === 'mic' && s.ordinal === 0 ? t('people.me') : undefined;
+      map.set(s.id, speakerLabel(t, s, person ? personName(person, t('people.me')) : me));
     }
     return map;
   }, [speakers, people, t]);

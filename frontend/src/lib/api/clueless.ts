@@ -285,7 +285,10 @@ export const clueless = {
     list: () => call('meetings_list', {}),
     get: (id: string) => call('meeting_get', { id }),
     update: (id: string, input: UpdateMeetingInput) => call('meeting_update', { id, input }),
-    /** Name a system speaker (`null` clears). Errors: `not_found`, `invalid_speaker` (the microphone). */
+    /**
+     * Name a system speaker, or a room voice (mic 1..n) of a Hybrid meeting (`null` clears). Errors: `not_found`,
+     * `invalid_speaker` (the mic of a Remote meeting, or the mic's ordinal 0).
+     */
     assignSpeaker: (id: string, personId: string | null) => call('speaker_assign', { id, personId }),
     remove: (id: string) => call('meeting_delete', { id }),
     search: (query: string, limit: number | null = null) => call('meetings_search', { query, limit }),

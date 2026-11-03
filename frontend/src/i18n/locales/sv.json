@@ -380,6 +380,7 @@
     "whoIsWho": {
       "title": "Vem är vem?",
       "hint": "Namnge de andra i samtalet utifrån vad de sa.",
+      "hintHybrid": "Namnge rösterna utifrån vad de sa. Välj Jag för din egen röst i rummet.",
       "quote": "”{{text}}”",
       "noLines": "Inga repliker",
       "skip": "Hoppa över",

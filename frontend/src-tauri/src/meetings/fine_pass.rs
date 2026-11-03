@@ -169,15 +169,15 @@ pub fn onnx_diarizer<R: Runtime>(app: AppHandle<R>) -> DiarizerLoader {
 }
 
 /// The speech of one channel (`speech`, pieces of `samples`) with a speaker (1..n) per
-/// piece. Pieces are the speech cut at the diarizer's turns over the whole channel.
-/// Without a diarizer, or when it fails or finds nobody, the channel is one speaker
+/// piece. Pieces are the speech cut at the diarizer's turns over the whole channel; on the
+/// mic, speech outside every turn is kept without a speaker. Without a diarizer, or when it fails or finds nobody, the channel is one speaker
 /// (`Talare 1`, `Rummet 1` on the mic): diarization never fails a fine pass.
 async fn speaker_pieces(
     channel: Channel,
     samples: Arc<Vec<f32>>,
     speech: Vec<Piece>,
     diarizer: Option<Arc<dyn Diarizer>>,
-) -> Vec<(Piece, i64)> {
+) -> Vec<(Piece, Option<i64>)> {
     let turns = match diarizer {
         None => Vec::new(),
         Some(diarizer) => {
@@ -197,9 +197,45 @@ async fn speaker_pieces(
         }
     };
     if turns.is_empty() {
-        return speech.into_iter().map(|piece| (piece, 1)).collect();
+        return speech.into_iter().map(|piece| (piece, Some(1))).collect();
     }
-    cut_at_turns(&speech, &turns)
+    let mut pieces: Vec<(Piece, Option<i64>)> =
+        cut_at_turns(&speech, &turns).into_iter().map(|(p, speaker)| (p, Some(speaker))).collect();
+    if channel == Channel::Mic {
+        // Only a Hybrid mic is diarized. The diarizer drops voices with little speech, so a
+        // short "jag tar det" would be lost: it stays as `None`, the mic's ordinal 0 ("Rummet").
+        pieces.extend(uncovered(&speech, &turns).into_iter().map(|p| (p, None)));
+        pieces.sort_by_key(|(p, _)| p.start_ms);
+    }
+    pieces
+}
+
+/// `start_ms..end_ms` of `piece`, which must lie inside it.
+fn slice(piece: &Piece, start_ms: i64, end_ms: i64) -> Piece {
+    let from = ((start_ms - piece.start_ms) * SAMPLES_PER_MS) as usize;
+    let to = ((end_ms - piece.start_ms) * SAMPLES_PER_MS) as usize;
+    Piece { start_ms, end_ms, samples: piece.samples[from..to].to_vec() }
+}
+
+/// The parts of each speech piece that no turn covers, at least `MIN_SLICE_MS` long.
+fn uncovered(speech: &[Piece], turns: &[Turn]) -> Vec<Piece> {
+    let covered = merged(&turns.iter().map(|t| (t.start_ms, t.end_ms)).collect::<Vec<_>>());
+    let mut parts = Vec::new();
+    for piece in speech {
+        let mut at = piece.start_ms;
+        for &(from, to) in covered.iter().filter(|c| c.1 > piece.start_ms && c.0 < piece.end_ms) {
+            if from > at {
+                parts.push((piece, at, from));
+            }
+            at = at.max(to);
+        }
+        parts.push((piece, at, piece.end_ms));
+    }
+    parts
+        .into_iter()
+        .filter(|&(_, start, end)| end - start >= MIN_SLICE_MS)
+        .map(|(piece, start, end)| slice(piece, start, end))
+        .collect()
 }
 
 /// The part of each speech piece inside each turn, labelled with the turn's speaker.
@@ -214,10 +250,7 @@ fn cut_at_turns(speech: &[Piece], turns: &[Turn]) -> Vec<(Piece, i64)> {
             let start = turn.start_ms.max(piece.start_ms);
             let end = turn.end_ms.min(piece.end_ms);
             if end > start {
-                let from = ((start - piece.start_ms) * SAMPLES_PER_MS) as usize;
-                let to = ((end - piece.start_ms) * SAMPLES_PER_MS) as usize;
-                let samples = piece.samples[from..to].to_vec();
-                pieces.push((Piece { start_ms: start, end_ms: end, samples }, i64::from(turn.speaker)));
+                pieces.push((slice(piece, start, end), i64::from(turn.speaker)));
             }
         }
     }
@@ -271,7 +304,8 @@ pub async fn prompt_for(store: &Store, meeting: &Meeting) -> Option<String> {
 }
 
 /// Fine segments of both channels: the system channel by diarized speaker, the mic by
-/// diarized room voice in a Hybrid meeting and as `speaker: None` otherwise, minus mic
+/// diarized room voice in a Hybrid meeting (speech outside every voice as `speaker: None`)
+/// and as `speaker: None` otherwise, minus mic
 /// lines that only repeat what the system channel said. One diarizer serves both channels.
 /// Without headphones the mic hears the speakers; when the mic has speech during most of
 /// the system channel's speech (speaker mode) it is transcribed only where the system
@@ -319,11 +353,7 @@ pub async fn run(
         let pieces = if meeting.hybrid {
             // As before the system channel's diarization.
             pause.wait().await;
-            speaker_pieces(Channel::Mic, Arc::new(samples), pieces, diarizer.clone())
-                .await
-                .into_iter()
-                .map(|(p, speaker)| (p, Some(speaker)))
-                .collect()
+            speaker_pieces(Channel::Mic, Arc::new(samples), pieces, diarizer.clone()).await
         } else {
             // A Remote mic must stay `None`: `replace_transcript` would make `Some(n)` mic speaker n.
             pieces.into_iter().map(|p| (p, None)).collect()
@@ -334,11 +364,7 @@ pub async fn run(
         // Diarization is heavy too: a new recording gets the machine first.
         pause.wait().await;
         let speech = speech_pieces(&samples, &regions, MAX_PIECE_MS);
-        let pieces = speaker_pieces(Channel::System, Arc::new(samples), speech, diarizer)
-            .await
-            .into_iter()
-            .map(|(p, speaker)| (p, Some(speaker)))
-            .collect();
+        let pieces = speaker_pieces(Channel::System, Arc::new(samples), speech, diarizer).await;
         transcribe_pieces(transcriber, meeting, pause, prompt, Channel::System, pieces, &mut segments).await?;
     }
     let mut segments = drop_echo(segments);
@@ -487,7 +513,7 @@ pub(crate) mod tests {
         Turn { start_ms, end_ms, speaker }
     }
 
-    fn labelled(pieces: &[(Piece, i64)]) -> Vec<(i64, i64, i64)> {
+    fn labelled<S: Copy>(pieces: &[(Piece, S)]) -> Vec<(i64, i64, S)> {
         pieces.iter().map(|(p, speaker)| (p.start_ms, p.end_ms, *speaker)).collect()
     }
 
@@ -544,15 +570,33 @@ pub(crate) mod tests {
         let turns = Fixed(Ok(vec![turn(0, 1_000, 1), turn(1_000, 9_000, 2)]));
         let got = labelled(&speaker_pieces(Channel::System, audio.clone(), split_speech(&audio, MAX_PIECE_MS), Some(Arc::new(turns))).await);
         assert_eq!(got.len(), 2, "{got:?}");
-        assert_eq!((got[0].1, got[0].2), (1_000, 1));
-        assert_eq!((got[1].0, got[1].2), (1_000, 2));
+        assert_eq!((got[0].1, got[0].2), (1_000, Some(1)));
+        assert_eq!((got[1].0, got[1].2), (1_000, Some(2)));
+    }
+
+    #[tokio::test]
+    async fn hybrid_mic_keeps_speech_outside_every_turn_without_a_speaker() {
+        let audio = Arc::new(vec![0.0; 2_000 * SAMPLES_PER_MS as usize]);
+        let speech = || vec![Piece { start_ms: 0, end_ms: 2_000, samples: audio.to_vec() }];
+        let diarizer = || Some(Arc::new(Fixed(Ok(vec![turn(0, 800, 1)]))) as Arc<dyn Diarizer>);
+        // The mic (only diarized in a Hybrid meeting) keeps what the diarizer left out.
+        let mic = speaker_pieces(Channel::Mic, audio.clone(), speech(), diarizer()).await;
+        assert_eq!(labelled(&mic), vec![(0, 800, Some(1)), (800, 2_000, None)]);
+        assert_eq!(mic[1].0.samples.len(), 1_200 * SAMPLES_PER_MS as usize);
+        // The system channel drops it, as before.
+        let system = speaker_pieces(Channel::System, audio.clone(), speech(), diarizer()).await;
+        assert_eq!(labelled(&system), vec![(0, 800, Some(1))]);
+        // A remainder under MIN_SLICE_MS is a seam, not speech.
+        let short = vec![Piece { start_ms: 0, end_ms: 1_000, samples: audio[..1_000 * 16].to_vec() }];
+        let mic = speaker_pieces(Channel::Mic, audio.clone(), short, diarizer()).await;
+        assert_eq!(labelled(&mic), vec![(0, 800, Some(1))]);
     }
 
     #[tokio::test]
     async fn without_turns_the_system_channel_is_one_speaker() {
         let audio = Arc::new(speech(12.0));
         let plain = labelled(&speaker_pieces(Channel::System, audio.clone(), split_speech(&audio, MAX_PIECE_MS), None).await);
-        assert!(!plain.is_empty() && plain.iter().all(|p| p.2 == 1));
+        assert!(!plain.is_empty() && plain.iter().all(|p| p.2 == Some(1)));
         let spans: Vec<_> = split_speech(&audio, MAX_PIECE_MS).iter().map(|p| (p.start_ms, p.end_ms)).collect();
         assert_eq!(plain.iter().map(|p| (p.0, p.1)).collect::<Vec<_>>(), spans);
 
@@ -570,7 +614,7 @@ pub(crate) mod tests {
         let turns = Fixed(Ok(vec![turn(0, 100_000, 1), turn(50_000, 50_000, 2)]));
         let got = labelled(&speaker_pieces(Channel::System, audio.clone(), split_speech(&audio, MAX_PIECE_MS), Some(Arc::new(turns))).await);
         assert!(!got.is_empty());
-        assert!(got.iter().all(|&(a, b, s)| s == 1 && b > a && b - a <= MAX_PIECE_MS && b <= 12_000));
+        assert!(got.iter().all(|&(a, b, s)| s == Some(1) && b > a && b - a <= MAX_PIECE_MS && b <= 12_000));
     }
 
     #[test]

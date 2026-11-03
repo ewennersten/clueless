@@ -241,13 +241,26 @@ test('hybrid meeting names room voices', async ({ page }) => {
   await expect(rowsIn.nth(0)).toContainText('Room 1');
   await expect(rowsIn.nth(1)).toContainText('Room 2');
   await expect(rowsIn.nth(2)).toContainText('Speaker 1');
+  await expect(box).toContainText('Pick Me for your own voice in the room.');
   await expect(lines(page).nth(0)).toContainText('Room 1');
+  // Room speech outside every voice is "Room": shown in the transcript, never offered for naming.
+  const leftover = lines(page).filter({ hasText: 'Jag tar det.' });
+  await expect(leftover).toContainText('Room');
+  await expect(leftover).not.toContainText(/Room \d|Me/);
 
   await box.getByRole('button', { name: 'Person for Room 1' }).click();
   await page.getByRole('option', { name: /^Me\b/ }).click();
   await expect(lines(page).nth(0)).toContainText('Me');
   await expect(lines(page).nth(0)).not.toContainText('Room');
   await expect(box.getByRole('listitem').filter({ hasText: 'Room 2' })).toBeVisible();
+
+  // "Room" never blocks the box from finishing.
+  await box.getByRole('button', { name: 'Person for Room 2' }).click();
+  await page.getByRole('option', { name: /Anna Lindqvist/ }).click();
+  await box.getByRole('button', { name: 'Person for Speaker 1' }).click();
+  await page.getByRole('option', { name: /Erik Johansson/ }).click();
+  await expect(whoIsWho(page)).toHaveCount(0);
+  await expect(leftover).toContainText('Room');
 });
 
 test('a remote recording has no room voices and its mic line is Me', async ({ page }) => {

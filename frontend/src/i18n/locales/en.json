@@ -380,6 +380,7 @@
     "whoIsWho": {
       "title": "Who's who?",
       "hint": "Name the people on the call from what they said.",
+      "hintHybrid": "Name the voices from what they said. Pick Me for your own voice in the room.",
       "quote": "“{{text}}”",
       "noLines": "No lines",
       "skip": "Skip",

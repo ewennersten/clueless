@@ -385,9 +385,10 @@ pub async fn append_segment(
     Ok(saved)
 }
 
-/// Name (or unname) a system speaker, or a mic speaker (room voice) of a Hybrid
-/// meeting. Once every speaker that speaks in the current pass has a person, "Who's
-/// who?" is done. In a Remote meeting the microphone is always the user.
+/// Name (or unname) a system speaker, or a mic speaker (room voice, ordinal 1..n) of a
+/// Hybrid meeting. Once every speaker that speaks in the current pass has a person, "Who's
+/// who?" is done. The mic's ordinal 0 is never named: in a Remote meeting it is the user,
+/// in a Hybrid one it holds the room speech outside every voice ("Rummet").
 pub async fn assign_speaker(
     conn: &mut SqliteConnection,
     id: &str,
@@ -400,10 +401,10 @@ pub async fn assign_speaker(
             .await?
             .ok_or_else(|| CoreError::not_found("meeting_speaker", id))?;
     let meeting = get(conn, &speaker.meeting_id).await?;
-    if speaker.channel == Channel::Mic && !meeting.hybrid {
+    if speaker.channel == Channel::Mic && (!meeting.hybrid || speaker.ordinal == 0) {
         return Err(CoreError::invalid(
             "invalid_speaker",
-            "The mic of a Remote meeting is the user",
+            "The mic of a Remote meeting is the user, and the room's leftover speech has no name",
         ));
     }
     if let Some(person_id) = person_id {
@@ -428,7 +429,8 @@ pub async fn assign_speaker(
     .rows_affected();
     let segments = current_segments(conn, &meeting).await?;
     let unnamed: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM meeting_speakers WHERE meeting_id = ? AND person_id IS NULL",
+        "SELECT id FROM meeting_speakers WHERE meeting_id = ? AND person_id IS NULL
+         AND NOT (channel = 'mic' AND ordinal = 0)",
     )
     .bind(&meeting.id)
     .fetch_all(&mut *conn)

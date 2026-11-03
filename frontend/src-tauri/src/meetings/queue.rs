@@ -599,6 +599,29 @@ mod tests {
         assert_eq!(listed_mic_speakers(&s.store, &remote).await, vec![0], "no mic speaker with ordinal ≥ 1");
     }
 
+    struct OneShortTurn;
+
+    impl Diarizer for OneShortTurn {
+        fn diarize(&self, _samples: &[f32]) -> Result<Vec<Turn>, String> {
+            // Covers only the start of the speech (about 0.45 s to 1.6 s in `speech()`).
+            Ok(vec![Turn { start_ms: 0, end_ms: 800, speaker: 1 }])
+        }
+    }
+
+    #[tokio::test]
+    async fn hybrid_room_speech_outside_every_voice_lands_on_the_unnamed_mic() {
+        let mut s = setup(false).await;
+        s.worker.diarizer = Arc::new(|| Ok(Arc::new(OneShortTurn) as Arc<dyn Diarizer>));
+        let id = room_meeting(&s, true).await;
+        let (_queue, mut gate) = gate();
+        s.worker.process(Job::Full(id.clone()), &mut gate).await;
+
+        assert_eq!(speakers_of(&s.store, &id, Channel::Mic).await, vec![1, 0], "the rest is kept on ordinal 0");
+        let detail = s.store.meeting_get(id).await.unwrap();
+        let rest = detail.speakers.iter().find(|x| x.channel == Channel::Mic && x.ordinal == 0).unwrap();
+        assert_eq!(rest.person_id, None, "Rummet, never Me");
+    }
+
     #[tokio::test]
     async fn hybrid_without_diarizer_is_one_room_voice() {
         let s = setup(false).await;

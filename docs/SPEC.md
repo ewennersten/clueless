@@ -210,7 +210,8 @@ everywhere.** The full design and its reasoning are in
    `<app cache dir>/recording-tmp/<meeting_id>/` and **nowhere else**. With "Never
    keep audio" on, nothing is written and the meeting keeps its live transcript.
 5. **On stop:** the fine pass transcribes both channels with the fine model, after
-   diarizing the system channel into speakers. The fine transcript replaces the live
+   diarizing the system channel into speakers (in a Hybrid meeting the mic too, into
+   room voices). The fine transcript replaces the live
    one, and then **the audio is deleted**.
 6. **Failures:** if the fine pass fails or is cancelled, the audio is deleted, the live
    transcript is kept and the meeting is marked **rough transcript**. At app start any
@@ -258,7 +259,8 @@ or rough.
 - In a **Remote** meeting the mic channel is "Me" (the `is_me` person). In a **Hybrid**
   meeting the mic is diarized like the system channel into room voices "Room 1…n"
   ("Rummet 1…n"); none is Me until the user names it, and Me can be any of them. "Me" is
-  a person, not a channel.
+  a person, not a channel. Mic speech outside every diarized voice (short lines the
+  diarizer leaves out) is kept as "Room" ("Rummet"), with no person.
 - The system channel is diarized on-device (pyannote segmentation-3.0 + WeSpeaker
   ResNet34-LM embeddings, ONNX) into "Speaker 1…n" ("Talare 1…n"). No voiceprints are
   stored across meetings.
@@ -271,7 +273,8 @@ or rough.
   short commitments ("jag tar det") survive.
 - **"Who's who?"** sits on top of the meeting page until every listed speaker has a
   person or the user skips it. It lists the system speakers and, in a Hybrid meeting,
-  the room voices (first); a Remote meeting's mic is not listed. Each speaker shows up
+  the room voices (first); a Remote meeting's mic is not listed, and "Rummet" is never
+  offered nor waited for. Each speaker shows up
   to three of their longest lines as text (the audio is gone) and a person picker that
   can also create a person. The picker offers Me for a room voice, never for a system
   speaker.
@@ -415,7 +418,7 @@ primitives (dialog, popover).
 
 ### Schema (phase 2)
 - `meetings(id, title, language, status, transcript, started_at, ended_at, notes_md, summary, analysis_error, speakers_done, hybrid, created_at, updated_at)` — status `recording|waiting|processing|ready`, transcript `live|fine|rough`; `hybrid` (0/1) can change only while `recording`
-- `meeting_speakers(id, meeting_id, channel, ordinal, person_id)` — ordinals count per channel: mic 0 is the live mic speaker (the Me person in a Remote meeting, no person in a Hybrid one), mic 1..n are room voices of a Hybrid meeting (no person until named), system 1..n are the call's speakers
+- `meeting_speakers(id, meeting_id, channel, ordinal, person_id)` — ordinals count per channel: mic 0 is the live mic speaker (the Me person in a Remote meeting; no person in a Hybrid one, where it also holds the fine pass's mic speech outside every room voice, and it is never named), mic 1..n are room voices of a Hybrid meeting (no person until named), system 1..n are the call's speakers
 - `transcript_segments(id, meeting_id, speaker_id, channel, pass, start_ms, end_ms, text)`
 - `meeting_items(id, meeting_id, kind, text, quote_*, position)` — kind `decision|question`
 - `suggestions(id, meeting_id, title, description_md, assignee_person_id, assignee_speaker_id, due_at, board_id, quote_*, status, task_id, created_at, updated_at)` — status `pending|accepted|dismissed`

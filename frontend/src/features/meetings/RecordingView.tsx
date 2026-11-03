@@ -159,7 +159,11 @@ export function RecordingView({ detail }: { detail: MeetingDetail }) {
           <ul className="mt-2 flex flex-col gap-1.5">
             {segments.slice(-3).map((s) => (
               <li key={s.id} className="text-fg-muted">
-                {s.channel === 'mic' && <span className="mr-1.5 text-[11px] font-semibold text-fg-subtle">{speakerLabel(t, { channel: s.channel, ordinal: 0 },hybrid ? undefined : t('people.me'))}</span>}
+                {s.channel === 'mic' && (
+                  <span className="mr-1.5 text-[11px] font-semibold text-fg-subtle">
+                    {speakerLabel(t, { channel: s.channel, ordinal: 0 }, hybrid ? undefined : t('people.me'))}
+                  </span>
+                )}
                 {s.text}
               </li>
             ))}

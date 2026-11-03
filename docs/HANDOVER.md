@@ -332,6 +332,12 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
   triggered (mic overlap under 60 %), short echo lines of remote voices can survive as
   an extra "Rummet n"; the user names or ignores it. Several room voices that are really
   one person can each be named that person; there is no merge.
+- Hybrid needs both diarization models downloaded. Without them the room is one voice
+  "Rummet 1": don't name it Me.
+- With "Never keep audio" on, or when the fine pass fails, Hybrid has no effect: room
+  lines stay "Rummet" and "Who's who?" does not appear.
+- Short mic speech outside the diarized voices lands in "Rummet" (no person, never
+  offered in "Who's who?").
 - The manual check above; the KB-Whisper style is revisited after it.
 - The live transcript still shows the echo as "Me" lines while recording without
   headphones; the fine pass replaces it.

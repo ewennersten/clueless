@@ -2147,11 +2147,15 @@ export function commands(e: Engine): CommandImpl {
       return out(before);
     },
 
-    // System speakers, and the room voices of a Hybrid meeting, can be named; the last one named finishes "Who's who?".
+    // System speakers, and the room voices (mic 1..n) of a Hybrid meeting, can be named; the last one named finishes
+    // "Who's who?". The mic's ordinal 0 never is: the user in Remote, the room's leftover speech in Hybrid.
     speaker_assign: ({ id, personId }) => {
       const speaker = db.meetingSpeakers.find((s) => s.id === id) ?? notFound('meeting_speaker', id);
       const meeting = e.meeting(speaker.meetingId);
-      if (speaker.channel === 'mic' && !meeting.hybrid) fail('invalid_speaker', 'The mic of a Remote meeting is the user');
+      const micZero = (s: { channel: Channel; ordinal: number }) => s.channel === 'mic' && s.ordinal === 0;
+      if (speaker.channel === 'mic' && (!meeting.hybrid || micZero(speaker))) {
+        fail('invalid_speaker', 'The mic of a Remote meeting is the user, and the room\'s leftover speech has no name');
+      }
       if (personId !== null) e.person(personId);
       speaker.personId = personId;
       // The speaker's pending suggestions follow the name; accepted tasks and assignees picked by hand (no speaker) stay.
@@ -2163,7 +2167,9 @@ export function commands(e: Engine): CommandImpl {
       const segments = e.meetingSegments(meeting);
       const done =
         !meeting.speakersDone &&
-        !db.meetingSpeakers.some((s) => s.meetingId === meeting.id && s.personId === null && segments.some((g) => g.speakerId === s.id));
+        !db.meetingSpeakers.some(
+          (s) => s.meetingId === meeting.id && s.personId === null && !micZero(s) && segments.some((g) => g.speakerId === s.id),
+        );
       if (done) Object.assign(meeting, { speakersDone: true, updatedAt: e.now() });
       e.record(null, 'meeting', meeting.id, 'speaker_assigned', { speakerId: id, personId, speakersDone: done });
       return out({ ...speaker, lines: e.speakerLines(id, segments) });
@@ -2227,7 +2233,8 @@ export function commands(e: Engine): CommandImpl {
       const mic = db.meetingSpeakers.find((s) => s.meetingId === id && s.channel === 'mic') ?? null;
       const system = { id: e.newId(), meetingId: id, channel: 'system' as const, ordinal: 1, personId: null, lines: [] };
       db.meetingSpeakers.push(system);
-      // A Hybrid meeting splits the mic into room voices 1 and 2 (no person yet); a Remote one is just Me.
+      // A Hybrid meeting splits the mic into room voices 1 and 2 (no person yet), and speech outside every voice stays
+      // on the mic's ordinal 0 ("Room"); a Remote one is just Me.
       const room = (ordinal: number) => {
         const voice = { id: e.newId(), meetingId: id, channel: 'mic' as const, ordinal, personId: null, lines: [] };
         db.meetingSpeakers.push(voice);
@@ -2237,6 +2244,7 @@ export function commands(e: Engine): CommandImpl {
         ? [
             ['mic', room(1), 'Hej, då sätter vi igång.'],
             ['mic', room(2), 'Bra, jag har förberett en genomgång.'],
+            ['mic', mic?.id ?? null, 'Jag tar det.'],
           ]
         : [['mic', mic?.id ?? null, 'Hej, då sätter vi igång.']];
       const canned: [Channel, string | null, string][] = [
