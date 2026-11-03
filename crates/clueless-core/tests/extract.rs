@@ -156,7 +156,7 @@ fn segment(id: &str, speaker: Option<&str>, start_ms: i64, end_ms: i64, text: &s
         id: id.into(),
         meeting_id: "m".into(),
         speaker_id: speaker.map(String::from),
-        channel: if speaker == Some("sp-mic") {
+        channel: if speaker.is_some_and(|s| s.starts_with("sp-mic") || s.starts_with("sp-room")) {
             Channel::Mic
         } else {
             Channel::System
@@ -180,7 +180,8 @@ fn board(id: &str, name: &str, archived: bool) -> Board {
     }
 }
 
-/// A Tuesday meeting: Me on the mic, Karl as "Talare 1", an unnamed "Talare 2".
+/// A Tuesday meeting: Me on the mic (the mic speaker carries the Me person), Karl as
+/// "Talare 1", an unnamed "Talare 2".
 fn ctx() -> ExtractContext {
     ExtractContext {
         segments: vec![
@@ -218,7 +219,7 @@ fn ctx() -> ExtractContext {
             segment("s8", Some("sp-mic"), 30_000, 32_000, "Jag tar det!"),
         ],
         speakers: vec![
-            speaker("sp-mic", Channel::Mic, 0, None),
+            speaker("sp-mic", Channel::Mic, 0, Some("p-me")),
             speaker("sp-1", Channel::System, 1, Some("p-karl")),
             speaker("sp-2", Channel::System, 2, None),
         ],
@@ -555,6 +556,113 @@ fn other_speaker_label_is_unknown() {
     // A notes quote has no speaker at all.
     let quote = locate("boka lokal till workshop", &ctx).unwrap();
     assert_eq!(resolve_owner("Talare 2", &quote, &ctx), Owner::Unknown);
+}
+
+/// A hybrid meeting: two room voices on the mic (one named Anna) and a live-transcript
+/// mic speaker without person.
+fn room_ctx() -> ExtractContext {
+    let mut ctx = ctx();
+    ctx.segments = vec![
+        segment(
+            "r1",
+            Some("sp-room1"),
+            0,
+            4_000,
+            "Jag kan ta kontakten med leverantören",
+        ),
+        segment(
+            "r2",
+            Some("sp-room2"),
+            10_000,
+            14_000,
+            "Jag fixar protokollet till i morgon",
+        ),
+        segment(
+            "r3",
+            Some("sp-mic-live"),
+            20_000,
+            24_000,
+            "Jag skickar länken efteråt",
+        ),
+    ];
+    ctx.speakers = vec![
+        speaker("sp-room1", Channel::Mic, 1, None),
+        speaker("sp-room2", Channel::Mic, 2, Some("p-anna")),
+        speaker("sp-mic-live", Channel::Mic, 0, None),
+    ];
+    ctx
+}
+
+#[test]
+fn room_voice_commitment_goes_to_the_room_speaker() {
+    let ctx = room_ctx();
+    let quote = locate("kan ta kontakten med leverantören", &ctx).unwrap();
+    for owner in ["speaker", "Rummet 1", "Room 1"] {
+        assert_eq!(
+            resolve_owner(owner, &quote, &ctx),
+            Owner::Speaker("sp-room1".into()),
+            "{owner}"
+        );
+    }
+}
+
+#[test]
+fn named_room_voice_commitment_goes_to_its_person() {
+    let ctx = room_ctx();
+    let quote = locate("fixar protokollet till i morgon", &ctx).unwrap();
+    assert_eq!(
+        resolve_owner("speaker", &quote, &ctx),
+        Owner::Person("p-anna".into())
+    );
+}
+
+#[test]
+fn unnamed_live_mic_is_not_me() {
+    let ctx = room_ctx();
+    let quote = locate("skickar länken efteråt", &ctx).unwrap();
+    assert_eq!(
+        resolve_owner("speaker", &quote, &ctx),
+        Owner::Speaker("sp-mic-live".into())
+    );
+}
+
+#[test]
+fn room_label_of_another_voice_is_unknown() {
+    let ctx = room_ctx();
+    let quote = locate("kan ta kontakten med leverantören", &ctx).unwrap();
+    for owner in ["Rummet 2", "Room 0", "Talare 1"] {
+        assert_eq!(
+            resolve_owner(owner, &quote, &ctx),
+            Owner::Unknown,
+            "{owner}"
+        );
+    }
+}
+
+#[test]
+fn chunks_name_room_voices() {
+    let mut ctx = room_ctx();
+    ctx.speakers
+        .push(speaker("sp-mic", Channel::Mic, 0, Some("p-me")));
+    ctx.segments.push(segment(
+        "r4",
+        Some("sp-mic"),
+        30_000,
+        31_000,
+        "Tack så mycket",
+    ));
+    ctx.notes_md.clear();
+    let out = chunks(&ctx, 12_000, 3);
+    let lines: Vec<&str> = out[0].lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "[00:00] Rummet 1: Jag kan ta kontakten med leverantören",
+            "[00:10] Anna Berg: Jag fixar protokollet till i morgon",
+            "[00:20] Rummet: Jag skickar länken efteråt",
+            "[00:30] Elias Wennersten: Tack så mycket",
+        ]
+    );
 }
 
 #[test]

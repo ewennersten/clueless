@@ -123,7 +123,9 @@ impl EvalMeeting {
             person_id: person.map(|n| person_id(n)),
             lines: Vec::new(),
         };
-        let mut speakers = vec![speaker(Channel::Mic, 0, None)];
+        // The mic speaker carries the Me person, as in a remote meeting.
+        let me = self.people.iter().find(|p| p.me).map(|p| &p.name);
+        let mut speakers = vec![speaker(Channel::Mic, 0, me)];
         speakers.extend(
             (self.speakers.iter()).map(|s| speaker(Channel::System, s.ordinal, s.person.as_ref())),
         );
@@ -161,7 +163,6 @@ impl EvalMeeting {
                 updated_at: String::new(),
             })
             .collect();
-        let me = self.people.iter().find(|p| p.me).map(|p| p.name.as_str());
         ExtractContext {
             segments,
             speakers,
@@ -169,7 +170,7 @@ impl EvalMeeting {
             people,
             boards,
             meeting_date: self.meeting_date,
-            me_person_id: person_id(me.unwrap_or("me")),
+            me_person_id: person_id(me.map_or("me", |n| n.as_str())),
             language: self.language.clone(),
         }
     }

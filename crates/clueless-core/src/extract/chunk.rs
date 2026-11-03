@@ -71,14 +71,18 @@ fn speaker_name(segment: &Segment, ctx: &ExtractContext) -> String {
         .speaker_id
         .as_ref()
         .and_then(|id| ctx.speakers.iter().find(|s| &s.id == id));
-    match speaker {
-        _ if segment.channel == Channel::Mic => person(&ctx.me_person_id),
-        Some(s) => s
-            .person_id
-            .as_deref()
-            .and_then(person)
-            .or_else(|| Some(format!("Talare {}", s.ordinal))),
-        None => None,
-    }
-    .unwrap_or_else(|| "Okänd".into())
+    // The speaker's person (Me on a remote meeting's mic); else the room voice or the
+    // system speaker by number.
+    speaker
+        .map(|s| {
+            s.person_id
+                .as_deref()
+                .and_then(person)
+                .unwrap_or_else(|| match s.channel {
+                    Channel::Mic if s.ordinal == 0 => "Rummet".into(),
+                    Channel::Mic => format!("Rummet {}", s.ordinal),
+                    Channel::System => format!("Talare {}", s.ordinal),
+                })
+        })
+        .unwrap_or_else(|| "Okänd".into())
 }
