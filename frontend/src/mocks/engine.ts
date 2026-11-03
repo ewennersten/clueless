@@ -79,7 +79,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 13;
+export const MOCK_DB_VERSION = 14;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -993,12 +993,16 @@ export class Engine {
       .slice(0, 3);
   }
 
-  /** Speakers without a segment in the pass (left over from an earlier pass) are left out. */
+  /** Speakers without a segment in the pass (left over from an earlier pass) are left out, except the mic of a Remote meeting. */
   meetingDetail(id: string): Wire<MeetingDetail> {
     const meeting = this.meeting(id);
     const segments = this.meetingSegments(meeting);
     const speakers = this.db.meetingSpeakers
-      .filter((s) => s.meetingId === id && (s.channel === 'mic' || segments.some((g) => g.speakerId === s.id)))
+      .filter(
+        (s) =>
+          s.meetingId === id &&
+          ((!meeting.hybrid && s.channel === 'mic' && s.ordinal === 0) || segments.some((g) => g.speakerId === s.id)),
+      )
       .sort((a, b) => Number(b.channel === 'mic') - Number(a.channel === 'mic') || a.ordinal - b.ordinal)
       .map((s) => ({ ...s, lines: this.speakerLines(s.id, segments) }));
     const items = this.db.meetingItems.filter((i) => i.meetingId === id).sort((a, b) => a.position - b.position);
@@ -1186,6 +1190,7 @@ export class Engine {
       summary: input.summary ?? null,
       analysisError: null,
       speakersDone: false,
+      hybrid: false,
       analysisOutdated: false,
       createdAt: now,
       updatedAt: now,
@@ -2124,16 +2129,29 @@ export function commands(e: Engine): CommandImpl {
       if (notesMd !== before.notesMd) changes.set('notesMd', { chars: [...notesMd].length });
       const speakersDone = input?.speakersDone ?? before.speakersDone;
       changes.track('speakersDone', before.speakersDone, speakersDone);
+      const hybrid = input?.hybrid ?? before.hybrid;
+      if (hybrid !== before.hybrid && before.status !== 'recording') {
+        fail('hybrid_locked', 'Remote or Hybrid can only be changed while recording');
+      }
+      changes.track('hybrid', before.hybrid, hybrid);
       if (changes.isEmpty()) return out(before);
-      Object.assign(before, { title, language, notesMd, speakersDone, updatedAt: e.now() });
+      if (hybrid !== before.hybrid) {
+        // "Me" is the person of the mic speaker: in a Hybrid meeting nobody until named.
+        const me = hybrid ? null : (db.people.find((p) => p.isMe) ?? notFound('person', 'me')).id;
+        for (const s of db.meetingSpeakers) {
+          if (s.meetingId === id && s.channel === 'mic' && s.ordinal === 0) s.personId = me;
+        }
+      }
+      Object.assign(before, { title, language, notesMd, speakersDone, hybrid, updatedAt: e.now() });
       e.record(null, 'meeting', id, 'updated', changes.payload());
       return out(before);
     },
 
-    // Only system speakers can be named; the last one named finishes "Who's who?".
+    // System speakers, and the room voices of a Hybrid meeting, can be named; the last one named finishes "Who's who?".
     speaker_assign: ({ id, personId }) => {
       const speaker = db.meetingSpeakers.find((s) => s.id === id) ?? notFound('meeting_speaker', id);
-      if (speaker.channel !== 'system') fail('invalid_speaker', 'Only system-audio speakers can be named');
+      const meeting = e.meeting(speaker.meetingId);
+      if (speaker.channel === 'mic' && !meeting.hybrid) fail('invalid_speaker', 'The mic of a Remote meeting is the user');
       if (personId !== null) e.person(personId);
       speaker.personId = personId;
       // The speaker's pending suggestions follow the name; accepted tasks and assignees picked by hand (no speaker) stay.
@@ -2142,13 +2160,10 @@ export function commands(e: Engine): CommandImpl {
           Object.assign(s, { assigneePersonId: personId, updatedAt: e.now() });
         }
       }
-      const meeting = e.meeting(speaker.meetingId);
       const segments = e.meetingSegments(meeting);
       const done =
         !meeting.speakersDone &&
-        !db.meetingSpeakers.some(
-          (s) => s.meetingId === meeting.id && s.channel === 'system' && s.personId === null && segments.some((g) => g.speakerId === s.id),
-        );
+        !db.meetingSpeakers.some((s) => s.meetingId === meeting.id && s.personId === null && segments.some((g) => g.speakerId === s.id));
       if (done) Object.assign(meeting, { speakersDone: true, updatedAt: e.now() });
       e.record(null, 'meeting', meeting.id, 'speaker_assigned', { speakerId: id, personId, speakersDone: done });
       return out({ ...speaker, lines: e.speakerLines(id, segments) });

@@ -385,6 +385,7 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   c.speaker_assign({ id: m.speakers[1].id, personId: c.person_get_me({}).id });
   check(c.meeting_get({ id: m.meeting.id }).meeting.speakersDone, 'naming the last speaker finishes Who is who');
   expectCode(() => c.meeting_update({ id: m.meeting.id, input: { language: ' ' } }), 'language_required');
+  expectCode(() => c.meeting_update({ id: m.meeting.id, input: { hybrid: true } }), 'hybrid_locked');
   expectCode(() => c.meeting_get({ id: 'missing' }), 'not_found');
   const renamed = c.meeting_update({ id: m.meeting.id, input: { title: null, notesMd: 'Nytt' } });
   check(renamed.title === null && renamed.notesMd === 'Nytt', 'update clears the title and sets the notes');

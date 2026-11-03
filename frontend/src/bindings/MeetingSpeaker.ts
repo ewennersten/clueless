@@ -2,7 +2,8 @@
 import type { Channel } from "./Channel";
 
 /**
- * Ordinal 0 is the microphone; system-audio speakers are 1..n ("Talare n").
+ * Ordinal 0 is the live microphone speaker; in a Hybrid meeting the fine pass splits
+ * the mic into room voices 1..n ("Rummet n"). System-audio speakers are 1..n ("Talare n").
  */
 export type MeetingSpeaker = { id: string, meetingId: string, channel: Channel, ordinal: number, personId: string | null, 
 /**

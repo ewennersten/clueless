@@ -89,8 +89,9 @@ fn lines_for(speaker_id: &str, segments: &[Segment]) -> Vec<String> {
 }
 
 /// The meeting with the segments of its current pass (fine once the fine pass has
-/// replaced the live one) and its speakers, the microphone first. System speakers
-/// without a segment in the pass (left over from an earlier pass) are left out.
+/// replaced the live one) and its speakers, the microphone first. Speakers without a
+/// segment in the pass (left over from an earlier pass) are left out, except the mic
+/// speaker of a Remote meeting (the user).
 pub async fn detail(conn: &mut SqliteConnection, id: &str) -> Result<MeetingDetail> {
     let meeting = get(conn, id).await?;
     let mut speakers = sqlx::query_as::<_, MeetingSpeaker>(
@@ -102,7 +103,7 @@ pub async fn detail(conn: &mut SqliteConnection, id: &str) -> Result<MeetingDeta
     .await?;
     let segments = current_segments(conn, &meeting).await?;
     speakers.retain(|s| {
-        s.channel == Channel::Mic
+        (!meeting.hybrid && s.channel == Channel::Mic && s.ordinal == 0)
             || segments
                 .iter()
                 .any(|g| g.speaker_id.as_deref() == Some(&s.id))
@@ -187,20 +188,45 @@ pub async fn update(
     }
     let speakers_done = input.speakers_done.unwrap_or(before.speakers_done);
     changes.track("speakersDone", &before.speakers_done, &speakers_done);
+    let hybrid = input.hybrid.unwrap_or(before.hybrid);
+    if hybrid != before.hybrid && before.status != MeetingStatus::Recording {
+        // The fine pass has read it already, or is about to.
+        return Err(CoreError::invalid(
+            "hybrid_locked",
+            "Remote or Hybrid can only be changed while recording",
+        ));
+    }
+    changes.track("hybrid", &before.hybrid, &hybrid);
     if changes.is_empty() {
         return Ok(before);
     }
     sqlx::query(
-        "UPDATE meetings SET title = ?, language = ?, notes_md = ?, speakers_done = ?, updated_at = ? WHERE id = ?",
+        "UPDATE meetings SET title = ?, language = ?, notes_md = ?, speakers_done = ?, hybrid = ?, updated_at = ? WHERE id = ?",
     )
     .bind(&title)
     .bind(&language)
     .bind(&notes_md)
     .bind(speakers_done)
+    .bind(hybrid)
     .bind(now_iso())
     .bind(id)
     .execute(&mut *conn)
     .await?;
+    if hybrid != before.hybrid {
+        // "Me" is the person of the mic speaker: in a Hybrid meeting nobody until named.
+        let me = if hybrid {
+            None
+        } else {
+            Some(people::get_me(conn).await?.id)
+        };
+        sqlx::query(
+            "UPDATE meeting_speakers SET person_id = ? WHERE meeting_id = ? AND channel = 'mic' AND ordinal = 0",
+        )
+        .bind(me)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    }
     activity::record(conn, None, "meeting", id, "updated", changes.into_payload()).await?;
     get(conn, id).await
 }
@@ -359,8 +385,9 @@ pub async fn append_segment(
     Ok(saved)
 }
 
-/// Name (or unname) a system speaker. Once every system speaker that speaks in the
-/// current pass has a person, "Who's who?" is done. The microphone is always the user.
+/// Name (or unname) a system speaker, or a mic speaker (room voice) of a Hybrid
+/// meeting. Once every speaker that speaks in the current pass has a person, "Who's
+/// who?" is done. In a Remote meeting the microphone is always the user.
 pub async fn assign_speaker(
     conn: &mut SqliteConnection,
     id: &str,
@@ -372,10 +399,11 @@ pub async fn assign_speaker(
             .fetch_optional(&mut *conn)
             .await?
             .ok_or_else(|| CoreError::not_found("meeting_speaker", id))?;
-    if speaker.channel != Channel::System {
+    let meeting = get(conn, &speaker.meeting_id).await?;
+    if speaker.channel == Channel::Mic && !meeting.hybrid {
         return Err(CoreError::invalid(
             "invalid_speaker",
-            "Only system-audio speakers can be named",
+            "The mic of a Remote meeting is the user",
         ));
     }
     if let Some(person_id) = person_id {
@@ -398,11 +426,9 @@ pub async fn assign_speaker(
     .execute(&mut *conn)
     .await?
     .rows_affected();
-    let meeting = get(conn, &speaker.meeting_id).await?;
     let segments = current_segments(conn, &meeting).await?;
     let unnamed: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM meeting_speakers
-         WHERE meeting_id = ? AND channel = 'system' AND person_id IS NULL",
+        "SELECT id FROM meeting_speakers WHERE meeting_id = ? AND person_id IS NULL",
     )
     .bind(&meeting.id)
     .fetch_all(&mut *conn)
@@ -437,22 +463,20 @@ pub async fn assign_speaker(
     Ok(speaker)
 }
 
-/// Swap the transcript for the fine pass: every earlier segment is deleted, system
-/// speakers are created per ordinal (existing ones are kept with their person), and the
-/// meeting's transcript becomes `fine`.
+/// Swap the transcript for the fine pass: every earlier segment is deleted, speakers
+/// are created per channel and ordinal (existing ones are kept with their person), and
+/// the meeting's transcript becomes `fine`. A mic segment without a speaker belongs to
+/// the live mic speaker (ordinal 0).
 pub async fn replace_transcript(
     conn: &mut SqliteConnection,
     meeting_id: &str,
     segments: &[FineSegment],
 ) -> Result<()> {
     get(conn, meeting_id).await?;
-    if let Some(bad) = segments
-        .iter()
-        .find(|s| s.channel == Channel::System && s.speaker.is_some_and(|n| n < 1))
-    {
+    if let Some(bad) = segments.iter().find(|s| s.speaker.is_some_and(|n| n < 1)) {
         return Err(CoreError::invalid(
             "invalid_speaker",
-            format!("System speaker ordinals start at 1, got {:?}", bad.speaker),
+            format!("Speaker ordinals start at 1, got {:?}", bad.speaker),
         ));
     }
     sqlx::query("DELETE FROM transcript_segments WHERE meeting_id = ?")
@@ -461,8 +485,8 @@ pub async fn replace_transcript(
         .await?;
     for segment in segments {
         let (channel, ordinal) = match (segment.channel, segment.speaker) {
-            (Channel::Mic, _) => (Channel::Mic, Some(0)),
-            (Channel::System, ordinal) => (Channel::System, ordinal),
+            (Channel::Mic, None) => (Channel::Mic, Some(0)),
+            (channel, ordinal) => (channel, ordinal),
         };
         let speaker = match ordinal {
             None => None,

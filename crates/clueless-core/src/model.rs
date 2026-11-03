@@ -768,6 +768,8 @@ pub struct Meeting {
     pub analysis_error: Option<String>,
     /// "Who's who?" is finished or skipped.
     pub speakers_done: bool,
+    /// People in the room share the mic (room voices); otherwise the mic is the user.
+    pub hybrid: bool,
     /// The transcript differs from what the last analysis read.
     pub analysis_outdated: bool,
     pub created_at: String,
@@ -789,7 +791,8 @@ pub struct MeetingSummary {
     pub pending_suggestions: i64,
 }
 
-/// Ordinal 0 is the microphone; system-audio speakers are 1..n ("Talare n").
+/// Ordinal 0 is the live microphone speaker; in a Hybrid meeting the fine pass splits
+/// the mic into room voices 1..n ("Rummet n"). System-audio speakers are 1..n ("Talare n").
 #[derive(Debug, Clone, PartialEq, Serialize, FromRow, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -872,6 +875,10 @@ pub struct UpdateMeetingInput {
     #[serde(default)]
     #[ts(optional)]
     pub speakers_done: Option<bool>,
+    /// Only while recording (`hybrid_locked` afterwards).
+    #[serde(default)]
+    #[ts(optional)]
+    pub hybrid: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]

@@ -8,4 +8,8 @@ title?: string | null, language?: string, notesMd?: string,
 /**
  * "Hoppa över" in "Who's who?".
  */
-speakersDone?: boolean, };
+speakersDone?: boolean, 
+/**
+ * Only while recording (`hybrid_locked` afterwards).
+ */
+hybrid?: boolean, };

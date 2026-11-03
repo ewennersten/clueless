@@ -481,7 +481,7 @@ async fn orphan_speakers_are_hidden_and_do_not_block_done() {
 }
 
 #[tokio::test]
-async fn mic_speaker_cannot_be_assigned() {
+async fn remote_mic_speaker_cannot_be_assigned() {
     let s = store().await;
     let (m, d) = diarized(&s).await;
     let mic = d
@@ -498,4 +498,221 @@ async fn mic_speaker_cannot_be_assigned() {
     let err = s.speaker_assign("nope".into(), None).await.unwrap_err();
     assert_eq!(err.code(), "not_found");
     assert!(!s.meeting_get(m.id).await.unwrap().meeting.speakers_done);
+}
+
+async fn set_hybrid(
+    s: &Store,
+    id: &str,
+    hybrid: bool,
+) -> Result<Meeting, clueless_core::CoreError> {
+    s.meeting_update(
+        id.into(),
+        UpdateMeetingInput {
+            hybrid: Some(hybrid),
+            ..Default::default()
+        },
+    )
+    .await
+}
+
+/// From the table: a Hybrid meeting's detail hides the mic speaker until it has lines.
+async fn mic_person(s: &Store, id: &str) -> Option<String> {
+    sqlx::query_scalar(
+        "SELECT person_id FROM meeting_speakers
+         WHERE meeting_id = ? AND channel = 'mic' AND ordinal = 0",
+    )
+    .bind(id)
+    .fetch_one(s.pool())
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn hybrid_defaults_to_false_and_toggles_the_mic_person() {
+    let s = store().await;
+    let me = s.person_get_me().await.unwrap();
+    let m = new_meeting(&s, None).await;
+    assert!(!m.hybrid);
+    assert_eq!(mic_person(&s, &m.id).await, Some(me.id.clone()));
+
+    let u = set_hybrid(&s, &m.id, true).await.unwrap();
+    assert!(u.hybrid);
+    assert_eq!(mic_person(&s, &m.id).await, None);
+    let payload: String = sqlx::query_scalar(
+        "SELECT payload_json FROM activity_log WHERE entity_id = ? AND action = 'updated'
+         ORDER BY rowid DESC LIMIT 1",
+    )
+    .bind(&m.id)
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    assert!(
+        payload.contains("\"hybrid\":{\"from\":false,\"to\":true}"),
+        "{payload}"
+    );
+
+    let u = set_hybrid(&s, &m.id, false).await.unwrap();
+    assert!(!u.hybrid);
+    assert_eq!(mic_person(&s, &m.id).await, Some(me.id));
+}
+
+#[tokio::test]
+async fn hybrid_is_locked_after_recording() {
+    let s = store().await;
+    let m = new_meeting(&s, None).await;
+    // What Stop does (recorder::stop).
+    s.meeting_end(m.id.clone()).await.unwrap();
+    s.meeting_set_state(m.id.clone(), MeetingStatus::Waiting, None)
+        .await
+        .unwrap();
+    let err = set_hybrid(&s, &m.id, true).await.unwrap_err();
+    assert_eq!(err.code(), "hybrid_locked");
+    let u = s
+        .meeting_update(
+            m.id,
+            UpdateMeetingInput {
+                title: Some(Some("Efteråt".into())),
+                hybrid: Some(false),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(u.title.as_deref(), Some("Efteråt"));
+}
+
+#[tokio::test]
+async fn hybrid_transcript_creates_room_speakers() {
+    let s = store().await;
+    let m = new_meeting(&s, None).await;
+    set_hybrid(&s, &m.id, true).await.unwrap();
+    s.transcript_replace(
+        m.id.clone(),
+        vec![
+            fine(Channel::Mic, Some(1), 0, "hej allihopa"),
+            fine(Channel::Mic, Some(2), 1000, "tjena"),
+            fine(Channel::Mic, Some(1), 2000, "då kör vi"),
+            fine(Channel::System, Some(1), 3000, "hallå där"),
+        ],
+    )
+    .await
+    .unwrap();
+    let d = s.meeting_get(m.id.clone()).await.unwrap();
+    let speakers: Vec<_> = d
+        .speakers
+        .iter()
+        .map(|x| (x.channel, x.ordinal, x.person_id.is_some()))
+        .collect();
+    assert_eq!(
+        speakers,
+        [
+            (Channel::Mic, 1, false),
+            (Channel::Mic, 2, false),
+            (Channel::System, 1, false),
+        ]
+    );
+    assert_eq!(
+        d.segments[2].speaker_id.as_deref(),
+        Some(d.speakers[0].id.as_str())
+    );
+    let err = s
+        .transcript_replace(m.id, vec![fine(Channel::Mic, Some(0), 0, "hej")])
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid_speaker");
+}
+
+#[tokio::test]
+async fn remote_mic_speaker_is_listed_without_lines() {
+    let s = store().await;
+    let m = new_meeting(&s, None).await;
+    s.transcript_replace(
+        m.id.clone(),
+        vec![fine(Channel::System, Some(1), 0, "hallå där borta")],
+    )
+    .await
+    .unwrap();
+    let d = s.meeting_get(m.id).await.unwrap();
+    let ordinals: Vec<_> = d.speakers.iter().map(|x| (x.channel, x.ordinal)).collect();
+    assert_eq!(ordinals, [(Channel::Mic, 0), (Channel::System, 1)]);
+    assert!(d.speakers[0].lines.is_empty());
+}
+
+#[tokio::test]
+async fn room_voice_can_be_named_me_and_fills_suggestions() {
+    let s = store().await;
+    let me = s.person_get_me().await.unwrap();
+    let anna = person(&s, "Anna").await;
+    let m = new_meeting(&s, None).await;
+    set_hybrid(&s, &m.id, true).await.unwrap();
+    s.transcript_replace(
+        m.id.clone(),
+        vec![
+            fine(Channel::Mic, Some(1), 0, "jag tar det"),
+            fine(Channel::Mic, Some(2), 1000, "bra"),
+            fine(Channel::System, Some(1), 2000, "hallå"),
+        ],
+    )
+    .await
+    .unwrap();
+    let d = s.meeting_get(m.id.clone()).await.unwrap();
+    let voice = |ch: Channel, n: i64| {
+        d.speakers
+            .iter()
+            .find(|x| x.channel == ch && x.ordinal == n)
+            .unwrap()
+            .id
+            .clone()
+    };
+    s.meeting_apply_analysis(
+        m.id.clone(),
+        Analysis {
+            summary: "Sammanfattning".into(),
+            items: vec![],
+            suggestions: vec![NewSuggestion {
+                title: "Ta det".into(),
+                description_md: None,
+                assignee_person_id: None,
+                assignee_speaker_id: Some(voice(Channel::Mic, 1)),
+                due_at: None,
+                board_id: None,
+                quote: Quote {
+                    text: "jag tar det".into(),
+                    source: QuoteSource::Transcript,
+                    segment_id: None,
+                    speaker_id: None,
+                    start_ms: Some(0),
+                    end_ms: Some(500),
+                    note_line: None,
+                },
+            }],
+        },
+    )
+    .await
+    .unwrap();
+
+    let saved = s
+        .speaker_assign(voice(Channel::Mic, 1), Some(me.id.clone()))
+        .await
+        .unwrap();
+    assert_eq!(saved.person_id.as_deref(), Some(me.id.as_str()));
+    let pending = s.suggestions_list(Some(m.id.clone())).await.unwrap();
+    assert_eq!(
+        pending[0].assignee_person_id.as_deref(),
+        Some(me.id.as_str())
+    );
+    s.speaker_assign(voice(Channel::Mic, 2), Some(anna.id.clone()))
+        .await
+        .unwrap();
+    assert!(
+        !s.meeting_get(m.id.clone())
+            .await
+            .unwrap()
+            .meeting
+            .speakers_done
+    );
+    s.speaker_assign(voice(Channel::System, 1), Some(anna.id))
+        .await
+        .unwrap();
+    assert!(s.meeting_get(m.id).await.unwrap().meeting.speakers_done);
 }
