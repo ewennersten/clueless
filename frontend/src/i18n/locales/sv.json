@@ -353,6 +353,11 @@
       "title": "Transkript",
       "filter": "Filtrera transkriptet",
       "noMatches": "Inga rader matchar.",
+      "replaceToggle": "Ersätt…",
+      "replaceBar": "Ersätt i transkriptet",
+      "replaceWith": "Ersätt med",
+      "addWord": "Lägg till i ordlistan",
+      "replaceAll": "Ersätt alla",
       "empty": "Inget transkript.",
       "speaker": "Talare {{n}}",
       "noSpeaker": "—"

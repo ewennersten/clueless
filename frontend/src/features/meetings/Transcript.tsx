@@ -15,7 +15,7 @@ import type { Person } from '@/bindings/Person';
 import type { Segment } from '@/bindings/Segment';
 import type { WordChange } from '@/bindings/WordChange';
 import { useMutate } from '@/features/data';
-import { IconButton, TextInput, personName } from '@/features/ui';
+import { Button, Checkbox, IconButton, TextInput, personName } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 import { CorrectionPrompt, useUndoToast } from './CorrectionPrompt';
 import { stampLabel } from './format';
@@ -128,6 +128,34 @@ export const Transcript = forwardRef<
   const needle = term.toLowerCase();
   const shown = needle ? segments.filter((s) => s.text.toLowerCase().includes(needle) || nameOf(s).toLowerCase().includes(needle)) : segments;
 
+  // Replace all: the filter is the word to find, the bar's field what to put instead.
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [replacement, setReplacement] = useState('');
+  const [addWord, setAddWord] = useState(false);
+  const [busy, setBusy] = useState(false); // a second click while the replace is in flight would run it again
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const to = replacement.trim();
+  const canReplace = !!editableIn && !!term && !!to && needle !== to.toLowerCase() && shown.length > 0 && !busy;
+  const closeReplace = () => {
+    setReplaceOpen(false);
+    toggleRef.current?.focus();
+  };
+  const replaceAll = async () => {
+    if (!editableIn || !canReplace) return;
+    setBusy(true);
+    try {
+      const done = await mutate(() => clueless.meetings.applyWord(editableIn, { from: term, to }, addWord));
+      if (!done) return;
+      undoToast(t('meetings.correction.replaced', { count: done.segments.length }), done.undo);
+      setFilter('');
+      setReplacement('');
+      setAddWord(false);
+      closeReplace();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const scrollTo = (startMs: number) => {
     // The line that contains the moment, else the nearest one after it (else the last).
     const seg =
@@ -156,17 +184,50 @@ export const Transcript = forwardRef<
   return (
     // Only the two-column layout scrolls the transcript on its own; a narrow window scrolls the page.
     <section aria-label={t('meetings.transcript.title')} className="flex flex-1 flex-col gap-2 lg:min-h-0">
-      <label className="relative flex items-center">
-        <Search aria-hidden className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-fg-subtle" strokeWidth={1.75} />
-        <TextInput
-          type="search"
-          aria-label={t('meetings.transcript.filter')}
-          placeholder={t('meetings.transcript.filter')}
-          className="w-full pl-8"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-      </label>
+      <div className="flex items-center gap-2">
+        <label className="relative flex flex-1 items-center">
+          <Search aria-hidden className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-fg-subtle" strokeWidth={1.75} />
+          <TextInput
+            type="search"
+            aria-label={t('meetings.transcript.filter')}
+            placeholder={t('meetings.transcript.filter')}
+            className="w-full pl-8"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </label>
+        {editableIn && (
+          <Button ref={toggleRef} size="sm" aria-expanded={replaceOpen} onClick={() => setReplaceOpen((open) => !open)}>
+            {t('meetings.transcript.replaceToggle')}
+          </Button>
+        )}
+      </div>
+      {editableIn && replaceOpen && (
+        <div
+          role="group"
+          aria-label={t('meetings.transcript.replaceBar')}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') closeReplace();
+          }}
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-surface-2 px-2.5 py-2 text-fg"
+        >
+          <TextInput
+            autoFocus
+            aria-label={t('meetings.transcript.replaceWith')}
+            placeholder={t('meetings.transcript.replaceWith')}
+            className="min-w-0 flex-1"
+            value={replacement}
+            onChange={(e) => setReplacement(e.target.value)}
+          />
+          <label className="flex items-center gap-2">
+            <Checkbox checked={addWord} onCheckedChange={setAddWord} />
+            {t('meetings.transcript.addWord')}
+          </label>
+          <Button size="sm" variant="primary" disabled={!canReplace} onClick={() => void replaceAll()}>
+            {t('meetings.transcript.replaceAll')}
+          </Button>
+        </div>
+      )}
       {shown.length > 0 ? (
         <ul aria-label={t('meetings.transcript.title')} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto rounded-lg bg-surface-1 p-2 leading-[22px]">
           {shown.map((s) => {

@@ -138,6 +138,83 @@ test('undo restores the lines', async ({ page }) => {
   await expect(banner(page)).toBeVisible();
 });
 
+test('replaces what the filter finds, with undo', async ({ page }) => {
+  await openWeekly(page);
+  await page.getByRole('searchbox', { name: 'Filter transcript' }).fill('Skåne');
+  await expect(lines(page)).toHaveCount(3);
+  const toggle = page.getByRole('button', { name: 'Replace…' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const field = page.getByRole('textbox', { name: 'Replace with' });
+  await expect(field).toBeFocused();
+  const go = page.getByRole('button', { name: 'Replace all' });
+  await expect(go).toBeDisabled();
+  await field.fill('Blekinge');
+  await expect(go).toBeEnabled();
+  await go.click();
+  await expect(page.getByText('Replaced in 3 lines')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Replace with' })).toHaveCount(0);
+  await expect(page.getByRole('searchbox', { name: 'Filter transcript' })).toHaveValue('');
+  await expect(lines(page)).toHaveCount(21);
+  await expect(lines(page).filter({ hasText: 'Blekinge' })).toHaveCount(3);
+  await expect(lines(page).filter({ hasText: 'Skåne' })).toHaveCount(0);
+
+  await page.locator('[data-sonner-toast]').filter({ hasText: 'Replaced in 3 lines' }).getByRole('button', { name: 'Undo' }).click();
+  await expect(lines(page).filter({ hasText: 'Skåne' })).toHaveCount(3);
+  await expect(lines(page).filter({ hasText: 'Blekinge' })).toHaveCount(0);
+});
+
+test('the replace bar needs a different replacement, and Escape closes it', async ({ page }) => {
+  await openWeekly(page);
+  await page.getByRole('searchbox', { name: 'Filter transcript' }).fill('Skåne');
+  const toggle = page.getByRole('button', { name: 'Replace…' });
+  await toggle.click();
+  const field = page.getByRole('textbox', { name: 'Replace with' });
+  const go = page.getByRole('button', { name: 'Replace all' });
+  await expect(go).toBeDisabled();
+  await field.fill('  ');
+  await expect(go).toBeDisabled();
+  await field.fill('skåne');
+  await expect(go).toBeDisabled();
+  await field.fill('Blekinge');
+  await expect(go).toBeEnabled();
+  // No line matches: nothing to replace.
+  await page.getByRole('searchbox', { name: 'Filter transcript' }).fill('Nowhere');
+  await expect(go).toBeDisabled();
+  await field.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('a double click on Replace all runs it once', async ({ page }) => {
+  await openWeekly(page);
+  await page.getByRole('searchbox', { name: 'Filter transcript' }).fill('Skåne');
+  await page.getByRole('button', { name: 'Replace…' }).click();
+  await page.getByRole('textbox', { name: 'Replace with' }).fill('Blekinge');
+  await page.evaluate(() => ((window as unknown as { __cluelessMockLatency: number }).__cluelessMockLatency = 300));
+  await page.getByRole('button', { name: 'Replace all' }).dblclick();
+  await expect(page.getByText('Replaced in 3 lines')).toHaveCount(1);
+  await page.waitForTimeout(600);
+  await expect(page.getByText('Replaced in 0 lines')).toHaveCount(0);
+});
+
+test('adds the replacement to the word list from the replace bar', async ({ page }) => {
+  await openWeekly(page);
+  await page.getByRole('searchbox', { name: 'Filter transcript' }).fill('Skåne');
+  await page.getByRole('button', { name: 'Replace…' }).click();
+  await page.getByRole('textbox', { name: 'Replace with' }).fill('Blekinge');
+  await page.getByRole('checkbox', { name: 'Add to word list' }).check();
+  await page.getByRole('button', { name: 'Replace all' }).click();
+  await expect(page.getByText('Replaced in 3 lines')).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (JSON.parse(localStorage.getItem('clueless.mock.v1') ?? '{}').vocabulary ?? []).map((v: { text: string }) => v.text)),
+    )
+    .toEqual(['Blekinge']);
+});
+
 test('undoing every correction takes the banner away', async ({ page }) => {
   await openWeekly(page);
   await correctExport(page);
@@ -213,6 +290,7 @@ test('no editing while processing', async ({ page }) => {
   await expect(page.getByRole('status')).toHaveText('Processing…');
   await expect(lines(page)).toHaveCount(21);
   await expect(page.getByRole('button', { name: /^Edit line/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Replace…' })).toHaveCount(0);
   await lines(page).filter({ hasText: /Exporten är fortfarande seg\./ }).getByText('Exporten är fortfarande seg.').click();
   await expect(page.getByRole('textbox', { name: /^Line at/ })).toHaveCount(0);
 });

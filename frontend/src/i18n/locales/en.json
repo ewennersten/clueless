@@ -353,6 +353,11 @@
       "title": "Transcript",
       "filter": "Filter transcript",
       "noMatches": "No lines match.",
+      "replaceToggle": "Replace…",
+      "replaceBar": "Replace in transcript",
+      "replaceWith": "Replace with",
+      "addWord": "Add to word list",
+      "replaceAll": "Replace all",
       "empty": "No transcript.",
       "speaker": "Speaker {{n}}",
       "noSpeaker": "—"
