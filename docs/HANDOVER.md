@@ -316,8 +316,22 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
      meeting saying them, and compare the fine transcript with and without the list.
      Silent stretches must not produce the list's words (prompt echo is only checked
      manually; there is no automatic test).
+   - **(k) Hybrid meeting** (design: `docs/superpowers/specs/2026-11-03-hybrid-meetings-design.md`;
+     rebuild the release app first): record with two colleagues in the room, choose
+     "Hybrid" in the recording view (live mic lines read "Rummet"), and run it twice if
+     you can: once with the call through the room equipment (the laptop mic hears the
+     remote voices) and once through the laptop. After stop, "Who's who?" lists
+     "Rummet 1…n" before "Talare 1…n"; name a room voice Me via its picker (Me is not
+     offered for "Talare"), and check that "jag tar det" from that voice becomes a
+     suggestion for Me and that a colleague's commitment does not land on you. Also flip
+     Hybrid on and off during one recording: the mic is "Me" again in the Remote case.
+     A normal (Remote) meeting must read exactly as before.
 
 ## Open items / follow-ups
+- Known limit of Hybrid meetings: with the link through the laptop but speaker mode not
+  triggered (mic overlap under 60 %), short echo lines of remote voices can survive as
+  an extra "Rummet n"; the user names or ignores it. Several room voices that are really
+  one person can each be named that person; there is no merge.
 - The manual check above; the KB-Whisper style is revisited after it.
 - The live transcript still shows the echo as "Me" lines while recording without
   headphones; the fine pass replaces it.

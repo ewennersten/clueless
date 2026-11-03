@@ -10,11 +10,12 @@ import { useTranslation } from 'react-i18next';
 import { Calendar, Check, ChevronDown, User } from 'lucide-react';
 
 import type { Board } from '@/bindings/Board';
+import type { MeetingSpeaker } from '@/bindings/MeetingSpeaker';
 import type { Person } from '@/bindings/Person';
 import type { Suggestion } from '@/bindings/Suggestion';
 import { DateCell, Picker } from '@/features/boards/ListCells';
 import { colorKey } from '@/features/colors';
-import { stampLabel } from '@/features/meetings/format';
+import { speakerLabel, stampLabel } from '@/features/meetings/format';
 import { Avatar, DueChip } from '@/features/tasks/TaskCard';
 import { Kbd, personName } from '@/features/ui';
 
@@ -26,8 +27,8 @@ export interface SuggestionRowProps {
   suggestion: Suggestion;
   boards: Board[];
   people: Person[];
-  /** The ordinal of the system speaker when only the speaker is known ("Talare n"). */
-  speakerOrdinal: number | null;
+  /** The speaker when only the speaker is known ("Talare n", "Rummet n"). */
+  speaker: Pick<MeetingSpeaker, 'channel' | 'ordinal'> | null;
   focused: boolean;
   marked: boolean;
   editing: boolean;
@@ -45,7 +46,7 @@ export interface SuggestionRowProps {
 }
 
 export function SuggestionRow(props: SuggestionRowProps) {
-  const { suggestion: s, boards, people, speakerOrdinal, focused, marked, editing } = props;
+  const { suggestion: s, boards, people, focused, marked, editing } = props;
   const { t, i18n } = useTranslation();
   const assignee = people.find((p) => p.id === s.assigneePersonId);
   const board = boards.find((b) => b.id === s.boardId);
@@ -55,7 +56,7 @@ export function SuggestionRow(props: SuggestionRowProps) {
   };
   const field = (name: string, value: string) => t('inbox.fieldValue', { field: name, value });
 
-  const speaker = speakerOrdinal ? t('meetings.transcript.speaker', { n: speakerOrdinal }) : null;
+  const speaker = props.speaker ? speakerLabel(t, props.speaker) : null;
   const assigneeLabel = field(t('inbox.assignee'), assignee ? personName(assignee, t('people.me')) : (speaker ?? t('inbox.noAssignee')));
   const dueText = s.dueAt
     ? new Intl.DateTimeFormat(i18n.language.startsWith('sv') ? 'sv-SE' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(

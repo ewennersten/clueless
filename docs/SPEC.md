@@ -198,11 +198,13 @@ everywhere.** The full design and its reasoning are in
    the next recording.)
 2. **During** the meeting the main window shows a recording view that works at
    360 px wide (next to Teams/Zoom): elapsed time (wall clock, pauses included),
-   pause/resume, stop, a language picker, a microphone picker that switches the
-   microphone without stopping the recording, a notes field that saves continuously,
-   and the last live lines.
+   pause/resume, stop, a language picker, a **Meeting** choice (Remote or Hybrid,
+   Remote preselected, changeable until stop; see Speakers), a microphone picker that
+   switches the microphone without stopping the recording, a notes field that saves
+   continuously, and the last live lines.
 3. **Live transcription** runs on the microphone and system audio as **separate
-   channels**. Mic segments are "Me"; system segments have no speaker yet. Segments
+   channels**. Mic segments are "Me" in a Remote meeting and "Room" (Swedish "Rummet")
+   in a Hybrid one; system segments have no speaker yet. Segments
    are stored as they arrive, so a crash loses at most the chunk in flight.
 4. **Temporary audio:** both channels are written as 16 kHz mono files under
    `<app cache dir>/recording-tmp/<meeting_id>/` and **nowhere else**. With "Never
@@ -251,9 +253,15 @@ or rough.
   for decisions on the synthetic set.
 
 ### Speakers
-- The mic channel is always "Me" (the `is_me` person). The system channel is diarized
-  on-device (pyannote segmentation-3.0 + WeSpeaker ResNet34-LM embeddings, ONNX) into
-  "Speaker 1…n" ("Talare 1…n"). No voiceprints are stored across meetings.
+- Each meeting is **Remote** (default) or **Hybrid** (people in the room with the user).
+  The choice is made in the recording view and can change only while recording.
+- In a **Remote** meeting the mic channel is "Me" (the `is_me` person). In a **Hybrid**
+  meeting the mic is diarized like the system channel into room voices "Room 1…n"
+  ("Rummet 1…n"); none is Me until the user names it, and Me can be any of them. "Me" is
+  a person, not a channel.
+- The system channel is diarized on-device (pyannote segmentation-3.0 + WeSpeaker
+  ResNet34-LM embeddings, ONNX) into "Speaker 1…n" ("Talare 1…n"). No voiceprints are
+  stored across meetings.
 - Without headphones the mic hears the speakers. When the mic has speech during at least
   60 % of the system channel's speech (speaker mode), the fine pass transcribes the mic
   only outside the system channel's speech (from where it starts until 0.5 s after it
@@ -261,9 +269,12 @@ or rough.
   mode is decided once per meeting. In both modes a mic line that repeats a
   system line at the same time is dropped, but only for lines of four words or more, so
   short commitments ("jag tar det") survive.
-- **"Who's who?"** sits on top of the meeting page until every system speaker has a
-  person or the user skips it. Each speaker shows up to three of their longest lines
-  as text (the audio is gone) and a person picker that can also create a person.
+- **"Who's who?"** sits on top of the meeting page until every listed speaker has a
+  person or the user skips it. It lists the system speakers and, in a Hybrid meeting,
+  the room voices (first); a Remote meeting's mic is not listed. Each speaker shows up
+  to three of their longest lines as text (the audio is gone) and a person picker that
+  can also create a person. The picker offers Me for a room voice, never for a system
+  speaker.
 - Naming a speaker fills the assignee of that meeting's pending suggestions where the
   speaker committed. Accepted tasks are left alone.
 
@@ -403,8 +414,8 @@ primitives (dialog, popover).
 - `tasks_fts` — FTS5 external-content index over `tasks(title, description_md)`
 
 ### Schema (phase 2)
-- `meetings(id, title, language, status, transcript, started_at, ended_at, notes_md, summary, analysis_error, speakers_done, created_at, updated_at)` — status `recording|waiting|processing|ready`, transcript `live|fine|rough`
-- `meeting_speakers(id, meeting_id, channel, ordinal, person_id)` — ordinal 0 is the mic (Me), system speakers are 1..n
+- `meetings(id, title, language, status, transcript, started_at, ended_at, notes_md, summary, analysis_error, speakers_done, hybrid, created_at, updated_at)` — status `recording|waiting|processing|ready`, transcript `live|fine|rough`; `hybrid` (0/1) can change only while `recording`
+- `meeting_speakers(id, meeting_id, channel, ordinal, person_id)` — ordinals count per channel: mic 0 is the live mic speaker (the Me person in a Remote meeting, no person in a Hybrid one), mic 1..n are room voices of a Hybrid meeting (no person until named), system 1..n are the call's speakers
 - `transcript_segments(id, meeting_id, speaker_id, channel, pass, start_ms, end_ms, text)`
 - `meeting_items(id, meeting_id, kind, text, quote_*, position)` — kind `decision|question`
 - `suggestions(id, meeting_id, title, description_md, assignee_person_id, assignee_speaker_id, due_at, board_id, quote_*, status, task_id, created_at, updated_at)` — status `pending|accepted|dismissed`

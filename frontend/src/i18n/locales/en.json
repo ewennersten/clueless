@@ -360,6 +360,8 @@
       "replaceAll": "Replace all",
       "empty": "No transcript.",
       "speaker": "Speaker {{n}}",
+      "room": "Room {{n}}",
+      "roomLive": "Room",
       "noSpeaker": "—"
     },
     "correction": {
@@ -394,6 +396,9 @@
       "resume": "Resume",
       "stop": "Stop",
       "language": "Language",
+      "mode": "Meeting",
+      "remote": "Remote",
+      "hybrid": "Hybrid",
       "notes": "Notes",
       "notesPlaceholder": "Write while you listen…",
       "live": "Live transcript",

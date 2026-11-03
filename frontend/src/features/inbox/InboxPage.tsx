@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
+import type { MeetingSpeaker } from '@/bindings/MeetingSpeaker';
 import type { Suggestion } from '@/bindings/Suggestion';
 import { colorKey } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
@@ -50,11 +51,11 @@ export function InboxPage() {
     return [...byMeeting.entries()].map(([meetingId, rows]) => ({ meetingId, rows, meeting: meetings.find((m) => m.id === meetingId) }));
   }, [suggestions, meetings]);
 
-  // "Talare n": a suggestion may know only the speaker, whose number is in the meeting.
+  // "Talare n" / "Rummet n": a suggestion may know only the speaker, whose channel and number are in the meeting.
   const meetingKey = groups.map((g) => g.meetingId).join(',');
-  const { data: ordinals = new Map<string, number>() } = useCluelessQuery(async () => {
+  const { data: speakersById = new Map<string, Pick<MeetingSpeaker, 'channel' | 'ordinal'>>() } = useCluelessQuery(async () => {
     const details = await Promise.all(groups.map((g) => clueless.meetings.get(g.meetingId)));
-    return new Map(details.flatMap((d) => d.speakers.map((sp) => [sp.id, sp.ordinal] as const)));
+    return new Map(details.flatMap((d) => d.speakers.map((sp) => [sp.id, sp] as const)));
   }, [meetingKey]);
 
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -245,7 +246,7 @@ export function InboxPage() {
                     suggestion={s}
                     boards={boards}
                     people={people}
-                    speakerOrdinal={(s.assigneeSpeakerId && ordinals.get(s.assigneeSpeakerId)) || null}
+                    speaker={(s.assigneeSpeakerId && speakersById.get(s.assigneeSpeakerId)) || null}
                     focused={s.id === focusId}
                     marked={marked.has(s.id)}
                     editing={s.id === editingId}

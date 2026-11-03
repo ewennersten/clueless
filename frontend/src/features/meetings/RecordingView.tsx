@@ -15,7 +15,7 @@ import { useMutate } from '@/features/data';
 import { Button, Field, PageHeader, Select } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 import { summaryModelReady } from '@/lib/desktop';
-import { elapsedLabel, MEETING_LANGUAGES, meetingTitle } from './format';
+import { elapsedLabel, MEETING_LANGUAGES, meetingTitle, speakerLabel } from './format';
 import { MicPicker } from './MicPicker';
 import { StatusChip } from './MeetingsPage';
 import { useNotesSave } from './useNotesSave';
@@ -64,6 +64,13 @@ export function RecordingView({ detail }: { detail: MeetingDetail }) {
     if (!(await mutate(() => clueless.meetings.update(meeting.id, { language: next })))) setLanguage(before);
   };
 
+  const [hybrid, setHybrid] = useState(meeting.hybrid);
+  const changeHybrid = async (next: boolean) => {
+    const before = hybrid;
+    setHybrid(next);
+    if (!(await mutate(() => clueless.meetings.update(meeting.id, { hybrid: next })))) setHybrid(before);
+  };
+
   const stop = async () => {
     await notes.flush();
     await recording.stop();
@@ -105,15 +112,29 @@ export function RecordingView({ detail }: { detail: MeetingDetail }) {
           </div>
         </div>
 
-        <Field label={t('meetings.recording.language')} htmlFor="recording-language">
-          <Select
-            id="recording-language"
-            className="w-full sm:w-56"
-            value={language}
-            onValueChange={(code) => void changeLanguage(code)}
-            options={languages.map((code) => ({ value: code, label: t(`languages.${code}`, { defaultValue: code }) }))}
-          />
-        </Field>
+        <div className="flex flex-wrap gap-x-4 gap-y-4">
+          <Field label={t('meetings.recording.language')} htmlFor="recording-language">
+            <Select
+              id="recording-language"
+              className="w-full sm:w-56"
+              value={language}
+              onValueChange={(code) => void changeLanguage(code)}
+              options={languages.map((code) => ({ value: code, label: t(`languages.${code}`, { defaultValue: code }) }))}
+            />
+          </Field>
+          <Field label={t('meetings.recording.mode')} htmlFor="recording-mode">
+            <Select
+              id="recording-mode"
+              className="w-full sm:w-56"
+              value={hybrid ? 'hybrid' : 'remote'}
+              onValueChange={(mode) => void changeHybrid(mode === 'hybrid')}
+              options={[
+                { value: 'remote', label: t('meetings.recording.remote') },
+                { value: 'hybrid', label: t('meetings.recording.hybrid') },
+              ]}
+            />
+          </Field>
+        </div>
 
         <Field label={t('settings.recording.microphone')} htmlFor="recording-mic">
           <MicPicker mode="during" id="recording-mic" className="w-full sm:w-56" />
@@ -138,7 +159,7 @@ export function RecordingView({ detail }: { detail: MeetingDetail }) {
           <ul className="mt-2 flex flex-col gap-1.5">
             {segments.slice(-3).map((s) => (
               <li key={s.id} className="text-fg-muted">
-                {s.channel === 'mic' && <span className="mr-1.5 text-[11px] font-semibold text-fg-subtle">{t('people.me')}</span>}
+                {s.channel === 'mic' && <span className="mr-1.5 text-[11px] font-semibold text-fg-subtle">{speakerLabel(t, { channel: s.channel, ordinal: 0 },hybrid ? undefined : t('people.me'))}</span>}
                 {s.text}
               </li>
             ))}

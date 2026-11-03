@@ -17,12 +17,20 @@ import { useMutate } from '@/features/data';
 import { Avatar } from '@/features/tasks/TaskCard';
 import { Button, TextInput, personName } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
+import { speakerLabel } from './format';
 
 const NEW_PERSON = '__new__';
 
-/** Whether the box should show: not finished or skipped, and someone on the call is still unnamed. */
+/** Everyone to name: room voices first, then the call; not the user's own mic in a Remote meeting. */
+function listed(meeting: Meeting, speakers: MeetingSpeaker[]): MeetingSpeaker[] {
+  return speakers
+    .filter((s) => meeting.hybrid || s.channel === 'system')
+    .sort((a, b) => Number(b.channel === 'mic') - Number(a.channel === 'mic') || a.ordinal - b.ordinal);
+}
+
+/** Whether the box should show: not finished or skipped, and someone listed is still unnamed. */
 export function needsWhoIsWho(meeting: Meeting, speakers: MeetingSpeaker[]): boolean {
-  return !meeting.speakersDone && meeting.transcript === 'fine' && speakers.some((s) => s.channel === 'system' && s.personId === null);
+  return !meeting.speakersDone && meeting.transcript === 'fine' && listed(meeting, speakers).some((s) => s.personId === null);
 }
 
 function SpeakerRow({ speaker, people }: { speaker: MeetingSpeaker; people: Person[] }) {
@@ -33,7 +41,7 @@ function SpeakerRow({ speaker, people }: { speaker: MeetingSpeaker; people: Pers
   const createdId = useRef<string | null>(null); // made before a failed assign: a retry assigns it instead of making another
   const trigger = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
-  const label = t('meetings.transcript.speaker', { n: speaker.ordinal });
+  const label = speakerLabel(t, speaker);
   const person = people.find((p) => p.id === speaker.personId);
 
   const assign = (personId: string | null) => mutate(() => clueless.meetings.assignSpeaker(speaker.id, personId));
@@ -99,7 +107,7 @@ function SpeakerRow({ speaker, people }: { speaker: MeetingSpeaker; people: Pers
           allowNone
           selected={person ? [person.id] : []}
           items={people
-            .filter((p) => !p.isMe)
+            .filter((p) => !p.isMe || speaker.channel === 'mic') // Me can be a voice in the room, never on the call
             .map((p) => ({
               id: p.id,
               label: personName(p, t('people.me')),
@@ -148,11 +156,9 @@ export function WhoIsWho({ meeting, speakers, people }: { meeting: Meeting; spea
         </Button>
       </div>
       <ul className="flex max-h-[40vh] flex-col gap-2 overflow-y-auto">
-        {speakers
-          .filter((s) => s.channel === 'system')
-          .map((s) => (
-            <SpeakerRow key={s.id} speaker={s} people={people} />
-          ))}
+        {listed(meeting, speakers).map((s) => (
+          <SpeakerRow key={s.id} speaker={s} people={people} />
+        ))}
       </ul>
     </section>
   );

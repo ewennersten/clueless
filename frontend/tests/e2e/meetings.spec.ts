@@ -224,6 +224,43 @@ test('a rough meeting has no Who is who box', async ({ page }) => {
   await expect(whoIsWho(page)).toHaveCount(0);
 });
 
+const mode = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: 'Meeting', exact: true });
+
+test('hybrid meeting names room voices', async ({ page }) => {
+  await page.getByRole('button', { name: /Record/ }).click();
+  await expect(mode(page)).toContainText('Remote');
+  await pick(page, mode(page), 'Hybrid');
+  await expect(mode(page)).toContainText('Hybrid');
+  await page.reload();
+  await expect(mode(page)).toContainText('Hybrid');
+
+  await page.getByRole('button', { name: 'Stop' }).click();
+  const box = whoIsWho(page);
+  const rowsIn = box.getByRole('listitem');
+  await expect(rowsIn).toHaveCount(3);
+  await expect(rowsIn.nth(0)).toContainText('Room 1');
+  await expect(rowsIn.nth(1)).toContainText('Room 2');
+  await expect(rowsIn.nth(2)).toContainText('Speaker 1');
+  await expect(lines(page).nth(0)).toContainText('Room 1');
+
+  await box.getByRole('button', { name: 'Person for Room 1' }).click();
+  await page.getByRole('option', { name: /^Me\b/ }).click();
+  await expect(lines(page).nth(0)).toContainText('Me');
+  await expect(lines(page).nth(0)).not.toContainText('Room');
+  await expect(box.getByRole('listitem').filter({ hasText: 'Room 2' })).toBeVisible();
+});
+
+test('a remote recording has no room voices and its mic line is Me', async ({ page }) => {
+  await page.getByRole('button', { name: /Record/ }).click();
+  await expect(mode(page)).toContainText('Remote');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(lines(page).nth(0)).toContainText('Me');
+  await expect(page.getByText('Room', { exact: false })).toHaveCount(0);
+  // The system speaker is still unnamed, but Me is not offered for it.
+  await whoIsWho(page).getByRole('button', { name: 'Person for Speaker 1' }).click();
+  await expect(page.getByRole('option', { name: /^Me\b/ })).toHaveCount(0);
+});
+
 test('rough meeting shows the note', async ({ page }) => {
   await openMeeting(page, 'last');
   await expect(page.getByText('Rough transcript — the high-accuracy pass failed')).toBeVisible();

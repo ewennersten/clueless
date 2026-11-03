@@ -1,6 +1,8 @@
 /** Formatting for meetings: titles, dates and lengths. */
 import type { TFunction } from 'i18next';
 
+import type { MeetingSpeaker } from '@/bindings/MeetingSpeaker';
+
 const MINUTE = 60_000;
 
 /** The languages a meeting can be recorded in (the recording view and the default in Settings). */
@@ -22,6 +24,16 @@ export function formatWhen(iso: string, locale: string): string {
 /** The title, or "Möte tis 23 okt 10:00" for an untitled meeting. */
 export function meetingTitle(m: { title: string | null; startedAt: string }, t: TFunction, locale: string): string {
   return m.title || t('meetings.untitled', { when: formatWhen(m.startedAt, locale) });
+}
+
+/**
+ * What a speaker is called: the person's name, else "Room n" for a room voice on the mic
+ * ("Room" for the live mic, ordinal 0), else "Speaker n" for a voice on the call.
+ */
+export function speakerLabel(t: TFunction, s: Pick<MeetingSpeaker, 'channel' | 'ordinal'>, name?: string): string {
+  if (name) return name;
+  if (s.channel === 'system') return t('meetings.transcript.speaker', { n: s.ordinal });
+  return s.ordinal === 0 ? t('meetings.transcript.roomLive') : t('meetings.transcript.room', { n: s.ordinal });
 }
 
 /** "48 min" or "1 h 5 min"; "—" without an end time (a meeting that crashed has none). */

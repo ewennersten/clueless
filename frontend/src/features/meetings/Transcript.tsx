@@ -19,7 +19,7 @@ import { useMutate } from '@/features/data';
 import { Button, Checkbox, IconButton, TextInput, personName } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 import { CorrectionPrompt, useUndoToast } from './CorrectionPrompt';
-import { stampLabel } from './format';
+import { speakerLabel, stampLabel } from './format';
 
 export interface TranscriptHandle {
   scrollTo: (startMs: number) => void;
@@ -109,15 +109,14 @@ export const Transcript = forwardRef<
   }, []);
 
   const names = useMemo(() => {
-    const me = people.find((p) => p.isMe);
     const map = new Map<string, string>();
     for (const s of speakers) {
-      const person = s.channel === 'mic' ? (people.find((p) => p.id === s.personId) ?? me) : people.find((p) => p.id === s.personId);
-      map.set(s.id, person ? personName(person, t('people.me')) : s.channel === 'mic' ? t('people.me') : t('meetings.transcript.speaker', { n: s.ordinal }));
+      const person = people.find((p) => p.id === s.personId);
+      map.set(s.id, speakerLabel(t, s, person ? personName(person, t('people.me')) : undefined));
     }
     return map;
   }, [speakers, people, t]);
-  // A live system line has no speaker ("—"); a mic line is always Me, even without a speaker row.
+  // A live system line has no speaker ("—"); a mic line without a speaker row is Me (Remote meetings always have one).
   const nameOf = (s: Segment) =>
     s.speakerId
       ? (names.get(s.speakerId) ?? t('meetings.transcript.noSpeaker'))

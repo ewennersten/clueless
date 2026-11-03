@@ -2227,8 +2227,20 @@ export function commands(e: Engine): CommandImpl {
       const mic = db.meetingSpeakers.find((s) => s.meetingId === id && s.channel === 'mic') ?? null;
       const system = { id: e.newId(), meetingId: id, channel: 'system' as const, ordinal: 1, personId: null, lines: [] };
       db.meetingSpeakers.push(system);
+      // A Hybrid meeting splits the mic into room voices 1 and 2 (no person yet); a Remote one is just Me.
+      const room = (ordinal: number) => {
+        const voice = { id: e.newId(), meetingId: id, channel: 'mic' as const, ordinal, personId: null, lines: [] };
+        db.meetingSpeakers.push(voice);
+        return voice.id;
+      };
+      const micLines: [Channel, string | null, string][] = meeting.hybrid
+        ? [
+            ['mic', room(1), 'Hej, då sätter vi igång.'],
+            ['mic', room(2), 'Bra, jag har förberett en genomgång.'],
+          ]
+        : [['mic', mic?.id ?? null, 'Hej, då sätter vi igång.']];
       const canned: [Channel, string | null, string][] = [
-        ['mic', mic?.id ?? null, 'Hej, då sätter vi igång.'],
+        ...micLines,
         ['system', system.id, 'Hej! Jag har en fråga om planeringen.'],
         ['system', system.id, 'Vi hörs efter lunch.'],
       ];

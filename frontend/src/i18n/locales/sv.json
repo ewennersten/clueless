@@ -360,6 +360,8 @@
       "replaceAll": "Ersätt alla",
       "empty": "Inget transkript.",
       "speaker": "Talare {{n}}",
+      "room": "Rummet {{n}}",
+      "roomLive": "Rummet",
       "noSpeaker": "—"
     },
     "correction": {
@@ -394,6 +396,9 @@
       "resume": "Fortsätt",
       "stop": "Stoppa",
       "language": "Språk",
+      "mode": "Möte",
+      "remote": "Distans",
+      "hybrid": "Hybrid",
       "notes": "Anteckningar",
       "notesPlaceholder": "Skriv medan du lyssnar…",
       "live": "Direkttranskript",
