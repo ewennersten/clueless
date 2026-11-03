@@ -89,11 +89,12 @@ pub fn postprocess(
             };
             let (assignee_person_id, assignee_speaker_id) =
                 match resolve_owner(&raw.owner, &quote, ctx) {
-                    // Filled from a named system speaker: the speaker stays, so naming
-                    // them again later moves the assignee along.
+                    // Filled from a named speaker (system or room voice): the speaker
+                    // stays, so naming them again later moves the assignee along. Not
+                    // the mic's own speaker (Me), which is never renamed.
                     Owner::Person(id) => {
                         let speaker = ctx.speakers.iter().find(|s| {
-                            s.channel == Channel::System
+                            !(s.channel == Channel::Mic && s.ordinal == 0)
                                 && quote.speaker_id.as_ref() == Some(&s.id)
                                 && s.person_id.as_ref() == Some(&id)
                         });

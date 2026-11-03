@@ -773,6 +773,27 @@ fn named_speaker_keeps_the_speaker_on_the_suggestion() {
 }
 
 #[test]
+fn named_room_voice_keeps_the_speaker_but_the_me_mic_does_not() {
+    let owners = |ctx: &ExtractContext, quote: &str| {
+        let (_, tasks, _) = postprocess(
+            &[chunk(vec![task("Ta det", "speaker", "", "", quote)])],
+            ctx,
+        );
+        (
+            tasks[0].assignee_person_id.clone(),
+            tasks[0].assignee_speaker_id.clone(),
+        )
+    };
+    // A named room voice moves with its name, as a named system speaker does.
+    assert_eq!(
+        owners(&room_ctx(), "fixar protokollet till i morgon"),
+        (Some("p-anna".into()), Some("sp-room2".into()))
+    );
+    // The mic of a remote meeting is Me, with no speaker to rename.
+    assert_eq!(owners(&ctx(), "jag tar det"), (Some("p-me".into()), None));
+}
+
+#[test]
 fn named_owner_matches_alias() {
     let mut ctx = ctx();
     // Everyone is mentioned on a line nobody is certain to have said.
