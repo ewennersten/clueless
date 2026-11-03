@@ -179,7 +179,9 @@ Plan: `docs/superpowers/plans/2026-10-30-transcript-corrections.md`; behaviour i
   `fine_pass.rs` (mic: VAD → in speaker mode only outside the system's speech →
   Whisper; system: diarize → slices per turn → Whisper; then `drop_echo` →
   `transcript_replace` → delete audio), `diarize/` (pyannote segmentation + WeSpeaker
-  embeddings via `ort`, Kaldi fbank in Rust, agglomerative clustering),
+  embeddings via `ort`, Kaldi fbank in Rust, agglomerative clustering at 0.7 where
+  clusters under 3 embeddings join the nearest speaker; `fine_pass` renumbers the
+  surviving speakers 1..n),
   `analysis/` (prompts, GBNF/JSON schema, `run_extraction`, the built-in and Ollama
   LLM behind one trait), `prefs.rs` (`MeetingPrefs` in `ui.json`), `models.rs`
   (status and downloads of the meeting models), `commands.rs` (recording, reanalyze,
@@ -278,9 +280,9 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
      `CLUELESS_PIANISSIMO_DIR=<models>/parakeet/pianissimo-sv-int8 CLUELESS_SV_AUDIO=clip.wav cargo test -p clueless --lib pianissimo_loads_and_transcribes -- --ignored --nocapture`,
      then the same with `parakeet-tdt-0.6b-v3-int8`. Compare by eye.
    - **(c) Diarization:** "Who's who?" shows as many speakers as there were people on
-     the other end. Too many → raise `THRESHOLD` (cosine distance, now 0.6) in
-     `frontend/src-tauri/src/meetings/diarize/mod.rs`, e.g. 0.7; people merged → lower
-     it. The same WAV clips work with `diarize_smoke` (see its doc comment) to try
+     the other end. Too many → raise `THRESHOLD` (cosine distance, now 0.7, pyannote's
+     value) in `frontend/src-tauri/src/meetings/diarize/mod.rs`; people merged → lower
+     it. Clusters under 3 window embeddings join the nearest speaker. The same WAV clips work with `diarize_smoke` (see its doc comment) to try
      values without a new meeting.
    - **(d) "Who's who?"** takes at most about 2 minutes.
    - **(e) Suggestions:** go through the inbox. **Any suggestion, decision or question

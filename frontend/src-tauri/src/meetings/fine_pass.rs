@@ -328,7 +328,26 @@ pub async fn run(
             .collect();
         transcribe_pieces(transcriber, meeting, pause, prompt, Channel::System, pieces, &mut segments).await?;
     }
-    Ok(drop_echo(segments))
+    let mut segments = drop_echo(segments);
+    renumber_speakers(&mut segments);
+    Ok(segments)
+}
+
+/// Renumbers the system speakers 1..n in order of first appearance (by start, then the
+/// existing order), so dropped lines leave no gaps. Mic segments (no speaker) stay as they are.
+fn renumber_speakers(segments: &mut [FineSegment]) {
+    let mut order: Vec<usize> = (0..segments.len()).filter(|&i| segments[i].speaker.is_some()).collect();
+    order.sort_by_key(|&i| segments[i].start_ms);
+    let mut seen: Vec<i64> = Vec::new();
+    for i in order {
+        if let Some(old) = segments[i].speaker {
+            let place = seen.iter().position(|&s| s == old).unwrap_or_else(|| {
+                seen.push(old);
+                seen.len() - 1
+            });
+            segments[i].speaker = Some(place as i64 + 1);
+        }
+    }
 }
 
 /// Transcribes each piece of one channel into `segments`, skipping empty text.
@@ -586,6 +605,28 @@ pub(crate) mod tests {
         // Parts on either side of the system speech stay apart, however short the gap.
         assert_eq!(pieces(&[(0, 20_000)]), vec![(0, 5_000), (8_500, 20_000)]);
         assert_eq!(pieces(&[(0, 4_000), (9_000, 12_000), (13_000, 14_000)]), vec![(0, 4_000), (9_000, 14_000)]);
+    }
+
+    #[test]
+    fn speakers_are_renumbered_without_gaps() {
+        let segment = |channel, speaker, start_ms| FineSegment {
+            channel,
+            speaker,
+            start_ms,
+            end_ms: start_ms + 500,
+            text: "x".into(),
+        };
+        // The mic comes first in the list but speaks in between.
+        let mut segments = vec![
+            segment(Channel::Mic, None, 1_500),
+            segment(Channel::System, Some(4), 0),
+            segment(Channel::System, Some(2), 1_000),
+            segment(Channel::System, Some(4), 2_000),
+            segment(Channel::System, Some(9), 3_000),
+        ];
+        renumber_speakers(&mut segments);
+        let speakers: Vec<_> = segments.iter().map(|s| s.speaker).collect();
+        assert_eq!(speakers, vec![None, Some(1), Some(2), Some(1), Some(3)]);
     }
 
     #[test]
