@@ -371,7 +371,9 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
 
   // Esc closes (unless a menu or picker is open, which takes Esc first); B adds to a board.
   useWindowKeydown((event) => {
-    if (document.querySelector('[data-radix-popper-content-wrapper]')) return;
+    // A Radix dialog (the delete-for-good confirmation) takes Esc itself and marks it handled;
+    // it has already unmounted by the time this runs, so the DOM can't tell.
+    if (event.defaultPrevented || document.querySelector('[data-radix-popper-content-wrapper]')) return;
     if (event.key === 'Escape') close();
     else if (event.key.toLowerCase() === 'b' && !event.metaKey && !event.ctrlKey && !event.altKey && !isTypingTarget(event.target)) {
       event.preventDefault();

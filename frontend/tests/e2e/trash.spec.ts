@@ -83,6 +83,14 @@ test('delete for good from the drawer asks first', async ({ page }) => {
   await expect(dialog).toHaveCount(0);
   await expect(drawer(page).getByText('This task is in the trash')).toBeVisible();
 
+  // Esc cancels the dialog only; the drawer stays.
+  await drawer(page).getByRole('button', { name: 'Delete for good' }).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(400);
+  await expect(drawer(page).getByText('This task is in the trash')).toBeVisible();
+
   await drawer(page).getByRole('button', { name: 'Delete for good' }).click();
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(drawer(page)).toHaveCount(0);
