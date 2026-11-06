@@ -218,7 +218,9 @@ pub async fn delete(
             "Choose where the column's cards should go",
         ));
     }
-    if let Some(target) = move_cards_to.filter(|_| !(cards.is_empty() && trashed.is_empty())) {
+    // A target only matters when the column holds any placement (a card or a trashed task).
+    let has_placements = !cards.is_empty() || !trashed.is_empty();
+    if let Some(target) = move_cards_to.filter(|_| has_placements) {
         if target == id {
             return Err(CoreError::invalid(
                 "invalid_target_column",

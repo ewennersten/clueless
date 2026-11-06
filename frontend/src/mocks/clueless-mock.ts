@@ -363,8 +363,11 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   c.tasks_trash({ ids: [old] });
   c.column_delete({ id: tr.cols[0].id, moveCardsTo: null });
   check(columnOf(old, tr.b.id) === tr.cols[1].id && c.task_get({ id: old }).task.completedAt === null, 'a column holding only a trashed task deletes without a target');
+  c.task_update({ id: old, input: { title: 'Gammal 2' } });
   c.tasks_delete_forever({ ids: [old] });
   expectCode(() => c.task_get({ id: old }), 'not_found');
+  const left = e.db.activity.filter((a) => a.taskId === old || a.entityId === old);
+  check(left.length === 1 && left[0].action === 'deleted' && left[0].taskId === null && JSON.stringify(left[0].payload) === '{}', 'delete for good leaves one bare deleted entry');
   c.tasks_trash({ ids: [keep] });
   c.trash_empty({});
   check(c.trash_list({}).length === 0 && !e.db.tasks.some((x) => x.id === keep), 'emptying the trash deletes for good');

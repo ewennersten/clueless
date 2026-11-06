@@ -60,8 +60,10 @@ switch loses nothing.
 - Deleting for good is `DELETE FROM tasks`. The existing `ON DELETE CASCADE` foreign
   keys remove placements, property values, checklist, comments and card fields; the FTS
   delete trigger removes the search row; a suggestion that created the task keeps its
-  row with `task_id` set to NULL (existing `ON DELETE SET NULL`). The activity log keeps
-  its rows (it has no foreign key to tasks).
+  row with `task_id` set to NULL (existing `ON DELETE SET NULL`). The task's
+  activity rows hold its title, comments and edits, so they are deleted too (the log has
+  no foreign key to tasks, so this is explicit, as in `meetings::delete`); one bare
+  `deleted` row stays.
 
 ### Commands (replace `task_set_archived`)
 
@@ -72,8 +74,8 @@ changes (`not_found`). Each changed task writes one activity row.
   Activity `trashed`.
 - `tasks_restore(ids)`: clears `deleted_at`. Activity `restored`.
 - `tasks_delete_forever(ids)`: only for tasks in the trash; a task not in the trash is
-  an error (`not_in_trash`) and nothing changes. Activity `deleted`, with the title in
-  the payload (the task row is gone afterwards).
+  an error (`not_in_trash`) and nothing changes. The task's activity rows
+  are purged and one bare `deleted` row is written (payload `{}`, no title, no task id).
 - `trash_list()`: the trashed tasks as `TaskSummary`, most recently trashed first.
 - `trash_empty()`: deletes every trashed task for good, as `tasks_delete_forever`.
 - `TaskFilter.include_archived` is removed (no caller uses it).

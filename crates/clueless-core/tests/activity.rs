@@ -280,15 +280,15 @@ async fn every_mutation_writes_activity() {
     );
     let gone = task(&s, "Gone", vec![]).await.task.id;
     s.tasks_trash(vec![gone.clone()]).await.unwrap();
-    logged!(
-        s,
-        "task",
-        "tasks_delete_forever",
-        s.tasks_delete_forever(vec![gone])
-    );
+    // Deleting for good purges the task's rows, so the count may fall: check the newest.
+    s.tasks_delete_forever(vec![gone]).await.unwrap();
+    let (entity, action, _) = newest(&s).await;
+    assert_eq!((entity.as_str(), action.as_str()), ("task", "deleted"));
     let gone = task(&s, "Gone too", vec![]).await.task.id;
     s.tasks_trash(vec![gone]).await.unwrap();
-    logged!(s, "task", "trash_empty", s.trash_empty());
+    s.trash_empty().await.unwrap();
+    let (entity, action, _) = newest(&s).await;
+    assert_eq!((entity.as_str(), action.as_str()), ("task", "deleted"));
 
     // Properties
     let prio = logged!(

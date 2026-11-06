@@ -69,8 +69,9 @@ back.
 - Moving to the trash never asks and always offers Undo. **Deleting for good** removes
   the task and its data (placements, property values, checklist, comments, card
   fields, search entry) from the database and only works on trashed tasks. A suggestion
-  that created the task and its meeting stay; the log keeps a `deleted` row with the
-  title. **Empty trash** deletes every trashed task for good. Nothing is ever deleted
+  that created the task and its meeting stay. The task's history in the activity log
+  is removed too (it holds titles, comments and edits); only a bare `deleted` entry
+  remains. **Empty trash** deletes every trashed task for good. Nothing is ever deleted
   automatically.
 - The commands take a list of tasks, so several can be handled at once. Each runs as one
   transaction: an unknown task (`not_found`) or, for deleting for good, a task that is

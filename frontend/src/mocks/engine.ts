@@ -618,7 +618,8 @@ export class Engine {
     const loose = tasks.find((t) => t.deletedAt === null);
     if (loose) fail('not_in_trash', `task ${loose.id} is not in the trash`);
     for (const task of tasks) {
-      this.record(task.id, 'task', task.id, 'deleted', { title: task.title });
+      // The task's history holds titles and edits, so it goes too; only a bare "deleted" stays.
+      db.activity = db.activity.filter((a) => a.taskId !== task.id && !(a.entityType === 'task' && a.entityId === task.id));
       db.tasks.splice(db.tasks.indexOf(task), 1);
       db.boardTasks = db.boardTasks.filter((m) => m.taskId !== task.id);
       db.values = db.values.filter((v) => v.taskId !== task.id);
@@ -626,6 +627,7 @@ export class Engine {
       db.comments = db.comments.filter((c) => c.taskId !== task.id);
       delete db.taskCardFields[task.id];
       for (const suggestion of db.suggestions) if (suggestion.taskId === task.id) suggestion.taskId = null;
+      this.record(null, 'task', task.id, 'deleted', {});
     }
   }
 

@@ -200,6 +200,22 @@ async fn delete_forever_removes_the_task_and_its_data() {
         .await
         .unwrap();
 
+    s.task_update(
+        id.clone(),
+        UpdateTaskInput {
+            title: Some("Secret plan v2".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let history: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM activity_log WHERE task_id = ?")
+        .bind(&id)
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    assert!(history >= 5, "the task has history to purge");
+
     s.tasks_trash(vec![id.clone()]).await.unwrap();
     s.tasks_delete_forever(vec![id.clone()]).await.unwrap();
 
@@ -218,17 +234,22 @@ async fn delete_forever_removes_the_task_and_its_data() {
     ] {
         assert_eq!(count(&s, table, &id).await, 0, "{table}");
     }
-    let (entity, payload): (String, String) = sqlx::query_as(
-        "SELECT entity_type, payload_json FROM activity_log WHERE task_id = ? AND action = 'deleted'",
+    // The history is purged; one bare "deleted" row stays, with no title.
+    let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT entity_type, action, payload_json, task_id FROM activity_log
+         WHERE task_id = ?1 OR entity_id = ?1",
     )
     .bind(&id)
-    .fetch_one(s.pool())
+    .fetch_all(s.pool())
     .await
     .unwrap();
-    assert_eq!(entity, "task");
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let (entity, action, payload, task_id) = &rows[0];
+    assert_eq!((entity.as_str(), action.as_str()), ("task", "deleted"));
+    assert_eq!(task_id, &None);
     assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&payload).unwrap(),
-        json!({ "title": "Secret plan" })
+        serde_json::from_str::<serde_json::Value>(payload).unwrap(),
+        json!({})
     );
 }
 

@@ -206,7 +206,8 @@ async fn set_deleted(
 
 /// Delete trashed tasks for good: the cascades remove placements, values, checklist,
 /// comments and card fields, the FTS trigger removes the search row, and a suggestion
-/// that created the task keeps its row. A task not in the trash fails the batch.
+/// that created the task keeps its row. The task's activity rows are purged, leaving one
+/// bare "deleted" entry. A task not in the trash fails the batch.
 pub async fn delete_forever(conn: &mut SqliteConnection, ids: &[String]) -> Result<()> {
     let tasks = load_all(conn, ids).await?;
     if let Some(task) = tasks.iter().find(|t| t.deleted_at.is_none()) {
@@ -216,20 +217,17 @@ pub async fn delete_forever(conn: &mut SqliteConnection, ids: &[String]) -> Resu
         ));
     }
     for task in tasks {
-        // The row is gone afterwards, so the title goes into the log.
-        activity::record(
-            conn,
-            Some(&task.id),
-            "task",
-            &task.id,
-            "deleted",
-            json!({ "title": task.title }),
-        )
-        .await?;
+        // The task's history holds titles, comments and edits, so it goes with the task;
+        // only a bare "deleted" row stays (like `meetings::delete`).
+        sqlx::query("DELETE FROM activity_log WHERE task_id = ?1 OR (entity_type = 'task' AND entity_id = ?1)")
+            .bind(&task.id)
+            .execute(&mut *conn)
+            .await?;
         sqlx::query("DELETE FROM tasks WHERE id = ?")
             .bind(&task.id)
             .execute(&mut *conn)
             .await?;
+        activity::record(conn, None, "task", &task.id, "deleted", json!({})).await?;
     }
     Ok(())
 }
