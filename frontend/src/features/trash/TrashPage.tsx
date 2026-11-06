@@ -3,8 +3,8 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { colorKey } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
+import { BoardChips } from '@/features/tasks/BoardChips';
 import { ConfirmDeleteForever } from '@/features/tasks/ConfirmDeleteForever';
 import { SelectionBar } from '@/features/tasks/SelectionBar';
 import { TaskPanel } from '@/features/tasks/TaskPanel';
@@ -71,20 +71,7 @@ export function TrashPage() {
                       </button>
                     </td>
                     <td>
-                      <span className="flex flex-wrap gap-1">
-                        {memberships.map((m) => {
-                          const board = boardById.get(m.boardId);
-                          return board ? (
-                            <span
-                              key={m.boardId}
-                              data-color={colorKey(board.colorKey)}
-                              className="inline-flex h-5 items-center rounded-full bg-board px-2 text-[11px] font-[650] text-board-on"
-                            >
-                              {board.name}
-                            </span>
-                          ) : null;
-                        })}
-                      </span>
+                      <BoardChips memberships={memberships} boardById={boardById} />
                     </td>
                     <td className="pr-3 text-[12px] text-fg-muted">
                       {task.deletedAt && t('trash.deletedOn', { date: dateFormat.format(new Date(task.deletedAt)) })}

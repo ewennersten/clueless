@@ -255,9 +255,21 @@ test('delete for good from the trash', async ({ page }) => {
   await expect(trashRow(page, STATUS)).toHaveCount(1);
   await expect(trashRow(page, LOAD)).toHaveCount(1);
 
+  // Wrap the mock's handler (read at call time) to count calls; latency keeps the first one in flight.
+  await page.evaluate(() => {
+    const w = window as unknown as MockWindow & { __deleteCalls: number; __cluelessMockLatency: number };
+    const original = w.__cluelessMock.handlers.tasks_delete_forever;
+    w.__deleteCalls = 0;
+    w.__cluelessMockLatency = 300;
+    w.__cluelessMock.handlers.tasks_delete_forever = (args) => {
+      w.__deleteCalls += 1;
+      return original(args);
+    };
+  });
   await bar(page).getByRole('button', { name: 'Delete for good' }).click();
   await dialog.getByRole('button', { name: 'Delete', exact: true }).dblclick();
   await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __deleteCalls: number }).__deleteCalls)).toBe(1);
   await expect(trashRow(page, STATUS)).toHaveCount(0);
   await expect(trashRow(page, LOAD)).toHaveCount(0);
   await expect(trashRow(page, TRASHED)).toHaveCount(1);

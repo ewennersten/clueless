@@ -4,12 +4,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { colorKey } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { useNewTaskRequest } from '@/features/keyboard';
 import { Checkbox, Empty, PageHeader, personName, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
+import { BoardChips } from './BoardChips';
 import { DeleteSelectionBar } from './SelectionBar';
 import { Avatar, CompleteCheck, DueChip, StrikeText } from './TaskCard';
 import { TaskPanel } from './TaskPanel';
@@ -134,20 +134,7 @@ export function AllTasksPage() {
                         </button>
                       </td>
                       <td>
-                        <span className="flex flex-wrap gap-1">
-                          {memberships.map((m) => {
-                            const board = boardById.get(m.boardId);
-                            return board ? (
-                              <span
-                                key={m.boardId}
-                                data-color={colorKey(board.colorKey)}
-                                className="inline-flex h-5 items-center rounded-full bg-board px-2 text-[11px] font-[650] text-board-on"
-                              >
-                                {board.name}
-                              </span>
-                            ) : null;
-                          })}
-                        </span>
+                        <BoardChips memberships={memberships} boardById={boardById} />
                       </td>
                       <td>
                         {assignee && (
