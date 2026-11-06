@@ -7,7 +7,7 @@ import { Plus } from 'lucide-react';
 import type { Board } from '@/bindings/Board';
 import { colorKey } from '@/features/colors';
 
-import { TAB_HEIGHT, TabShape } from './FolderTab';
+import { liftedHeight, TAB_HEIGHT, TAB_LIFT, TabShape } from './FolderTab';
 import { useTabDrop } from './KanbanDnd';
 
 export const BOARD_PANEL_ID = 'board-panel';
@@ -79,10 +79,8 @@ export function BoardTabs({
       <button
         type="button"
         onClick={onNewBoard}
-        className={`relative z-0 flex shrink-0 items-end transition-transform duration-[160ms] ease-snap hover:-translate-y-1 focus-visible:-translate-y-1 ${
-          boards.length ? 'ml-0.5' : ''
-        }`}
-        style={{ height: TAB_HEIGHT.inactive }}
+        className={`relative z-0 flex shrink-0 items-end ${TAB_LIFT} ${boards.length ? 'ml-0.5' : ''}`}
+        style={{ height: liftedHeight(TAB_HEIGHT.inactive) }}
       >
         <TabShape height={TAB_HEIGHT.inactive} fill="fill-surface-2" body="bg-surface-2 text-fg-muted text-[12px] font-semibold gap-1">
           <Plus aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -131,10 +129,8 @@ function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown
         data-color={colorKey(board.colorKey)}
         onClick={onSelect}
         onKeyDown={onKeyDown}
-        className={`relative flex min-w-0 items-end ${
-          active ? '' : 'transition-transform duration-[160ms] ease-snap hover:-translate-y-1 focus-visible:-translate-y-1'
-        } ${dropOver ? '-translate-y-1' : ''}`}
-        style={{ height }}
+        className={`relative flex min-w-0 items-end ${active ? '' : TAB_LIFT} ${dropOver ? '[--tab-lift:4px]' : ''}`}
+        style={{ height: liftedHeight(height) }}
       >
         <TabShape
           height={height}
