@@ -7,11 +7,13 @@ import { useTranslation } from 'react-i18next';
 import { colorKey } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { useNewTaskRequest } from '@/features/keyboard';
-import { Empty, PageHeader, personName, TextInput } from '@/features/ui';
+import { Checkbox, Empty, PageHeader, personName, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
+import { DeleteSelectionBar } from './SelectionBar';
 import { Avatar, CompleteCheck, DueChip, StrikeText } from './TaskCard';
 import { TaskPanel } from './TaskPanel';
+import { useSelection } from './useSelection';
 import { useSetCompleted } from './useSetCompleted';
 
 export function AllTasksPage() {
@@ -45,6 +47,11 @@ export function AllTasksPage() {
   const { data: people = [] } = useCluelessQuery(() => clueless.people.list(), []);
   const boardById = useMemo(() => new Map(boards.map((b) => [b.id, b])), [boards]);
   const setCompleted = useSetCompleted();
+  // The completed filter only prunes the selection (hidden rows drop out of it); the other one starts over.
+  const selection = useSelection(
+    tasks.map((s) => s.task.id),
+    String(onlyWithoutBoard),
+  );
 
   const toggle = (on: boolean) =>
     `inline-flex h-[26px] items-center rounded-full border px-2.5 text-[13px] font-semibold ${
@@ -88,7 +95,10 @@ export function AllTasksPage() {
             <table className="w-full border-collapse">
               <thead className="sticky top-0 z-[1] bg-surface-1 text-left text-[12px] font-semibold text-fg-muted">
                 <tr className="h-8 border-b border-line">
-                  <th scope="col" className="w-10 pl-3">
+                  <th scope="col" className="w-8 pl-3">
+                    <Checkbox aria-label={t('selection.selectAll')} checked={selection.allSelected} onCheckedChange={selection.setAll} />
+                  </th>
+                  <th scope="col" className="w-10 pl-1">
                     <span className="sr-only">{t('task.completed')}</span>
                   </th>
                   <th scope="col" className="font-semibold">{t('list.field.title')}</th>
@@ -103,6 +113,13 @@ export function AllTasksPage() {
                   return (
                     <tr key={task.id} className={`h-9 border-b border-surface-3 hover:bg-surface-2 ${openTask === task.id ? 'bg-surface-2' : ''}`}>
                       <td className="pl-3">
+                        <Checkbox
+                          aria-label={t('selection.select', { title: task.title })}
+                          checked={selection.isSelected(task.id)}
+                          onCheckedChange={() => selection.toggle(task.id)}
+                        />
+                      </td>
+                      <td className="w-10 pl-1">
                         <CompleteCheck done={task.completedAt !== null} title={task.title} onToggle={() => void setCompleted(task.id, task.title, task.completedAt === null)} />
                       </td>
                       <td className="max-w-0 pr-3">
@@ -150,6 +167,7 @@ export function AllTasksPage() {
         </div>
       </div>
 
+      <DeleteSelectionBar selection={selection} />
       {openTask && <TaskPanel taskId={openTask} onClose={() => setOpenTask(null)} />}
     </div>
   );

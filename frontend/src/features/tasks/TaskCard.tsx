@@ -137,6 +137,8 @@ export interface TaskCardProps extends HTMLAttributes<HTMLElement> {
   library: PropertyDef[];
   /** The card whose drawer is open gets a light border. */
   selected?: boolean;
+  /** Part of the multi-selection: a ring in the brand color. */
+  marked?: boolean;
   /** Lifted while dragging (rendered in the drag overlay). */
   lifted?: boolean;
   onToggleComplete: () => void;
@@ -145,7 +147,7 @@ export interface TaskCardProps extends HTMLAttributes<HTMLElement> {
 }
 
 export const TaskCard = forwardRef<HTMLElement, TaskCardProps>(function TaskCard(
-  { card, boardId, boards, people, fields, library, selected, lifted, onToggleComplete, titleSlot, className = '', ...rest },
+  { card, boardId, boards, people, fields, library, selected, marked, lifted, onToggleComplete, titleSlot, className = '', ...rest },
   ref,
 ) {
   const { t } = useTranslation();
@@ -175,7 +177,8 @@ export const TaskCard = forwardRef<HTMLElement, TaskCardProps>(function TaskCard
         lifted
           ? 'animate-card-lift border-line-strong bg-surface-3'
           : `${done ? 'bg-surface-1' : 'bg-surface-2'} ${selected ? 'border-fg' : 'border-line'} hover:border-line-strong hover:bg-surface-3`
-      } ${className}`}
+      } ${marked ? 'ring-2 ring-brand' : ''} ${className}`}
+      data-marked={marked || undefined}
       {...rest}
     >
       {tabs.length > 0 && (

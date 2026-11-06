@@ -10,16 +10,18 @@ import type { ListSettings } from '@/bindings/ListSettings';
 import type { Person } from '@/bindings/Person';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { useMutate } from '@/features/data';
+import { DeleteSelectionBar } from '@/features/tasks/SelectionBar';
 import { CompleteCheck, StrikeText } from '@/features/tasks/TaskCard';
+import { useSelection } from '@/features/tasks/useSelection';
 import { useSetCompleted } from '@/features/tasks/useSetCompleted';
-import { Button, Empty, personName } from '@/features/ui';
+import { Button, Checkbox, Empty, personName } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
 import { Cell } from './ListCells';
 import { fieldsOf, filterCards, groupCards, sortCards, type Field, type Group } from './listFields';
 import { ListToolbar } from './ListToolbar';
 
-/** Column widths per kind of field, after the 36 px check column. */
+/** Column widths per kind of field, after the 24 px select and 36 px check columns. */
 function widthOf(field: Field): string {
   switch (field.kind) {
     case 'title':
@@ -137,7 +139,10 @@ export function ListView({
   const sorted = sortCards(filtered, settings, fields, ctx);
   const groupField = settings.groupBy ? fields.find((f) => f.key === settings.groupBy) : undefined;
   const groups = groupCards(sorted, groupField, ctx);
-  const grid = { gridTemplateColumns: ['36px', ...visible.map(widthOf)].join(' ') };
+  const grid = { gridTemplateColumns: ['24px', '36px', ...visible.map(widthOf)].join(' ') };
+  // Only rows on screen can be selected: a filter or a collapsed group takes them out.
+  const shownIds = groups.flatMap((group) => (collapsed.has(group.key) ? [] : group.cards.map((c) => c.task.id)));
+  const selection = useSelection(shownIds, `${view.board.id}:list`);
 
   const save = (next: ListSettings) => {
     setSettings(next);
@@ -188,6 +193,9 @@ export function ListView({
       <div role="table" aria-label={t('list.table')} aria-rowcount={filtered.length + 1} className="min-h-0 flex-1 overflow-auto rounded-t-[14px] bg-surface-1">
         <div role="rowgroup" className="sticky top-0 z-[2]">
           <div role="row" className={`${row} h-8 border-b border-line bg-surface-1 text-[12px] font-semibold text-fg-muted`} style={grid}>
+            <span role="columnheader" className="flex items-center">
+              <Checkbox aria-label={t('selection.selectAll')} checked={selection.allSelected} onCheckedChange={selection.setAll} />
+            </span>
             <span role="columnheader" aria-label={t('task.completed')} />
             {visible.map((field) => {
               const sort = settings.sort.find((s) => s.field === field.key);
@@ -249,6 +257,13 @@ export function ListView({
                       style={grid}
                     >
                       <span role="cell" className="flex items-center">
+                        <Checkbox
+                          aria-label={t('selection.select', { title: card.task.title })}
+                          checked={selection.isSelected(card.task.id)}
+                          onCheckedChange={() => selection.toggle(card.task.id)}
+                        />
+                      </span>
+                      <span role="cell" className="flex items-center">
                         <CompleteCheck
                           done={card.task.completedAt !== null}
                           title={card.task.title}
@@ -271,6 +286,7 @@ export function ListView({
           })
         )}
       </div>
+      <DeleteSelectionBar selection={selection} />
     </div>
   );
 }

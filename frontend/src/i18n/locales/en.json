@@ -203,6 +203,12 @@
     "confirmTitle_other": "Delete {{count}} tasks for good?",
     "confirmBody": "This can't be undone."
   },
+  "selection": {
+    "count": "{{count}} selected",
+    "clear": "Clear selection",
+    "select": "Select {{title}}",
+    "selectAll": "Select all"
+  },
   "card": {
     "noDue": "No date",
     "noAssignee": "No assignee",

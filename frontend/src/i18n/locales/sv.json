@@ -203,6 +203,12 @@
     "confirmTitle_other": "Radera {{count}} uppgifter för gott?",
     "confirmBody": "Det går inte att ångra."
   },
+  "selection": {
+    "count": "{{count}} markerade",
+    "clear": "Avmarkera",
+    "select": "Markera {{title}}",
+    "selectAll": "Markera alla"
+  },
   "card": {
     "noDue": "Inget datum",
     "noAssignee": "Ingen ansvarig",

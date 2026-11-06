@@ -107,3 +107,94 @@ test('delete for good from the drawer asks first', async ({ page }) => {
   );
   expect(left).toBe(false);
 });
+
+const STATUS = 'Set up a public status page';
+const LOAD = 'Load test the API';
+const bar = (page: Page) => page.getByRole('toolbar', { name: /selected$/ });
+
+test('select rows in the list view and delete them', async ({ page }) => {
+  const { board } = await idsOf(page, STATUS, 'tasks_list');
+  await page.goto(`/board?id=${board}&view=list`);
+  await expect(bar(page)).toHaveCount(0);
+
+  // Esc clears the selection even while a checkbox has focus.
+  await page.getByRole('checkbox', { name: `Select ${STATUS}` }).check();
+  await expect(bar(page).getByText('1 selected')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: `Select ${STATUS}` })).not.toBeChecked();
+
+  await page.getByRole('checkbox', { name: `Select ${STATUS}` }).check();
+  await page.getByRole('checkbox', { name: `Select ${LOAD}` }).check();
+  await expect(bar(page).getByText('2 selected')).toBeVisible();
+
+  await bar(page).getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByRole('row').filter({ hasText: STATUS })).toHaveCount(0);
+  await expect(page.getByRole('row').filter({ hasText: LOAD })).toHaveCount(0);
+  await expect(bar(page)).toHaveCount(0);
+  await expect(toast(page, '2 tasks moved to the trash')).toHaveCount(1);
+
+  await toast(page, '2 tasks moved to the trash').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('row').filter({ hasText: STATUS })).toHaveCount(1);
+  await expect(page.getByRole('row').filter({ hasText: LOAD })).toHaveCount(1);
+
+  // Both are back in their old column.
+  await page.getByRole('button', { name: 'Kanban' }).click();
+  const backlog = column(page, 'Backlog');
+  await expect(backlog.getByRole('button', { name: STATUS, exact: true })).toBeVisible();
+  await expect(backlog.getByRole('button', { name: LOAD, exact: true })).toBeVisible();
+});
+
+test('select all selects only what the filter shows', async ({ page }) => {
+  await page.getByRole('link', { name: 'All tasks' }).click();
+  await expect(page.getByRole('heading', { name: 'All tasks' })).toBeVisible();
+  const rows = page.locator('tbody tr');
+  const showCompleted = page.getByRole('button', { name: 'Show completed' });
+
+  await showCompleted.click();
+  await expect(showCompleted).toHaveAttribute('aria-pressed', 'false');
+  const visible = await rows.count();
+  expect(visible).toBeGreaterThan(1);
+  await page.getByRole('checkbox', { name: 'Select all' }).check();
+  await expect(bar(page).getByText(`${visible} selected`)).toBeVisible();
+  await bar(page).getByRole('button', { name: 'Clear selection' }).click();
+  await expect(bar(page)).toHaveCount(0);
+
+  // A selected row that a filter hides is no longer part of the selection.
+  await showCompleted.click();
+  await expect(showCompleted).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('checkbox', { name: 'Select Press kit screenshots' }).check();
+  await page.getByRole('checkbox', { name: `Select ${STATUS}` }).check();
+  await expect(bar(page).getByText('2 selected')).toBeVisible();
+  await showCompleted.click();
+  await expect(bar(page).getByText('1 selected')).toBeVisible();
+});
+
+test('cmd-click selects cards on the board', async ({ page }) => {
+  const { board } = await idsOf(page, STATUS, 'tasks_list');
+  await page.goto(`/board?id=${board}`);
+  const backlog = column(page, 'Backlog');
+  const card = (title: string) => backlog.getByRole('button', { name: title, exact: true });
+  const marked = page.locator('article[data-marked]');
+
+  await card(STATUS).click({ modifiers: ['Meta'] });
+  await card(LOAD).click({ modifiers: ['Meta'] });
+  await expect(marked).toHaveCount(2);
+  await expect(bar(page).getByText('2 selected')).toBeVisible();
+  await expect(drawer(page)).toHaveCount(0);
+
+  await page.keyboard.press('Escape');
+  await expect(marked).toHaveCount(0);
+  await expect(bar(page)).toHaveCount(0);
+
+  await card(STATUS).click({ modifiers: ['Meta'] });
+  await expect(marked).toHaveCount(1);
+  await card(LOAD).click();
+  await expect(drawer(page)).toBeVisible();
+  await expect(marked).toHaveCount(0);
+  await expect(bar(page)).toHaveCount(0);
+
+  // The selection's Escape does not touch the drawer; the drawer's own Esc still closes it.
+  await page.keyboard.press('Escape');
+  await expect(drawer(page)).toHaveCount(0);
+});

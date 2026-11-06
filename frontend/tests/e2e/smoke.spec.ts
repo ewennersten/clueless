@@ -203,7 +203,7 @@ test('the list view and the task panel', async ({ page }) => {
   await page.getByRole('button', { name: 'List' }).click();
   const table = page.getByRole('table', { name: 'Tasks' });
   await expect(table).toBeVisible();
-  await table.getByRole('row').nth(2).getByRole('cell').nth(1).getByRole('button').click();
+  await table.getByRole('row').nth(2).getByRole('cell').nth(2).getByRole('button').click();
   await expect(page.getByRole('complementary', { name: 'Task details' })).toBeVisible();
   await page.getByRole('button', { name: /^Add item/ }).click();
   await page.getByPlaceholder('Add an item').fill('Checklist step');

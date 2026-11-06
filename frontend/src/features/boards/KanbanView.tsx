@@ -15,7 +15,9 @@ import type { PropertyDef } from '@/bindings/PropertyDef';
 import type { TaskSummary } from '@/bindings/TaskSummary';
 import { colorKey } from '@/features/colors';
 import { useMutate } from '@/features/data';
+import { DeleteSelectionBar } from '@/features/tasks/SelectionBar';
 import { CardTitle, TaskCard } from '@/features/tasks/TaskCard';
+import { useSelection, type Selection } from '@/features/tasks/useSelection';
 import { useSetCompleted } from '@/features/tasks/useSetCompleted';
 import { Kbd } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
@@ -36,6 +38,7 @@ interface Shared {
   library: PropertyDef[];
   openTaskId: string | null;
   onOpen: (id: string) => void;
+  selection: Selection;
 }
 
 function useToggleComplete() {
@@ -44,7 +47,7 @@ function useToggleComplete() {
 }
 
 /** A card in the overlay while dragging: same look, lifted. */
-export function OverlayCard({ card, view, boards, people, library }: { card: TaskSummary } & Omit<Shared, 'openTaskId' | 'onOpen'>) {
+export function OverlayCard({ card, view, boards, people, library }: { card: TaskSummary } & Omit<Shared, 'openTaskId' | 'onOpen' | 'selection'>) {
   return (
     <TaskCard
       card={card}
@@ -108,7 +111,7 @@ export function OverlayColumn({ column, view }: { column: Column; view: BoardVie
   );
 }
 
-function SortableCard({ card, view, boards, people, library, openTaskId, onOpen }: { card: TaskSummary } & Shared) {
+function SortableCard({ card, view, boards, people, library, openTaskId, onOpen, selection }: { card: TaskSummary } & Shared) {
   const { t } = useTranslation();
   const toggle = useToggleComplete();
   const { activeHeight } = useKanbanDnd();
@@ -142,6 +145,7 @@ function SortableCard({ card, view, boards, people, library, openTaskId, onOpen 
       fields={view}
       library={library}
       selected={openTaskId === card.task.id}
+      marked={selection.isSelected(card.task.id)}
       onToggleComplete={() => void toggle(card)}
       titleSlot={
         <CardTitle
@@ -153,7 +157,16 @@ function SortableCard({ card, view, boards, people, library, openTaskId, onOpen 
           {...attributes}
           {...listeners}
           aria-roledescription={t('board.card')}
-          onClick={() => onOpen(card.task.id)}
+          onClick={(event) => {
+            // Cmd-click selects (a click is not a drag: the pointer sensor needs 4 px of movement).
+            if (event.metaKey) {
+              event.preventDefault();
+              selection.toggle(card.task.id);
+              return;
+            }
+            selection.clear();
+            onOpen(card.task.id);
+          }}
           onKeyDown={(event) => {
             listeners?.onKeyDown?.(event);
             if (event.key === 'Enter' && !event.defaultPrevented) onOpen(card.task.id);
@@ -315,10 +328,15 @@ function ColumnLane({
  * The Kanban workspace. Must be rendered inside <KanbanDnd>. `addRequest` increments
  * to open the composer in the first open column (N, New task).
  */
-export function KanbanView({ addRequest, ...shared }: { addRequest: number } & Shared) {
+export function KanbanView({ addRequest, ...props }: { addRequest: number } & Omit<Shared, 'selection'>) {
   const { t } = useTranslation();
   const mutate = useMutate();
-  const { view } = shared;
+  const { view } = props;
+  const selection = useSelection(
+    view.cards.map((c) => c.task.id),
+    `${view.board.id}:kanban`,
+  );
+  const shared = { ...props, selection };
   const [adding, setAdding] = useState<string | null>(null);
   const focusedColumn = useRef<string | null>(null);
   const { activeId, columnOrder } = useKanbanDnd();
@@ -409,6 +427,8 @@ export function KanbanView({ addRequest, ...shared }: { addRequest: number } & S
         <Plus aria-hidden className="h-4 w-4" strokeWidth={1.75} />
         <span className="[writing-mode:vertical-rl]">{t('board.addColumn')}</span>
       </button>
+      {/* Absolute, so it sits on the board's folder (not inside this scroller). */}
+      <DeleteSelectionBar selection={selection} />
     </div>
   );
 }
