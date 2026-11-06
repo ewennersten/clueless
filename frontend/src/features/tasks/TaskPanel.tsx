@@ -9,7 +9,7 @@ import * as Popover from '@radix-ui/react-popover';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Archive, ArchiveRestore, ChevronDown, Clock, Eye, EyeOff, MessageSquareQuote, Mic, MoreHorizontal, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArchiveRestore, ChevronDown, Clock, Eye, EyeOff, MessageSquareQuote, Mic, MoreHorizontal, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 
 import type { ActivityEntry } from '@/bindings/ActivityEntry';
 import type { Board } from '@/bindings/Board';
@@ -26,13 +26,15 @@ import { colorKey } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { meetingTitle } from '@/features/meetings/format';
 import { isTypingTarget, useWindowKeydown } from '@/features/keyboard';
-import { Kbd } from '@/features/ui';
+import { Button, Kbd } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
 import { cardShows, NO_BOARD, type CardDefaults } from './cardFields';
 import { Checklist } from './Checklist';
+import { ConfirmDeleteForever } from './ConfirmDeleteForever';
 import { Avatar, CompleteCheck } from './TaskCard';
 import { useSetCompleted } from './useSetCompleted';
+import { useTrashTasks } from './useTrashTasks';
 
 const KEY_B = 'B';
 
@@ -342,6 +344,8 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
   const [description, setDescription] = useState('');
   const [addBoardOpen, setAddBoardOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [confirmForever, setConfirmForever] = useState(false);
+  const trashTasks = useTrashTasks();
   // Properties picked with "Add property" for this task while the drawer is open.
   const [extra, setExtra] = useState<string[]>([]);
   useEffect(() => setExtra([]), [taskId]);
@@ -466,15 +470,19 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
                   className="flex h-7 items-center gap-2 rounded-input px-1.5 text-left hover:bg-surface-3"
                   onClick={() => {
                     setMoreOpen(false);
-                    void mutate(() => (task.deletedAt ? clueless.tasks.restore([task.id]) : clueless.tasks.trash([task.id])));
+                    if (task.deletedAt) void mutate(() => clueless.tasks.restore([task.id]));
+                    else {
+                      void trashTasks([task.id]);
+                      close();
+                    }
                   }}
                 >
                   {task.deletedAt ? (
                     <ArchiveRestore aria-hidden className="h-4 w-4" strokeWidth={1.75} />
                   ) : (
-                    <Archive aria-hidden className="h-4 w-4" strokeWidth={1.75} />
+                    <Trash2 aria-hidden className="h-4 w-4" strokeWidth={1.75} />
                   )}
-                  {task.deletedAt ? t('task.unarchive') : t('task.archive')}
+                  {task.deletedAt ? t('task.restore') : t('task.delete')}
                 </button>
               </Popover.Content>
             </Popover.Portal>
@@ -513,11 +521,29 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
           />
         </div>
         {task.deletedAt && (
-          <p className="flex items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-[12px] text-fg-muted">
-            <Archive aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
-            {t('task.archivedNote')}
-          </p>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-[12px] text-fg-muted">
+            <Trash2 aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span className="mr-auto">{t('task.trashedNote')}</span>
+            <Button size="sm" onClick={() => void mutate(() => clueless.tasks.restore([task.id]))}>
+              {t('task.restore')}
+            </Button>
+            <Button size="sm" variant="danger" onClick={() => setConfirmForever(true)}>
+              {t('task.deleteForever')}
+            </Button>
+          </div>
         )}
+        <ConfirmDeleteForever
+          open={confirmForever}
+          count={1}
+          onOpenChange={setConfirmForever}
+          onConfirm={async () => {
+            const gone = await mutate(async () => {
+              await clueless.tasks.deleteForever([task.id]);
+              return true;
+            });
+            if (gone) close();
+          }}
+        />
 
         <div className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
           {fields.map(({ field, label }) => (
