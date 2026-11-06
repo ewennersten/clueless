@@ -326,6 +326,13 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
      suggestion for Me and that a colleague's commitment does not land on you. Also flip
      Hybrid on and off during one recording: the mic is "Me" again in the Remote case.
      A normal (Remote) meeting must read exactly as before.
+   - **(l) Task trash** (design: `docs/superpowers/specs/2026-11-06-task-trash-design.md`;
+     browser mock and Tauri app): open a task, ⋯ → Delete, then Undo in the toast (back
+     where it was). ⌘-click three cards on a Kanban board and Delete: one toast, Undo
+     brings all three back to their own columns. Open Trash in the rail: restore one task
+     (it is back on its boards and in All tasks); select another and Delete for good
+     (the dialog asks, Cancel keeps it, Delete removes it). Empty trash asks once and
+     leaves "The trash is empty." with the button disabled.
 
 ## Open items / follow-ups
 - Known limit of Hybrid meetings: with the link through the laptop but speaker mode not

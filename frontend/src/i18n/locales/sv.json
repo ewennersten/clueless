@@ -13,6 +13,7 @@
     "meetings": "Möten",
     "people": "Personer",
     "properties": "Egenskaper",
+    "trash": "Papperskorg",
     "settings": "Inställningar"
   },
   "common": {
@@ -201,7 +202,13 @@
     "undo": "Ångra",
     "confirmTitle_one": "Radera uppgiften för gott?",
     "confirmTitle_other": "Radera {{count}} uppgifter för gott?",
-    "confirmBody": "Det går inte att ångra."
+    "confirmBody": "Det går inte att ångra.",
+    "title": "Papperskorg",
+    "count_one": "1 uppgift",
+    "count_other": "{{count}} uppgifter",
+    "emptyTrash": "Töm papperskorgen",
+    "emptyState": "Papperskorgen är tom.",
+    "deletedOn": "Raderad {{date}}"
   },
   "selection": {
     "count": "{{count}} markerade",

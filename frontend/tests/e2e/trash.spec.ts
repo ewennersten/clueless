@@ -202,3 +202,77 @@ test('cmd-click selects cards on the board', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(drawer(page)).toHaveCount(0);
 });
+
+const trashRow = (page: Page, title: string) => page.getByRole('row').filter({ hasText: title });
+const trashCount = (page: Page) =>
+  page.evaluate(async () => ((await (window as unknown as MockWindow).__cluelessMock.handlers.trash_list({})) as unknown[]).length);
+
+async function openTrash(page: Page) {
+  await page.getByRole('link', { name: 'Trash', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Trash', exact: true })).toBeVisible();
+}
+
+test('the seeded trashed task is in the trash', async ({ page }) => {
+  await openTrash(page);
+  await expect(page).toHaveURL(/\/trash/);
+  await expect(trashRow(page, TRASHED)).toHaveCount(1);
+  await expect(trashRow(page, TRASHED).getByText(/^Deleted /)).toBeVisible();
+
+  await page.getByRole('link', { name: 'All tasks' }).click();
+  await expect(page.getByRole('heading', { name: 'All tasks' })).toBeVisible();
+  await expect(page.getByText(TRASHED)).toHaveCount(0);
+});
+
+test('restore from the trash', async ({ page }) => {
+  await openTrash(page);
+  await page.getByRole('checkbox', { name: `Select ${TRASHED}` }).check();
+  await bar(page).getByRole('button', { name: 'Restore', exact: true }).click();
+  await expect(trashRow(page, TRASHED)).toHaveCount(0);
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.getByText('The trash is empty.')).toBeVisible();
+
+  await page.getByRole('link', { name: 'All tasks' }).click();
+  await expect(page.getByRole('button', { name: TRASHED, exact: true })).toBeVisible();
+});
+
+test('delete for good from the trash', async ({ page }) => {
+  const a = await idsOf(page, STATUS, 'tasks_list');
+  const b = await idsOf(page, LOAD, 'tasks_list');
+  await page.evaluate(async (ids) => {
+    await (window as unknown as MockWindow).__cluelessMock.handlers.tasks_trash({ ids });
+  }, [a.task, b.task]);
+  await openTrash(page);
+  const before = await trashCount(page);
+  expect(before).toBe(3);
+
+  await page.getByRole('checkbox', { name: `Select ${STATUS}` }).check();
+  await page.getByRole('checkbox', { name: `Select ${LOAD}` }).check();
+  await bar(page).getByRole('button', { name: 'Delete for good' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete 2 tasks for good?' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trashRow(page, STATUS)).toHaveCount(1);
+  await expect(trashRow(page, LOAD)).toHaveCount(1);
+
+  await bar(page).getByRole('button', { name: 'Delete for good' }).click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).dblclick();
+  await expect(dialog).toHaveCount(0);
+  await expect(trashRow(page, STATUS)).toHaveCount(0);
+  await expect(trashRow(page, LOAD)).toHaveCount(0);
+  await expect(trashRow(page, TRASHED)).toHaveCount(1);
+  expect(await trashCount(page)).toBe(before - 2);
+});
+
+test('empty the trash', async ({ page }) => {
+  await openTrash(page);
+  const empty = page.getByRole('button', { name: 'Empty trash' });
+  await expect(empty).toBeEnabled();
+  await empty.click();
+  const dialog = page.getByRole('dialog', { name: 'Delete the task for good?' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('The trash is empty.')).toBeVisible();
+  await expect(empty).toBeDisabled();
+  expect(await trashCount(page)).toBe(0);
+});

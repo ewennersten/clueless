@@ -13,6 +13,7 @@
     "meetings": "Meetings",
     "people": "People",
     "properties": "Properties",
+    "trash": "Trash",
     "settings": "Settings"
   },
   "common": {
@@ -201,7 +202,13 @@
     "undo": "Undo",
     "confirmTitle_one": "Delete the task for good?",
     "confirmTitle_other": "Delete {{count}} tasks for good?",
-    "confirmBody": "This can't be undone."
+    "confirmBody": "This can't be undone.",
+    "title": "Trash",
+    "count_one": "1 task",
+    "count_other": "{{count}} tasks",
+    "emptyTrash": "Empty trash",
+    "emptyState": "The trash is empty.",
+    "deletedOn": "Deleted {{date}}"
   },
   "selection": {
     "count": "{{count}} selected",

@@ -6,7 +6,7 @@ import { listen } from '@tauri-apps/api/event';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
-import { Folder, Inbox, ListTodo, Mic, Plus, Settings2, Tags, Users } from 'lucide-react';
+import { Folder, Inbox, ListTodo, Mic, Plus, Settings2, Tags, Trash2, Users } from 'lucide-react';
 
 import { colorKey } from '@/features/colors';
 import { notifyDataChanged, useCluelessQuery } from '@/features/data';
@@ -45,6 +45,7 @@ const NAV: NavItem[] = [
 ];
 
 const NAV_BOTTOM: NavItem[] = [
+  { href: '/trash', labelKey: 'nav.trash', icon: Trash2 },
   { href: '/properties', labelKey: 'nav.propertiesShort', titleKey: 'nav.properties', icon: Tags },
   { href: '/settings', labelKey: 'nav.settings', icon: Settings2 },
 ];
