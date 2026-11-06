@@ -288,3 +288,16 @@ test('empty the trash', async ({ page }) => {
   await expect(empty).toBeDisabled();
   expect(await trashCount(page)).toBe(0);
 });
+
+test('clicking a trash row opens the drawer, and emptying the trash closes it', async ({ page }) => {
+  await openTrash(page);
+  await page.getByRole('button', { name: TRASHED, exact: true }).click();
+  await expect(drawer(page)).toBeVisible();
+  await expect(drawer(page).getByText('This task is in the trash')).toBeVisible();
+
+  // The drawer covers the header button, so click it without the hit test.
+  await page.getByRole('button', { name: 'Empty trash' }).dispatchEvent('click');
+  await page.getByRole('dialog', { name: 'Delete the task for good?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('The trash is empty.')).toBeVisible();
+  await expect(drawer(page)).toHaveCount(0);
+});

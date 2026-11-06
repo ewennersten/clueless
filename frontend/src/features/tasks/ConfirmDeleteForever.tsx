@@ -36,7 +36,7 @@ export function ConfirmDeleteForever({
       <div className="flex justify-end gap-2">
         <Button onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
         <Button variant="danger" onClick={() => void confirm()}>
-          {t('common.delete')}
+          {t('task.delete')}
         </Button>
       </div>
     </Modal>

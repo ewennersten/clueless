@@ -208,7 +208,8 @@
     "count_other": "{{count}} tasks",
     "emptyTrash": "Empty trash",
     "emptyState": "The trash is empty.",
-    "deletedOn": "Deleted {{date}}"
+    "deletedOn": "Deleted {{date}}",
+    "deletedColumn": "Deleted"
   },
   "selection": {
     "count": "{{count}} selected",

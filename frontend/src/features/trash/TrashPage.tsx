@@ -52,7 +52,9 @@ export function TrashPage() {
                   </th>
                   <th scope="col" className="font-semibold">{t('list.field.title')}</th>
                   <th scope="col" className="w-[260px] font-semibold">{t('task.boards')}</th>
-                  <th scope="col" className="w-[180px] pr-3" aria-hidden />
+                  <th scope="col" className="w-[180px] pr-3">
+                    <span className="sr-only">{t('trash.deletedColumn')}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -104,8 +106,13 @@ export function TrashPage() {
         count={confirm.ids.length}
         onOpenChange={(open) => setConfirm((c) => ({ ...c, open }))}
         onConfirm={async () => {
-          await mutate(() => (confirm.all ? clueless.trash.empty() : clueless.tasks.deleteForever(confirm.ids)));
+          const done = await mutate(async () => {
+            await (confirm.all ? clueless.trash.empty() : clueless.tasks.deleteForever(confirm.ids));
+            return true;
+          });
           selection.clear();
+          // The drawer must not stay on a task that no longer exists.
+          if (done && openTask && (confirm.all || confirm.ids.includes(openTask))) setOpenTask(null);
         }}
       />
       {openTask && <TaskPanel taskId={openTask} onClose={() => setOpenTask(null)} />}

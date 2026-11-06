@@ -169,7 +169,9 @@ function SortableCard({ card, view, boards, people, library, openTaskId, onOpen,
           }}
           onKeyDown={(event) => {
             listeners?.onKeyDown?.(event);
-            if (event.key === 'Enter' && !event.defaultPrevented) onOpen(card.task.id);
+            if (event.key !== 'Enter' || event.defaultPrevented) return;
+            selection.clear();
+            onOpen(card.task.id);
           }}
         />
       }

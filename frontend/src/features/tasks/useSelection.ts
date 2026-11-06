@@ -16,7 +16,6 @@ export interface Selection {
   setAll: (on: boolean) => void;
   clear: () => void;
   allSelected: boolean;
-  someSelected: boolean;
 }
 
 export function useSelection(visibleIds: string[], resetKey: string): Selection {
@@ -55,6 +54,5 @@ export function useSelection(visibleIds: string[], resetKey: string): Selection 
     setAll: (on) => setPicked(on ? new Set(visibleIds) : new Set()),
     clear,
     allSelected: visibleIds.length > 0 && ids.length === visibleIds.length,
-    someSelected: ids.length > 0,
   };
 }

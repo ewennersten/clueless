@@ -208,7 +208,8 @@
     "count_other": "{{count}} uppgifter",
     "emptyTrash": "Töm papperskorgen",
     "emptyState": "Papperskorgen är tom.",
-    "deletedOn": "Raderad {{date}}"
+    "deletedOn": "Raderad {{date}}",
+    "deletedColumn": "Raderad"
   },
   "selection": {
     "count": "{{count}} markerade",
