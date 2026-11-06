@@ -110,6 +110,7 @@ test('delete for good from the drawer asks first', async ({ page }) => {
 
 const STATUS = 'Set up a public status page';
 const LOAD = 'Load test the API';
+const DEMO = 'Prepare the demo script'; // in Review, while STATUS is in Backlog
 const bar = (page: Page) => page.getByRole('toolbar', { name: /selected$/ });
 
 test('select rows in the list view and delete them', async ({ page }) => {
@@ -125,24 +126,27 @@ test('select rows in the list view and delete them', async ({ page }) => {
   await expect(page.getByRole('checkbox', { name: `Select ${STATUS}` })).not.toBeChecked();
 
   await page.getByRole('checkbox', { name: `Select ${STATUS}` }).check();
-  await page.getByRole('checkbox', { name: `Select ${LOAD}` }).check();
+  await page.getByRole('checkbox', { name: `Select ${DEMO}` }).check();
   await expect(bar(page).getByText('2 selected')).toBeVisible();
 
   await bar(page).getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: STATUS })).toHaveCount(0);
-  await expect(page.getByRole('row').filter({ hasText: LOAD })).toHaveCount(0);
+  await expect(page.getByRole('row').filter({ hasText: DEMO })).toHaveCount(0);
   await expect(bar(page)).toHaveCount(0);
   await expect(toast(page, '2 tasks moved to the trash')).toHaveCount(1);
 
   await toast(page, '2 tasks moved to the trash').getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('row').filter({ hasText: STATUS })).toHaveCount(1);
-  await expect(page.getByRole('row').filter({ hasText: LOAD })).toHaveCount(1);
+  await expect(page.getByRole('row').filter({ hasText: DEMO })).toHaveCount(1);
 
-  // Both are back in their old column.
+  // Each is back in its own old column (Backlog and Review), not in one shared default.
   await page.getByRole('button', { name: 'Kanban' }).click();
   const backlog = column(page, 'Backlog');
+  const review = column(page, 'Review');
   await expect(backlog.getByRole('button', { name: STATUS, exact: true })).toBeVisible();
-  await expect(backlog.getByRole('button', { name: LOAD, exact: true })).toBeVisible();
+  await expect(review.getByRole('button', { name: DEMO, exact: true })).toBeVisible();
+  await expect(backlog.getByRole('button', { name: DEMO, exact: true })).toHaveCount(0);
+  await expect(review.getByRole('button', { name: STATUS, exact: true })).toHaveCount(0);
 });
 
 test('select all selects only what the filter shows', async ({ page }) => {
