@@ -38,15 +38,17 @@ export function TabShape({
   children: ReactNode;
 }) {
   const style = { height: liftedHeight(height) };
+  // The shoulders overlap the body by 1 px: WebKit anti-aliases an SVG's straight edge,
+  // and the half-transparent column showed the canvas through as a dark seam.
   return (
     <>
-      <svg viewBox="0 0 26 34" preserveAspectRatio="none" aria-hidden className={`block w-[26px] shrink-0 transition-[height] duration-[120ms] ease-snap ${fill}`} style={style}>
+      <svg viewBox="0 0 26 34" preserveAspectRatio="none" aria-hidden className={`-mr-px block w-[26px] shrink-0 transition-[height] duration-[120ms] ease-snap ${fill}`} style={style}>
         <path d={LEFT} />
       </svg>
       <span className={`flex min-w-0 items-center gap-[7px] px-[3px] transition-[height] duration-[120ms] ease-snap ${body}`} style={style}>
         {children}
       </span>
-      <svg viewBox="0 0 26 34" preserveAspectRatio="none" aria-hidden className={`block w-[26px] shrink-0 transition-[height] duration-[120ms] ease-snap ${fill}`} style={style}>
+      <svg viewBox="0 0 26 34" preserveAspectRatio="none" aria-hidden className={`-ml-px block w-[26px] shrink-0 transition-[height] duration-[120ms] ease-snap ${fill}`} style={style}>
         <path d={RIGHT} />
       </svg>
     </>
