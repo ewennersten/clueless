@@ -195,11 +195,9 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-canvas text-fg">
-      <nav aria-label={t('nav.main')} className="relative flex w-16 shrink-0 flex-col items-center gap-1 pb-3">
+      <nav aria-label={t('nav.main')} className="flex w-16 shrink-0 flex-col items-center gap-1 pb-3">
         {/* Room for the macOS traffic lights; dragging here moves the window. */}
         <div data-tauri-drag-region className="h-[52px] w-full shrink-0" />
-        {/* The rail's edge starts below the traffic lights; a full-height border would cut through the green one. */}
-        <div aria-hidden className="pointer-events-none absolute bottom-0 right-0 top-[52px] w-px bg-surface-2" />
         {NAV.map((item) => (
           <RailLink key={item.href} item={item} pathname={pathname} badge={item.href === '/inbox' ? waiting : 0} />
         ))}
