@@ -71,7 +71,7 @@ interface TaskSpec {
   checklist?: ChecklistSpec[];
   comments?: string[];
   completed?: boolean;
-  archived?: boolean;
+  trashed?: boolean;
 }
 
 /** Build the demo database. `today` anchors due dates (defaults to now). */
@@ -234,7 +234,7 @@ export function buildSeedDatabase(today: Date = new Date()): MockDb {
       c.comment_add({ taskId: id, bodyMd: body });
     }
     if (spec.completed) c.task_set_completed({ id, completed: true });
-    if (spec.archived) c.task_set_archived({ id, archived: true });
+    if (spec.trashed) c.tasks_trash({ ids: [id] });
     return id;
   };
 
@@ -375,9 +375,9 @@ export function buildSeedDatabase(today: Date = new Date()): MockDb {
   });
   task({
     title: 'Old landing page experiment',
-    description: 'Archived: the A/B test was cancelled.',
+    description: 'In the trash: the A/B test was cancelled.',
     on: [['launch', 'Backlog']],
-    archived: true,
+    trashed: true,
   });
 
   // Home

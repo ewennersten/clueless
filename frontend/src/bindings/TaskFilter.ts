@@ -4,11 +4,7 @@ export type TaskFilter = { boardId?: string,
 /**
  * Default: true.
  */
-includeCompleted?: boolean, 
-/**
- * Default: false.
- */
-includeArchived?: boolean, assigneePersonId?: string, 
+includeCompleted?: boolean, assigneePersonId?: string, 
 /**
  * Only tasks that are on no board. Default: false.
  */

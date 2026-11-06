@@ -79,7 +79,7 @@ type ColumnRow = Wire<Column>;
 type TaskRow = Wire<Task>;
 type PropertyRow = Omit<PropertyDef, 'options'>;
 
-export const MOCK_DB_VERSION = 14;
+export const MOCK_DB_VERSION = 15;
 
 /** Every table of the Rust schema, as arrays in insertion (rowid) order. */
 export interface MockDb {
@@ -592,6 +592,41 @@ export class Engine {
 
   task(id: string): TaskRow {
     return this.db.tasks.find((t) => t.id === id) ?? notFound('task', id);
+  }
+
+  /** The distinct tasks for `ids`, in order; an unknown id is `not_found` (tasks::load_all). */
+  tasksFor(ids: string[]): TaskRow[] {
+    return [...new Set(ids)].map((id) => this.task(id));
+  }
+
+  /** tasks::trash and tasks::restore: tasks already in the wanted state are left alone. */
+  setTrashed(ids: string[], trashed: boolean): TaskRow[] {
+    const tasks = this.tasksFor(ids);
+    const now = this.now();
+    for (const task of tasks) {
+      if ((task.deletedAt !== null) === trashed) continue;
+      Object.assign(task, { deletedAt: trashed ? now : null, updatedAt: now });
+      this.record(task.id, 'task', task.id, trashed ? 'trashed' : 'restored', {});
+    }
+    return tasks;
+  }
+
+  /** tasks::delete_forever: the cascades of the foreign keys, done by hand. */
+  deleteForever(ids: string[]) {
+    const db = this.db;
+    const tasks = this.tasksFor(ids);
+    const loose = tasks.find((t) => t.deletedAt === null);
+    if (loose) fail('not_in_trash', `task ${loose.id} is not in the trash`);
+    for (const task of tasks) {
+      this.record(task.id, 'task', task.id, 'deleted', { title: task.title });
+      db.tasks.splice(db.tasks.indexOf(task), 1);
+      db.boardTasks = db.boardTasks.filter((m) => m.taskId !== task.id);
+      db.values = db.values.filter((v) => v.taskId !== task.id);
+      db.checklist = db.checklist.filter((c) => c.taskId !== task.id);
+      db.comments = db.comments.filter((c) => c.taskId !== task.id);
+      delete db.taskCardFields[task.id];
+      for (const suggestion of db.suggestions) if (suggestion.taskId === task.id) suggestion.taskId = null;
+    }
   }
 
   /** The task's memberships, in board order. */
@@ -1160,7 +1195,7 @@ export class Engine {
       sourceQuote: source.quote ?? null,
       sourceStartMs: toNum(source.startMs),
       sourceEndMs: toNum(source.endMs),
-      archivedAt: null,
+      deletedAt: null,
       createdAt: now,
       updatedAt: now,
     });
@@ -1558,7 +1593,7 @@ export function commands(e: Engine): CommandImpl {
       const cards = db.boardTasks
         .filter((m) => m.boardId === id && colPos.has(m.columnId))
         .map((m) => ({ m, task: db.tasks.find((t) => t.id === m.taskId) }))
-        .filter((x): x is { m: Membership; task: TaskRow } => !!x.task && x.task.archivedAt === null)
+        .filter((x): x is { m: Membership; task: TaskRow } => !!x.task && x.task.deletedAt === null)
         .sort((a, b) => cmp(colPos.get(a.m.columnId) ?? '', colPos.get(b.m.columnId) ?? '') || cmp(a.m.position, b.m.position))
         .map((x) => x.task);
       return out({
@@ -1636,13 +1671,25 @@ export function commands(e: Engine): CommandImpl {
 
     column_delete: ({ id, moveCardsTo }) => {
       const column = e.column(id);
-      const cards = e.cardsIn(column.boardId, id).map(([taskId]) => taskId);
+      const all = e.cardsIn(column.boardId, id).map(([taskId]) => taskId);
+      // Trashed tasks are not cards: they move by placement only (columns::delete).
+      const isTrashed = (taskId: string) => e.task(taskId).deletedAt !== null;
+      const cards = all.filter((taskId) => !isTrashed(taskId));
+      const trashed = all.filter(isTrashed);
       const target = moveCardsTo ?? null;
-      if (cards.length) {
-        if (target === null) fail('column_not_empty', "Choose where the column's cards should go");
+      if (cards.length && target === null) fail('column_not_empty', "Choose where the column's cards should go");
+      if (target !== null && all.length) {
         if (target === id) fail('invalid_target_column', 'Cards cannot move to the column being deleted');
         e.columnOnBoard(column.boardId, target);
-        for (const taskId of cards) e.moveTask(taskId, column.boardId, target, END);
+      }
+      if (target !== null) for (const taskId of cards) e.moveTask(taskId, column.boardId, target, END);
+      const destination = target ?? e.columnsOf(column.boardId).find((c) => c.id !== id)?.id ?? null;
+      for (const taskId of trashed) {
+        if (destination !== null) e.reposition(taskId, column.boardId, destination, END, null);
+        else {
+          db.boardTasks.splice(db.boardTasks.indexOf(e.membership(column.boardId, taskId)), 1);
+          e.record(taskId, 'task', taskId, 'removed_from_board', { boardId: column.boardId, columnId: id });
+        }
       }
       db.columns.splice(db.columns.indexOf(column), 1);
       e.record(null, 'column', id, 'deleted', {
@@ -1662,7 +1709,7 @@ export function commands(e: Engine): CommandImpl {
         db.boardTasks.some((m) => m.taskId === taskId && (boardId === undefined || m.boardId === boardId));
       const rows = db.tasks
         .map((task, rowid) => ({ task, rowid }))
-        .filter(({ task }) => f.includeArchived || task.archivedAt === null)
+        .filter(({ task }) => task.deletedAt === null)
         .filter(({ task }) => f.includeCompleted !== false || task.completedAt === null)
         .filter(({ task }) => f.boardId == null || onBoard(task.id, f.boardId))
         .filter(({ task }) => f.assigneePersonId == null || task.assigneePersonId === f.assigneePersonId)
@@ -1697,13 +1744,29 @@ export function commands(e: Engine): CommandImpl {
       return out(before);
     },
 
-    task_set_archived: ({ id, archived }) => {
-      const task = e.task(id);
-      if ((task.archivedAt !== null) === archived) return out(task);
-      const now = e.now();
-      Object.assign(task, { archivedAt: archived ? now : null, updatedAt: now });
-      e.record(id, 'task', id, archived ? 'archived' : 'unarchived', {});
-      return out(task);
+    tasks_trash: ({ ids }) => out(e.setTrashed(ids, true)),
+
+    tasks_restore: ({ ids }) => out(e.setTrashed(ids, false)),
+
+    tasks_delete_forever: ({ ids }) => {
+      e.deleteForever(ids);
+      return null;
+    },
+
+    trash_list: () =>
+      out(
+        e.summaries(
+          db.tasks
+            .map((task, rowid) => ({ task, rowid }))
+            .filter(({ task }) => task.deletedAt !== null)
+            .sort((a, b) => cmp(b.task.deletedAt ?? '', a.task.deletedAt ?? '') || b.rowid - a.rowid)
+            .map(({ task }) => task),
+        ),
+      ),
+
+    trash_empty: () => {
+      e.deleteForever(db.tasks.filter((t) => t.deletedAt !== null).map((t) => t.id));
+      return null;
     },
 
     task_set_completed: ({ id, completed }) => out(e.setCompleted(id, completed, null)),
@@ -2540,7 +2603,7 @@ export function commands(e: Engine): CommandImpl {
       if (!phrases.length) return [];
       const hits: { hit: SearchHit; score: number; rowid: number }[] = [];
       db.tasks.forEach((task, rowid) => {
-        if (task.archivedAt !== null) return;
+        if (task.deletedAt !== null) return;
         // Titles count double.
         const ranked = rankRow(phrases, [task.title, task.descriptionMd], [2, 1]);
         if (ranked) hits.push({ hit: { taskId: task.id, title: task.title, snippet: ranked.snippet }, score: ranked.score, rowid });

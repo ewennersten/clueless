@@ -15,7 +15,7 @@ fn fts_query(input: &str) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" "))
 }
 
-/// Full-text search over task titles and descriptions (archived tasks excluded),
+/// Full-text search over task titles and descriptions (trashed tasks excluded),
 /// best matches first.
 pub async fn search_tasks(
     conn: &mut SqliteConnection,
@@ -28,7 +28,7 @@ pub async fn search_tasks(
     let rows = sqlx::query_as::<_, (String, String, String)>(
         "SELECT t.id, t.title, snippet(tasks_fts, -1, '[', ']', '…', 12)
          FROM tasks_fts JOIN tasks t ON t.id = tasks_fts.task_id
-         WHERE tasks_fts MATCH ? AND t.archived_at IS NULL
+         WHERE tasks_fts MATCH ? AND t.deleted_at IS NULL
          ORDER BY rank
          LIMIT ?",
     )

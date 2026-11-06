@@ -466,15 +466,15 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
                   className="flex h-7 items-center gap-2 rounded-input px-1.5 text-left hover:bg-surface-3"
                   onClick={() => {
                     setMoreOpen(false);
-                    void mutate(() => clueless.tasks.setArchived(task.id, !task.archivedAt));
+                    void mutate(() => (task.deletedAt ? clueless.tasks.restore([task.id]) : clueless.tasks.trash([task.id])));
                   }}
                 >
-                  {task.archivedAt ? (
+                  {task.deletedAt ? (
                     <ArchiveRestore aria-hidden className="h-4 w-4" strokeWidth={1.75} />
                   ) : (
                     <Archive aria-hidden className="h-4 w-4" strokeWidth={1.75} />
                   )}
-                  {task.archivedAt ? t('task.unarchive') : t('task.archive')}
+                  {task.deletedAt ? t('task.unarchive') : t('task.archive')}
                 </button>
               </Popover.Content>
             </Popover.Portal>
@@ -512,7 +512,7 @@ export function TaskPanel({ taskId, onClose, boardId }: { taskId: string; onClos
             }`}
           />
         </div>
-        {task.archivedAt && (
+        {task.deletedAt && (
           <p className="flex items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-[12px] text-fg-muted">
             <Archive aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
             {t('task.archivedNote')}

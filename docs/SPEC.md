@@ -48,8 +48,8 @@ back.
   color.
 - Archiving a board never deletes its tasks. Tasks that end up on no board remain
   reachable in **All tasks**.
-- A non-empty column can only be deleted by naming a target column on the same board;
-  its cards move there.
+- A column with cards can only be deleted by naming a target column on the same board;
+  its cards move there. Tasks in the trash do not count as cards (see Trash).
 
 ### One task, many boards
 - A task can live on several boards. It is **the same task, not a copy**.
@@ -57,6 +57,31 @@ back.
 - **Global (shared across boards):** title, description, property values, checklist,
   comments, assignee, due date, completion and source.
 - Removing a task from one board leaves it on the others.
+
+### Trash
+- Tasks are not archived; they are **moved to the trash**. (Boards and properties keep
+  their archive.) A trashed task is hidden everywhere: boards, lists, All tasks,
+  search and the command palette, people, column counts and WIP limits, and as a target
+  for completion moves.
+- A trashed task keeps everything: its place on each board (column and position),
+  properties, checklist, comments, assignee and source. **Restoring** puts it back
+  where it was.
+- Moving to the trash never asks and always offers Undo. **Deleting for good** removes
+  the task and its data (placements, property values, checklist, comments, card
+  fields, search entry) from the database and only works on trashed tasks. A suggestion
+  that created the task and its meeting stay; the log keeps a `deleted` row with the
+  title. **Empty trash** deletes every trashed task for good. Nothing is ever deleted
+  automatically.
+- The commands take a list of tasks, so several can be handled at once. Each runs as one
+  transaction: an unknown task (`not_found`) or, for deleting for good, a task that is
+  not in the trash (`not_in_trash`) fails the whole batch and changes nothing. Repeating
+  a command is harmless: a task already in the wanted state is left as it is and writes
+  no activity. The trash lists the most recently trashed first.
+- Deleting a column whose only cards are trashed needs no target. Trashed tasks in a
+  deleted column move, by placement only (no completion rules, so a "marks complete"
+  column does not complete them), to the end of the target column, or with no target to
+  the end of the board's first remaining column. If the board has no column left, the
+  task loses its place on that board.
 
 ### Built-in task fields
 | Field | Notes |
@@ -401,7 +426,7 @@ primitives (dialog, popover).
 ### Schema (phase 1)
 - `boards(id, name, color_key, position, archived_at, created_at, updated_at)`
 - `board_columns(id, board_id, name, color_key, position, marks_complete, wip_limit, created_at, updated_at)`
-- `tasks(id, title, description_md, assignee_person_id, due_at, due_has_time, completed_at, source_meeting_id, source_quote, source_start_ms, source_end_ms, archived_at, created_at, updated_at)`
+- `tasks(id, title, description_md, assignee_person_id, due_at, due_has_time, completed_at, source_meeting_id, source_quote, source_start_ms, source_end_ms, deleted_at, created_at, updated_at)`
 - `board_tasks(board_id, task_id, column_id, position, added_at)`, PK `(board_id, task_id)`
 - `property_defs(id, name, type, config_json, default_json, position, archived_at, created_at, updated_at)`
 - `property_options(id, property_id, label, color_key, position)`

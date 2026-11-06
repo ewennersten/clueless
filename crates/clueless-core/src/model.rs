@@ -60,7 +60,8 @@ pub struct Task {
     pub source_start_ms: Option<i64>,
     #[ts(type = "number | null")]
     pub source_end_ms: Option<i64>,
-    pub archived_at: Option<String>,
+    /// Set while the task is in the trash.
+    pub deleted_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -610,10 +611,6 @@ pub struct TaskFilter {
     #[serde(default)]
     #[ts(optional)]
     pub include_completed: Option<bool>,
-    /// Default: false.
-    #[serde(default)]
-    #[ts(optional)]
-    pub include_archived: Option<bool>,
     #[serde(default)]
     #[ts(optional)]
     pub assignee_person_id: Option<String>,

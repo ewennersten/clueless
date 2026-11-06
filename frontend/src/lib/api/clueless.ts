@@ -87,7 +87,11 @@ export interface CluelessCommands {
   task_get: Cmd<Id, TaskDetail>;
   task_create: Cmd<{ input: CreateTaskInput }, TaskDetail>;
   task_update: Cmd<Id & { input: UpdateTaskInput }, Task>;
-  task_set_archived: Cmd<Id & { archived: boolean }, Task>;
+  tasks_trash: Cmd<{ ids: string[] }, Task[]>;
+  tasks_restore: Cmd<{ ids: string[] }, Task[]>;
+  tasks_delete_forever: Cmd<{ ids: string[] }, null>;
+  trash_list: Cmd<Record<string, never>, TaskSummary[]>;
+  trash_empty: Cmd<Record<string, never>, null>;
   task_set_completed: Cmd<Id & { completed: boolean }, Task>;
   task_add_to_board: Cmd<{ taskId: string; input: BoardPlacement }, Membership>;
   task_remove_from_board: Cmd<{ taskId: string; boardId: string }, null>;
@@ -167,7 +171,7 @@ export const COMMAND_NAMES = [
   'boards_list', 'board_create', 'board_update', 'board_reorder', 'board_set_archived', 'board_view',
   'board_list_settings_set', 'board_card_field_set',
   'column_create', 'column_update', 'column_reorder', 'column_delete',
-  'tasks_list', 'task_get', 'task_create', 'task_update', 'task_set_archived', 'task_set_completed',
+  'tasks_list', 'task_get', 'task_create', 'task_update', 'tasks_trash', 'tasks_restore', 'tasks_delete_forever', 'trash_list', 'trash_empty', 'task_set_completed',
   'task_add_to_board', 'task_remove_from_board', 'task_move', 'task_card_field_set',
   'properties_list', 'property_create', 'property_update', 'property_reorder', 'property_set_archived',
   'option_create', 'option_update', 'option_reorder', 'option_delete',
@@ -233,7 +237,11 @@ export const clueless = {
     get: (id: string) => call('task_get', { id }),
     create: (input: CreateTaskInput) => call('task_create', { input }),
     update: (id: string, input: UpdateTaskInput) => call('task_update', { id, input }),
-    setArchived: (id: string, archived: boolean) => call('task_set_archived', { id, archived }),
+    /** Move tasks to the trash (all or nothing). Errors: `not_found`. */
+    trash: (ids: string[]) => call('tasks_trash', { ids }),
+    restore: (ids: string[]) => call('tasks_restore', { ids }),
+    /** Only for tasks in the trash. Errors: `not_in_trash`, `not_found`. */
+    deleteForever: (ids: string[]) => call('tasks_delete_forever', { ids }),
     setCompleted: (id: string, completed: boolean) => call('task_set_completed', { id, completed }),
     addToBoard: (taskId: string, input: BoardPlacement) => call('task_add_to_board', { taskId, input }),
     removeFromBoard: (taskId: string, boardId: string) => call('task_remove_from_board', { taskId, boardId }),
@@ -241,6 +249,11 @@ export const clueless = {
     setCardField: (taskId: string, field: string, show: boolean | null) => call('task_card_field_set', { taskId, field, show }),
     move: (taskId: string, boardId: string, columnId: string, placement: Placement = END) =>
       call('task_move', { taskId, boardId, columnId, placement }),
+  },
+  trash: {
+    /** Trashed tasks, most recently trashed first. */
+    list: () => call('trash_list', {}),
+    empty: () => call('trash_empty', {}),
   },
   properties: {
     list: (includeArchived = false) => call('properties_list', { includeArchived }),

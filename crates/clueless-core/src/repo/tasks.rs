@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -54,7 +54,7 @@ pub async fn create(conn: &mut SqliteConnection, input: &CreateTaskInput) -> Res
     sqlx::query(
         "INSERT INTO tasks (id, title, description_md, assignee_person_id, due_at, due_has_time,
                             completed_at, source_meeting_id, source_quote, source_start_ms,
-                            source_end_ms, archived_at, created_at, updated_at)
+                            source_end_ms, deleted_at, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, ?, ?)",
     )
     .bind(&id)
@@ -155,31 +155,106 @@ pub async fn update(
     get(conn, id).await
 }
 
-/// Archived tasks are hidden from boards and lists but never deleted.
-pub async fn set_archived(conn: &mut SqliteConnection, id: &str, archived: bool) -> Result<Task> {
-    let before = get(conn, id).await?;
-    if before.archived_at.is_some() == archived {
-        return Ok(before);
+// The trash. A task with `deleted_at` set is hidden from boards, lists, search and
+// counts but keeps everything (placements, values, comments) so a restore puts it back
+// where it was. Only deleting for good removes rows. Every function takes a batch and
+// runs inside the caller's transaction: an unknown id fails the whole batch.
+
+/// The distinct tasks for `ids`, in order. An unknown id is `not_found`.
+async fn load_all(conn: &mut SqliteConnection, ids: &[String]) -> Result<Vec<Task>> {
+    let mut seen = HashSet::new();
+    let mut tasks = Vec::new();
+    for id in ids {
+        if seen.insert(id) {
+            tasks.push(get(conn, id).await?);
+        }
     }
-    let now = now_iso();
-    sqlx::query("UPDATE tasks SET archived_at = ?, updated_at = ? WHERE id = ?")
-        .bind(archived.then_some(&now))
-        .bind(&now)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    let action = if archived { "archived" } else { "unarchived" };
-    activity::record(conn, Some(id), "task", id, action, json!({})).await?;
-    get(conn, id).await
+    Ok(tasks)
 }
 
-/// Every task matching the filter, newest first. With no filter this is "All tasks",
-/// including tasks that are on no board.
-pub async fn list(conn: &mut SqliteConnection, filter: &TaskFilter) -> Result<Vec<TaskSummary>> {
-    let mut sql = String::from("SELECT t.* FROM tasks t WHERE 1 = 1");
-    if !filter.include_archived.unwrap_or(false) {
-        sql.push_str(" AND t.archived_at IS NULL");
+/// Move tasks to the trash. Tasks already in the trash are left as they are.
+pub async fn trash(conn: &mut SqliteConnection, ids: &[String]) -> Result<Vec<Task>> {
+    set_deleted(conn, ids, true).await
+}
+
+/// Take tasks out of the trash. Tasks not in the trash are left as they are.
+pub async fn restore(conn: &mut SqliteConnection, ids: &[String]) -> Result<Vec<Task>> {
+    set_deleted(conn, ids, false).await
+}
+
+async fn set_deleted(
+    conn: &mut SqliteConnection,
+    ids: &[String],
+    trashed: bool,
+) -> Result<Vec<Task>> {
+    let now = now_iso();
+    for task in load_all(conn, ids).await? {
+        if task.deleted_at.is_some() == trashed {
+            continue;
+        }
+        sqlx::query("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?")
+            .bind(trashed.then_some(&now))
+            .bind(&now)
+            .bind(&task.id)
+            .execute(&mut *conn)
+            .await?;
+        let action = if trashed { "trashed" } else { "restored" };
+        activity::record(conn, Some(&task.id), "task", &task.id, action, json!({})).await?;
     }
+    load_all(conn, ids).await
+}
+
+/// Delete trashed tasks for good: the cascades remove placements, values, checklist,
+/// comments and card fields, the FTS trigger removes the search row, and a suggestion
+/// that created the task keeps its row. A task not in the trash fails the batch.
+pub async fn delete_forever(conn: &mut SqliteConnection, ids: &[String]) -> Result<()> {
+    let tasks = load_all(conn, ids).await?;
+    if let Some(task) = tasks.iter().find(|t| t.deleted_at.is_none()) {
+        return Err(CoreError::invalid(
+            "not_in_trash",
+            format!("task {} is not in the trash", task.id),
+        ));
+    }
+    for task in tasks {
+        // The row is gone afterwards, so the title goes into the log.
+        activity::record(
+            conn,
+            Some(&task.id),
+            "task",
+            &task.id,
+            "deleted",
+            json!({ "title": task.title }),
+        )
+        .await?;
+        sqlx::query("DELETE FROM tasks WHERE id = ?")
+            .bind(&task.id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+/// The trashed tasks, most recently trashed first.
+pub async fn trash_list(conn: &mut SqliteConnection) -> Result<Vec<TaskSummary>> {
+    let tasks = sqlx::query_as::<_, Task>(
+        "SELECT * FROM tasks WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, rowid DESC",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    summaries(conn, tasks).await
+}
+
+pub async fn trash_empty(conn: &mut SqliteConnection) -> Result<()> {
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM tasks WHERE deleted_at IS NOT NULL")
+        .fetch_all(&mut *conn)
+        .await?;
+    delete_forever(conn, &ids).await
+}
+
+/// Every task matching the filter (trashed ones never), newest first. With no filter
+/// this is "All tasks", including tasks that are on no board.
+pub async fn list(conn: &mut SqliteConnection, filter: &TaskFilter) -> Result<Vec<TaskSummary>> {
+    let mut sql = String::from("SELECT t.* FROM tasks t WHERE t.deleted_at IS NULL");
     if !filter.include_completed.unwrap_or(true) {
         sql.push_str(" AND t.completed_at IS NULL");
     }

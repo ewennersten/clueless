@@ -692,7 +692,7 @@ async fn full_text_search_keeps_swedish_letters_distinct() {
     );
     assert!(s.search_tasks("\"".into(), None).await.unwrap().is_empty());
 
-    // The index follows edits and archiving.
+    // The index follows edits and the trash.
     s.task_update(
         t.task.id.clone(),
         UpdateTaskInput {
@@ -707,7 +707,7 @@ async fn full_text_search_keeps_swedish_letters_distinct() {
         .await
         .unwrap()
         .is_empty());
-    s.task_set_archived(t.task.id.clone(), true).await.unwrap();
+    s.tasks_trash(vec![t.task.id.clone()]).await.unwrap();
     assert!(s
         .search_tasks("budget".into(), None)
         .await

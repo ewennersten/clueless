@@ -159,7 +159,7 @@ function defaultCard(property: PropertyDef): TaskSummary {
     sourceQuote: null,
     sourceStartMs: null,
     sourceEndMs: null,
-    archivedAt: null,
+    deletedAt: null,
     createdAt: '',
     updatedAt: '',
   };

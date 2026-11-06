@@ -123,8 +123,20 @@ impl Store {
     pub async fn task_update(&self, id: String, input: UpdateTaskInput) -> Result<Task> {
         tx!(self, |c| tasks::update(c, &id, &input).await?)
     }
-    pub async fn task_set_archived(&self, id: String, archived: bool) -> Result<Task> {
-        tx!(self, |c| tasks::set_archived(c, &id, archived).await?)
+    pub async fn tasks_trash(&self, ids: Vec<String>) -> Result<Vec<Task>> {
+        tx!(self, |c| tasks::trash(c, &ids).await?)
+    }
+    pub async fn tasks_restore(&self, ids: Vec<String>) -> Result<Vec<Task>> {
+        tx!(self, |c| tasks::restore(c, &ids).await?)
+    }
+    pub async fn tasks_delete_forever(&self, ids: Vec<String>) -> Result<()> {
+        tx!(self, |c| tasks::delete_forever(c, &ids).await?)
+    }
+    pub async fn trash_list(&self) -> Result<Vec<TaskSummary>> {
+        tx!(self, |c| tasks::trash_list(c).await?)
+    }
+    pub async fn trash_empty(&self) -> Result<()> {
+        tx!(self, |c| tasks::trash_empty(c).await?)
     }
     /// Complete or re-open a task from anywhere (checkbox, list, palette).
     pub async fn task_set_completed(&self, id: String, completed: bool) -> Result<Task> {

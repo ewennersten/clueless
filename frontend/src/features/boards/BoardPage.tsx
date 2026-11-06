@@ -76,7 +76,7 @@ export function BoardPage() {
   const openCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const summary of openTasks) {
-      if (summary.task.archivedAt) continue;
+      if (summary.task.deletedAt) continue;
       for (const m of summary.memberships) counts[m.boardId] = (counts[m.boardId] ?? 0) + 1;
     }
     return counts;

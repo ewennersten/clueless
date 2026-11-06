@@ -271,18 +271,24 @@ async fn every_mutation_writes_activity() {
         "task_remove_from_board",
         s.task_remove_from_board(tid.clone(), b2.id.clone())
     );
+    logged!(s, "task", "tasks_trash", s.tasks_trash(vec![tid.clone()]));
     logged!(
         s,
         "task",
-        "task_set_archived",
-        s.task_set_archived(tid.clone(), true)
+        "tasks_restore",
+        s.tasks_restore(vec![tid.clone()])
     );
+    let gone = task(&s, "Gone", vec![]).await.task.id;
+    s.tasks_trash(vec![gone.clone()]).await.unwrap();
     logged!(
         s,
         "task",
-        "task_set_archived (restore)",
-        s.task_set_archived(tid.clone(), false)
+        "tasks_delete_forever",
+        s.tasks_delete_forever(vec![gone])
     );
+    let gone = task(&s, "Gone too", vec![]).await.task.id;
+    s.tasks_trash(vec![gone]).await.unwrap();
+    logged!(s, "task", "trash_empty", s.trash_empty());
 
     // Properties
     let prio = logged!(

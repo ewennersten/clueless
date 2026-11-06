@@ -57,7 +57,11 @@ commands! {
     task_get(id: String) -> TaskDetail;
     task_create(input: CreateTaskInput) -> TaskDetail;
     task_update(id: String, input: UpdateTaskInput) -> Task;
-    task_set_archived(id: String, archived: bool) -> Task;
+    tasks_trash(ids: Vec<String>) -> Vec<Task>;
+    tasks_restore(ids: Vec<String>) -> Vec<Task>;
+    tasks_delete_forever(ids: Vec<String>) -> ();
+    trash_list() -> Vec<TaskSummary>;
+    trash_empty() -> ();
     task_set_completed(id: String, completed: bool) -> Task;
     task_add_to_board(task_id: String, input: BoardPlacement) -> Membership;
     task_remove_from_board(task_id: String, board_id: String) -> ();

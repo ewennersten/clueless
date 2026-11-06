@@ -191,27 +191,34 @@ pub async fn reorder(
     get(conn, id).await
 }
 
-/// Delete a column. A non-empty column needs a target column on the same board; its
-/// cards move there (applying the usual completion rules).
+/// Delete a column. A column with cards needs a target column on the same board; its
+/// cards move there (applying the usual completion rules). Trashed tasks do not count
+/// as cards: they move by placement only (no completion rules) to the target, or with
+/// no target to the board's first remaining column, or lose their placement on this
+/// board when no column is left.
 pub async fn delete(
     conn: &mut SqliteConnection,
     id: &str,
     move_cards_to: Option<&str>,
 ) -> Result<()> {
     let column = get(conn, id).await?;
-    let cards: Vec<String> =
-        sqlx::query_scalar("SELECT task_id FROM board_tasks WHERE column_id = ? ORDER BY position")
-            .bind(id)
-            .fetch_all(&mut *conn)
-            .await?;
+    let rows: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT bt.task_id, t.deleted_at IS NOT NULL FROM board_tasks bt
+         JOIN tasks t ON t.id = bt.task_id
+         WHERE bt.column_id = ? ORDER BY bt.position",
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let (trashed, cards): (Vec<_>, Vec<_>) = rows.into_iter().partition(|(_, trashed)| *trashed);
 
-    if !cards.is_empty() {
-        let target = move_cards_to.ok_or_else(|| {
-            CoreError::invalid(
-                "column_not_empty",
-                "Choose where the column's cards should go",
-            )
-        })?;
+    if !cards.is_empty() && move_cards_to.is_none() {
+        return Err(CoreError::invalid(
+            "column_not_empty",
+            "Choose where the column's cards should go",
+        ));
+    }
+    if let Some(target) = move_cards_to.filter(|_| !(cards.is_empty() && trashed.is_empty())) {
         if target == id {
             return Err(CoreError::invalid(
                 "invalid_target_column",
@@ -219,9 +226,31 @@ pub async fn delete(
             ));
         }
         get_on_board(conn, &column.board_id, target).await?;
-        for task_id in &cards {
+    }
+    if let Some(target) = move_cards_to {
+        for (task_id, _) in &cards {
             board_tasks::move_task(conn, task_id, &column.board_id, target, &Placement::End)
                 .await?;
+        }
+    }
+    if !trashed.is_empty() {
+        let first_other: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM board_columns WHERE board_id = ? AND id <> ? ORDER BY position LIMIT 1",
+        )
+        .bind(&column.board_id)
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        let to = move_cards_to.map(String::from).or(first_other);
+        for (task_id, _) in &trashed {
+            match &to {
+                Some(to) => {
+                    let end = Placement::End;
+                    board_tasks::reposition(conn, task_id, &column.board_id, to, &end, None)
+                        .await?;
+                }
+                None => board_tasks::remove(conn, task_id, &column.board_id).await?,
+            }
         }
     }
 

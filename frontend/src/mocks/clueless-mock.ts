@@ -118,7 +118,11 @@ export const cluelessMockHandlers: Handlers = {
   task_get: (a) => query((c) => c.task_get(a)),
   task_create: (a) => mutate((c) => c.task_create(a)),
   task_update: (a) => mutate((c) => c.task_update(a)),
-  task_set_archived: (a) => mutate((c) => c.task_set_archived(a)),
+  tasks_trash: (a) => mutate((c) => c.tasks_trash(a)),
+  tasks_restore: (a) => mutate((c) => c.tasks_restore(a)),
+  tasks_delete_forever: (a) => mutate((c) => c.tasks_delete_forever(a)),
+  trash_list: (a) => query((c) => c.trash_list(a)),
+  trash_empty: (a) => mutate((c) => c.trash_empty(a)),
   task_set_completed: (a) => mutate((c) => c.task_set_completed(a)),
   task_add_to_board: (a) => mutate((c) => c.task_add_to_board(a)),
   task_remove_from_board: (a) => mutate((c) => c.task_remove_from_board(a)),
@@ -341,6 +345,30 @@ export function runMockSelfTest(): { ok: true; checks: string[] } {
   expectCode(() => c.property_value_set({ taskId: t, propertyId: prio.id, value: high.id }), 'invalid_property_value');
   c.property_value_set({ taskId: t, propertyId: prio.id, value: low.id });
   passed.push('options');
+
+  // --- trash --------------------------------------------------------------
+  const tr = board('Trash');
+  const keep = c.task_create({ input: { title: 'Budgetpost', dueHasTime: false, boards: [{ boardId: tr.b.id, columnId: tr.cols[1].id, placement: END }] } }).task.id;
+  c.tasks_trash({ ids: [keep, keep] });
+  check(!c.tasks_list({ filter: {} }).some((s) => s.task.id === keep), 'a trashed task leaves the lists');
+  check(!c.board_view({ id: tr.b.id }).cards.some((card) => card.task.id === keep), 'a trashed task leaves the board');
+  check(c.search_tasks({ query: 'budgetpost', limit: null }).length === 0, 'a trashed task leaves the search');
+  check(c.trash_list({}).map((s) => s.task.id).join() === keep, 'the trash lists it');
+  c.tasks_restore({ ids: [keep] });
+  check(columnOf(keep, tr.b.id) === tr.cols[1].id && c.task_get({ id: keep }).task.deletedAt === null, 'restore puts it back in its column');
+  expectCode(() => c.tasks_delete_forever({ ids: [keep] }), 'not_in_trash');
+  expectCode(() => c.tasks_trash({ ids: [keep, 'missing'] }), 'not_found');
+  c.task_create({ input: { title: 'Gammal', dueHasTime: false, boards: [{ boardId: tr.b.id, columnId: tr.cols[0].id, placement: END }] } });
+  const old = c.tasks_list({ filter: {} }).find((s) => s.task.title === 'Gammal')?.task.id ?? '';
+  c.tasks_trash({ ids: [old] });
+  c.column_delete({ id: tr.cols[0].id, moveCardsTo: null });
+  check(columnOf(old, tr.b.id) === tr.cols[1].id && c.task_get({ id: old }).task.completedAt === null, 'a column holding only a trashed task deletes without a target');
+  c.tasks_delete_forever({ ids: [old] });
+  expectCode(() => c.task_get({ id: old }), 'not_found');
+  c.tasks_trash({ ids: [keep] });
+  c.trash_empty({});
+  check(c.trash_list({}).length === 0 && !e.db.tasks.some((x) => x.id === keep), 'emptying the trash deletes for good');
+  passed.push('trash');
 
   // --- meetings -----------------------------------------------------------
   const seg = (channel: 'mic' | 'system', pass: 'live' | 'fine', startMs: number, text: string, speaker?: number) => ({

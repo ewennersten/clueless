@@ -11,7 +11,7 @@ use crate::{CoreError, Result};
 const FIELDS: [&str; 6] = ["title", "column", "due", "assignee", "completed", "boards"];
 const GROUP_FIELDS: [&str; 3] = ["column", "assignee", "completed"];
 
-/// A board ready to render: columns, chosen properties and its (non-archived) cards
+/// A board ready to render: columns, chosen properties and its (non-trashed) cards
 /// sorted by column, then position.
 pub async fn board_view(conn: &mut SqliteConnection, board_id: &str) -> Result<BoardView> {
     let board = boards::get(conn, board_id).await?;
@@ -21,7 +21,7 @@ pub async fn board_view(conn: &mut SqliteConnection, board_id: &str) -> Result<B
         "SELECT t.* FROM board_tasks bt
          JOIN tasks t ON t.id = bt.task_id
          JOIN board_columns c ON c.id = bt.column_id
-         WHERE bt.board_id = ? AND t.archived_at IS NULL
+         WHERE bt.board_id = ? AND t.deleted_at IS NULL
          ORDER BY c.position, bt.position",
     )
     .bind(board_id)
