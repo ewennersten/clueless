@@ -8,7 +8,8 @@
  * While a card is dragged it is drawn in a DragOverlay above everything, and its own
  * slot becomes a dashed drop indicator that moves with it through the columns, so
  * the landing place is always visible. The provider wraps both the tab row and the
- * workspace, because tabs are drop targets too.
+ * workspace, because tabs are drop targets too. Board tabs are dragged to reorder the
+ * boards, within the tab row only.
  */
 import {
   closestCenter,
@@ -30,8 +31,8 @@ import {
   type KeyboardCoordinateGetter,
   type UniqueIdentifier,
 } from '@dnd-kit/core';
-import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { arrayMove, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -48,12 +49,19 @@ export const COLUMN_PREFIX = 'column:';
 export const BOARD_PREFIX = 'board:';
 /** Sortable id of a whole column (its lane), as opposed to the column's card list. */
 export const LANE_PREFIX = 'lane:';
+/** Sortable id of a board's folder tab, as opposed to the card drop target on it (`board:`). */
+export const TAB_PREFIX = 'tab:';
+/** The tab row: a dragged tab only has targets while the pointer is within it. */
+export const TAB_ROW_ID = 'tab-row';
 
 /** Easing for cards and columns making room, and for the drop (an ease-out quart). */
 export const SETTLE = 'cubic-bezier(0.25, 1, 0.5, 1)';
 
 const isLane = (id: UniqueIdentifier) => String(id).startsWith(LANE_PREFIX);
-const isTab = (id: UniqueIdentifier) => String(id).startsWith(BOARD_PREFIX);
+const isBoardDrop = (id: UniqueIdentifier) => String(id).startsWith(BOARD_PREFIX);
+const isTab = (id: UniqueIdentifier) => String(id).startsWith(TAB_PREFIX);
+/** Card and column targets: not a board drop, a lane, a tab or the tab row. */
+const isCardTarget = (id: UniqueIdentifier) => !isBoardDrop(id) && !isLane(id) && !isTab(id) && id !== TAB_ROW_ID;
 
 /** Column id → task ids, in order. */
 export type Layout = Record<string, string[]>;
@@ -73,18 +81,23 @@ function containerOf(layout: Layout, id: string): string | undefined {
 }
 
 /**
- * A dragged column only meets other columns. For a card, folder tabs win when the
+ * A dragged tab only meets other tabs, and only while the pointer is in the tab row
+ * (below it the drop cancels). A dragged column only meets other columns. For a card, folder tabs win when the
  * pointer is on one; then the column under the pointer decides, and within it the
  * nearest card (an empty column is a target by itself). Without a pointer (keyboard),
  * the nearest card or column.
  */
 const collision: CollisionDetection = (args) => {
+  if (isTab(args.active.id)) {
+    const inRow = pointerWithin({ ...args, droppableContainers: args.droppableContainers.filter((c) => c.id === TAB_ROW_ID) });
+    return inRow.length ? closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => isTab(c.id)) }) : [];
+  }
   if (isLane(args.active.id)) {
     return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => isLane(c.id)) });
   }
-  const onTab = pointerWithin(args).filter((c) => isTab(c.id));
+  const onTab = pointerWithin(args).filter((c) => isBoardDrop(c.id));
   if (onTab.length) return onTab;
-  const targets = args.droppableContainers.filter((c) => !isTab(c.id) && !isLane(c.id));
+  const targets = args.droppableContainers.filter((c) => isCardTarget(c.id));
   const [inColumn] = pointerWithin({ ...args, droppableContainers: targets.filter((c) => String(c.id).startsWith(COLUMN_PREFIX)) });
   if (inColumn) {
     const columnId = String(inColumn.id).slice(COLUMN_PREFIX.length);
@@ -103,7 +116,7 @@ const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
   const containers = args.context.droppableContainers;
   const lane = isLane(args.active);
   const filtered = {
-    getEnabled: () => containers.getEnabled().filter((c) => (lane ? isLane(c.id) : !isTab(c.id) && !isLane(c.id))),
+    getEnabled: () => containers.getEnabled().filter((c) => (lane ? isLane(c.id) : isCardTarget(c.id))),
     get: (id: UniqueIdentifier) => containers.get(id),
   } as typeof containers;
   return sortableKeyboardCoordinates(event, { ...args, context: { ...args.context, droppableContainers: filtered } });
@@ -113,7 +126,28 @@ function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-interface KanbanDndState {
+/**
+ * After a drop the dropped order stays until `saved` (the saved state) changes, so
+ * nothing jumps back to where it started in between.
+ */
+function useSettling(saved: unknown): [boolean, (on: boolean) => void] {
+  const [settling, setSettling] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const settle = useCallback((on: boolean) => {
+    window.clearTimeout(timer.current);
+    setSettling(on);
+    // A safety net in case no new state arrives.
+    if (on) timer.current = window.setTimeout(() => setSettling(false), 2000);
+  }, []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    window.clearTimeout(timer.current);
+    setSettling(false);
+  }, [saved]);
+  return [settling, settle];
+}
+
+export interface KanbanDndState {
   layout: Layout;
   /** Column ids in display order (follows a column drag). */
   columnOrder: string[];
@@ -127,6 +161,10 @@ interface KanbanDndState {
   overBoardId: string | null;
   /** The board tab that just received a card (it bumps). */
   bumpedBoardId: string | null;
+  /** Ids of the open (not archived) boards in display order (follows a tab drag). */
+  tabOrder: string[];
+  /** The board whose tab is being dragged. */
+  activeTabId: string | null;
 }
 
 const Ctx = createContext<KanbanDndState | null>(null);
@@ -135,6 +173,20 @@ export function useKanbanDnd(): KanbanDndState {
   const value = useContext(Ctx);
   if (!value) throw new Error('useKanbanDnd outside KanbanDnd');
   return value;
+}
+
+/** The drag state, or null outside <KanbanDnd> (the first-run page). */
+export function useOptionalKanbanDnd(): KanbanDndState | null {
+  return useContext(Ctx);
+}
+
+/** Makes a board's folder tab sortable (not the archived board's temporary tab). */
+export function useTabSort(boardId: string, disabled: boolean) {
+  return useSortable({
+    id: `${TAB_PREFIX}${boardId}`,
+    disabled: { draggable: disabled, droppable: disabled },
+    transition: prefersReducedMotion() ? null : { duration: 220, easing: SETTLE },
+  });
 }
 
 /** Makes a folder tab a drop target while a card is dragged (not the active board). */
@@ -151,12 +203,14 @@ export function KanbanDnd({
   boards,
   renderOverlay,
   renderColumnOverlay,
+  renderTabOverlay,
   children,
 }: {
   view: BoardView;
   boards: Board[];
   renderOverlay: (card: TaskSummary) => ReactNode;
   renderColumnOverlay: (column: Column) => ReactNode;
+  renderTabOverlay: (board: Board) => ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -170,22 +224,14 @@ export function KanbanDnd({
   const [activeHeight, setActiveHeight] = useState(58);
   const [overBoardId, setOverBoardId] = useState<string | null>(null);
   const [bumpedBoardId, setBumpedBoardId] = useState<string | null>(null);
+  const baseTabOrder = useMemo(() => boards.filter((b) => !b.archivedAt).map((b) => b.id), [boards]);
+  const [tabOrder, setTabOrder] = useState<string[]>(baseTabOrder);
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const origin = useRef<string | undefined>(undefined);
-  // After a drop the dropped layout stays until the saved board comes back, so the card
-  // (or column) doesn't jump back to where it started in between.
-  const [settling, setSettling] = useState(false);
-  const settleTimer = useRef<number | undefined>(undefined);
-  const settle = (on: boolean) => {
-    window.clearTimeout(settleTimer.current);
-    setSettling(on);
-    // A safety net in case no new board state arrives.
-    if (on) settleTimer.current = window.setTimeout(() => setSettling(false), 2000);
-  };
-  useEffect(() => () => window.clearTimeout(settleTimer.current), []);
-  useEffect(() => {
-    window.clearTimeout(settleTimer.current);
-    setSettling(false);
-  }, [view]);
+  // Cards and columns settle until the saved board comes back; tabs until the saved
+  // board list does (the board view refreshes separately).
+  const [settling, settle] = useSettling(view);
+  const [tabSettling, settleTabs] = useSettling(boards);
 
   // Follow the server state whenever no drag is in progress (or settling).
   useEffect(() => {
@@ -194,6 +240,9 @@ export function KanbanDnd({
   useEffect(() => {
     if (!activeColumnId && !settling) setColumnOrder(baseOrder);
   }, [baseOrder, activeColumnId, settling]);
+  useEffect(() => {
+    if (!activeTabId && !tabSettling) setTabOrder(baseTabOrder);
+  }, [baseTabOrder, activeTabId, tabSettling]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -206,9 +255,13 @@ export function KanbanDnd({
 
   const cards = useMemo(() => new Map(view.cards.map((c) => [c.task.id, c])), [view.cards]);
   const columnName = (id: string | undefined) => view.columns.find((c) => c.id === id)?.name ?? '';
-  const titleOf = (id: UniqueIdentifier) =>
-    isLane(id) ? columnName(String(id).slice(LANE_PREFIX.length)) : (cards.get(String(id))?.task.title ?? '');
   const boardName = (id: string) => boards.find((b) => b.id === id)?.name ?? '';
+  const titleOf = (id: UniqueIdentifier) =>
+    isLane(id)
+      ? columnName(String(id).slice(LANE_PREFIX.length))
+      : isTab(id)
+        ? boardName(String(id).slice(TAB_PREFIX.length))
+        : (cards.get(String(id))?.task.title ?? '');
 
   const targetName = (overId: UniqueIdentifier | undefined) => {
     if (overId === undefined) return '';
@@ -217,6 +270,9 @@ export function KanbanDnd({
     if (isLane(id)) {
       const columnId = id.slice(LANE_PREFIX.length);
       return t('board.dnd.position', { position: columnOrder.indexOf(columnId) + 1, total: columnOrder.length });
+    }
+    if (isTab(id)) {
+      return t('board.dnd.position', { position: tabOrder.indexOf(id.slice(TAB_PREFIX.length)) + 1, total: tabOrder.length });
     }
     return columnName(containerOf(layout, id));
   };
@@ -232,12 +288,17 @@ export function KanbanDnd({
   const reset = () => {
     setActiveId(null);
     setActiveColumnId(null);
+    setActiveTabId(null);
     setOverBoardId(null);
     origin.current = undefined;
   };
 
   const onDragStart = ({ active }: DragStartEvent) => {
     const id = String(active.id);
+    if (isTab(id)) {
+      setActiveTabId(id.slice(TAB_PREFIX.length));
+      return;
+    }
     if (isLane(id)) {
       setActiveColumnId(id.slice(LANE_PREFIX.length));
       return;
@@ -249,6 +310,13 @@ export function KanbanDnd({
 
   const onDragOver = ({ active, over }: DragOverEvent) => {
     const overId = over ? String(over.id) : null;
+    if (isTab(active.id)) {
+      if (!overId || !isTab(overId)) return;
+      const from = String(active.id).slice(TAB_PREFIX.length);
+      const to = overId.slice(TAB_PREFIX.length);
+      setTabOrder((current) => (from === to ? current : arrayMove(current, current.indexOf(from), current.indexOf(to))));
+      return;
+    }
     if (isLane(active.id)) {
       if (!overId || !isLane(overId)) return;
       const from = String(active.id).slice(LANE_PREFIX.length);
@@ -296,10 +364,32 @@ export function KanbanDnd({
     if (!(await mutate(() => clueless.columns.reorder(id, placement)))) settle(false);
   };
 
+  /** Saves `order` (the shown tab order) for the board `id` that moved in it. */
+  const saveTabOrder = async (id: string, order: string[]) => {
+    const index = order.indexOf(id);
+    if (baseTabOrder.indexOf(id) === index) return;
+    const placement: Placement = index > 0 ? { kind: 'after', id: order[index - 1] } : { kind: 'before', id: order[1] };
+    settleTabs(true);
+    if (!(await mutate(() => clueless.boards.reorder(id, placement)))) settleTabs(false);
+  };
+
+  const onTabDragEnd = async (id: string, overId: string | null) => {
+    reset();
+    if (!overId) {
+      setTabOrder(baseTabOrder);
+      return;
+    }
+    await saveTabOrder(id, tabOrder);
+  };
+
   const onDragEnd = async ({ active, over }: DragEndEvent) => {
     const id = String(active.id);
     const overId = over ? String(over.id) : null;
     const startColumn = origin.current;
+    if (isTab(id)) {
+      await onTabDragEnd(id.slice(TAB_PREFIX.length), overId);
+      return;
+    }
     if (isLane(id)) {
       await onColumnDragEnd(id.slice(LANE_PREFIX.length), overId);
       return;
@@ -368,9 +458,10 @@ export function KanbanDnd({
 
   const active = activeId ? cards.get(activeId) : undefined;
   const activeColumn = activeColumnId ? view.columns.find((c) => c.id === activeColumnId) : undefined;
+  const activeTab = activeTabId ? boards.find((b) => b.id === activeTabId) : undefined;
 
   return (
-    <Ctx.Provider value={{ layout, columnOrder, activeId, activeColumnId, activeHeight, overBoardId, bumpedBoardId }}>
+    <Ctx.Provider value={{ layout, columnOrder, activeId, activeColumnId, activeHeight, overBoardId, bumpedBoardId, tabOrder, activeTabId }}>
       <DndContext
         sensors={sensors}
         collisionDetection={collision}
@@ -383,6 +474,7 @@ export function KanbanDnd({
           reset();
           setLayout(base);
           setColumnOrder(baseOrder);
+          setTabOrder(baseTabOrder);
         }}
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('board.dnd.instructions') } }}
       >
@@ -402,6 +494,10 @@ export function KanbanDnd({
           ) : activeColumn ? (
             <div data-color={colorKey(view.board.colorKey)} className="h-full cursor-grabbing">
               {renderColumnOverlay(activeColumn)}
+            </div>
+          ) : activeTab ? (
+            <div data-color={colorKey(activeTab.colorKey)} className="h-full cursor-grabbing">
+              {renderTabOverlay(activeTab)}
             </div>
           ) : null}
         </DragOverlay>

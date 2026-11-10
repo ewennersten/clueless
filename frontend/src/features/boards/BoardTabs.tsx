@@ -1,6 +1,9 @@
 'use client';
 
-import { useRef, type KeyboardEvent } from 'react';
+import { useDroppable } from '@dnd-kit/core';
+import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { useCallback, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 
@@ -8,7 +11,7 @@ import type { Board } from '@/bindings/Board';
 import { colorKey } from '@/features/colors';
 
 import { liftedHeight, TAB_HEIGHT, TAB_LIFT, TabShape } from './FolderTab';
-import { useTabDrop } from './KanbanDnd';
+import { TAB_PREFIX, TAB_ROW_ID, useOptionalKanbanDnd, useTabDrop, useTabSort } from './KanbanDnd';
 
 export const BOARD_PANEL_ID = 'board-panel';
 
@@ -17,7 +20,8 @@ export const tabId = (boardId: string) => `board-tab-${boardId}`;
 /**
  * The row of folder tabs, one per board, above the active board's folder. Earlier
  * tabs sit in front of later ones; the active tab is tallest and in front of all.
- * Arrow keys move between tabs (roving tabindex), Enter or Space opens one.
+ * Arrow keys move between tabs (roving tabindex), Enter or Space opens one. Inside
+ * <KanbanDnd> the tabs follow its tab order and are dragged to reorder the boards.
  */
 export function BoardTabs({
   boards,
@@ -39,6 +43,14 @@ export function BoardTabs({
 }) {
   const { t } = useTranslation();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const dnd = useOptionalKanbanDnd();
+  const { setNodeRef: rowRef } = useDroppable({ id: TAB_ROW_ID, disabled: !dnd });
+  // Boards outside the tab order (the archived board's temporary tab) stay last.
+  const rank = (board: Board) => {
+    const index = dnd ? dnd.tabOrder.indexOf(board.id) : -1;
+    return index < 0 ? boards.length : index;
+  };
+  const ordered = dnd ? [...boards].sort((a, b) => rank(a) - rank(b)) : boards;
 
   const focusTab = (index: number) => {
     const count = boards.length;
@@ -55,26 +67,34 @@ export function BoardTabs({
     event.preventDefault();
   };
 
+  const tabs = ordered.map((board, index) => {
+    const active = board.id === activeId;
+    const props = {
+      board,
+      index,
+      active,
+      count: boards.length,
+      open: openCounts[board.id] ?? 0,
+      focusable: active || (activeId === null && index === 0),
+      onSelect: () => onSelect(board.id),
+      onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => onKeyDown(event, index),
+      buttonRef: (el: HTMLButtonElement | null) => {
+        refs.current[index] = el;
+      },
+    };
+    return dnd ? <SortableTab key={board.id} {...props} dropTarget={dropTargets} /> : <Tab key={board.id} {...props} />;
+  });
+
   return (
-    <div className="relative z-[1] flex h-[38px] shrink-0 items-end pl-5 pr-3">
+    <div ref={rowRef} className="relative z-[1] flex h-[38px] shrink-0 items-end pl-5 pr-3">
       <div role="tablist" aria-label={t('boards.tabs')} className="flex min-w-0 items-end">
-        {boards.map((board, index) => {
-          const active = board.id === activeId;
-          const props = {
-            board,
-            index,
-            active,
-            count: boards.length,
-            open: openCounts[board.id] ?? 0,
-            focusable: active || (activeId === null && index === 0),
-            onSelect: () => onSelect(board.id),
-            onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => onKeyDown(event, index),
-            buttonRef: (el: HTMLButtonElement | null) => {
-              refs.current[index] = el;
-            },
-          };
-          return dropTargets ? <DroppableTab key={board.id} {...props} /> : <Tab key={board.id} {...props} />;
-        })}
+        {dnd ? (
+          <SortableContext id="tabs" items={dnd.tabOrder.map((id) => `${TAB_PREFIX}${id}`)} strategy={horizontalListSortingStrategy}>
+            {tabs}
+          </SortableContext>
+        ) : (
+          tabs
+        )}
       </div>
       <button
         type="button"
@@ -108,15 +128,23 @@ interface TabProps {
   dropRef?: (el: HTMLElement | null) => void;
   /** Just received a card: bump. */
   bumped?: boolean;
+  /** The sortable's slide (transform and transition). */
+  sortStyle?: CSSProperties;
+  onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
+  /** This tab is being dragged: its place shows as a muted, empty tab of the same width. */
+  slot?: boolean;
 }
 
-function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown, buttonRef, dropOver, dropRef, bumped }: TabProps) {
+function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown, buttonRef, dropOver, dropRef, bumped, sortStyle, onPointerDown, slot }: TabProps) {
   const { t } = useTranslation();
   const height = active ? TAB_HEIGHT.active : TAB_HEIGHT.inactive;
+  const text = active ? 'text-[14px] font-bold' : 'text-[13px] font-semibold';
   return (
     <span
       ref={dropRef}
-      className={`relative flex min-w-0 shrink items-end ${index === 0 ? '' : '-ml-[18px]'} ${bumped ? 'animate-[tab-bump_320ms_var(--ease-snap)]' : ''}`} style={{ zIndex: active ? count + 1 : count - index }}>
+      className={`relative flex min-w-0 shrink items-end ${index === 0 ? '' : '-ml-[18px]'} ${bumped ? 'animate-[tab-bump_320ms_var(--ease-snap)]' : ''}`}
+      style={{ zIndex: active ? count + 1 : count - index, ...sortStyle }}
+    >
       <button
         ref={buttonRef}
         id={tabId(board.id)}
@@ -129,18 +157,20 @@ function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown
         data-color={colorKey(board.colorKey)}
         onClick={onSelect}
         onKeyDown={onKeyDown}
+        onPointerDown={onPointerDown}
         className={`relative flex min-w-0 items-end ${active ? '' : TAB_LIFT} ${dropOver ? '[--tab-lift:4px]' : ''}`}
         style={{ height: liftedHeight(height) }}
       >
         <TabShape
           height={height}
-          fill="fill-board"
-          body={`bg-board text-board-on ${active ? 'text-[14px] font-bold' : 'text-[13px] font-semibold'} ${
-            dropOver ? 'shadow-[inset_0_2px_0_0_var(--text)]' : ''
-          }`}
+          fill={slot ? 'fill-surface-2' : 'fill-board'}
+          body={
+            slot
+              ? `bg-surface-2 ${text} [&>*]:invisible`
+              : `bg-board text-board-on ${text} ${dropOver ? 'shadow-[inset_0_2px_0_0_var(--text)]' : ''}`
+          }
         >
-          <span className="truncate font-display leading-4 [font-variation-settings:'wdth'_85,'opsz'_14]">{board.name}</span>
-          <span className="text-[12px] font-bold tabular-nums">{open}</span>
+          <TabLabel board={board} open={open} />
         </TabShape>
       </button>
       {dropOver && (
@@ -155,7 +185,52 @@ function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown
   );
 }
 
-function DroppableTab(props: TabProps) {
-  const { setNodeRef, isOver, bumped } = useTabDrop(props.board.id, props.active);
-  return <Tab {...props} dropRef={setNodeRef} dropOver={isOver} bumped={bumped} />;
+function TabLabel({ board, open }: { board: Board; open: number }) {
+  return (
+    <>
+      <span className="truncate font-display leading-4 [font-variation-settings:'wdth'_85,'opsz'_14]">{board.name}</span>
+      <span className="text-[12px] font-bold tabular-nums">{open}</span>
+    </>
+  );
+}
+
+/** A tab inside <KanbanDnd>: sortable, and a drop target for cards when `dropTarget`. */
+function SortableTab({ dropTarget, ...props }: TabProps & { dropTarget: boolean }) {
+  const drop = useTabDrop(props.board.id, props.active || !dropTarget);
+  const sort = useTabSort(props.board.id, !!props.board.archivedAt);
+  const { setNodeRef: setDropRef } = drop;
+  const { setNodeRef: setSortRef } = sort;
+  const ref = useCallback(
+    (el: HTMLElement | null) => {
+      setDropRef(el);
+      setSortRef(el);
+    },
+    [setDropRef, setSortRef],
+  );
+  return (
+    <Tab
+      {...props}
+      dropRef={ref}
+      dropOver={drop.isOver}
+      bumped={drop.bumped}
+      sortStyle={{ transform: CSS.Translate.toString(sort.transform), transition: sort.transition }}
+      // Only the pointer starts a tab drag: Space and Enter keep selecting the board, and
+      // the sortable's attributes would replace the tab's role and roving tabindex.
+      onPointerDown={sort.listeners?.onPointerDown as TabProps['onPointerDown']}
+      slot={sort.isDragging}
+    />
+  );
+}
+
+/** The lifted copy of a dragged tab (the DragOverlay's content): inactive height, hover lift, tilted. */
+export function TabOverlay({ board, open }: { board: Board; open: number }) {
+  return (
+    <span className="flex h-full items-end">
+      <span className="flex items-end shadow-lift [--tab-lift:4px] [transform:rotate(-1.5deg)]">
+        <TabShape height={TAB_HEIGHT.inactive} fill="fill-board" body="bg-board text-board-on text-[13px] font-semibold">
+          <TabLabel board={board} open={open} />
+        </TabShape>
+      </span>
+    </span>
+  );
 }

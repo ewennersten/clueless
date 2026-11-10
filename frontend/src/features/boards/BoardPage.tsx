@@ -14,7 +14,7 @@ import { TaskPanel } from '@/features/tasks/TaskPanel';
 import { Button, Empty, Modal } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
-import { BOARD_PANEL_ID, BoardTabs, tabId } from './BoardTabs';
+import { BOARD_PANEL_ID, BoardTabs, tabId, TabOverlay } from './BoardTabs';
 import { BoardSettings } from './BoardSettings';
 import { FirstRun } from './FirstRun';
 import { KanbanDnd } from './KanbanDnd';
@@ -225,6 +225,7 @@ export function BoardPage() {
         boards={allBoards}
         renderOverlay={(card) => <OverlayCard card={card} view={view} boards={allBoards} people={people} library={library} />}
         renderColumnOverlay={(column) => <OverlayColumn column={column} view={view} />}
+        renderTabOverlay={(tab) => <TabOverlay board={tab} open={openCounts[tab.id] ?? 0} />}
       >
         <BoardTabs
           dropTargets={mode === 'kanban'}
