@@ -231,3 +231,49 @@ test('plain arrows still move focus', async ({ page }) => {
   await expect(tab(page, 'Home')).toBeFocused();
   expect(await order(page)).toEqual(['Product launch', 'Home', 'Team rituals']);
 });
+
+/** From now on count every frame where the tabs show one of the `bad` orders. */
+async function watchOrders(page: Page, bad: string[][]) {
+  await page.evaluate((orders) => {
+    const w = window as unknown as MockWindow;
+    w.__offOrder = 0;
+    const end = performance.now() + 3000;
+    const check = () => {
+      const names = [...document.querySelectorAll('[role="tablist"] [role="tab"] .truncate')].map((el) => el.textContent).join('|');
+      if (orders.some((o) => o.join('|') === names)) w.__offOrder++;
+      if (performance.now() < end) requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  }, bad);
+}
+
+test('alt+arrow there and back before the save lands keeps the last order', async ({ page }) => {
+  await tab(page, 'Home').focus();
+  await page.evaluate(() => ((window as unknown as MockWindow).__cluelessMockLatency = 400));
+  await page.keyboard.press('Alt+ArrowRight');
+  await page.keyboard.press('Alt+ArrowLeft');
+  await page.waitForTimeout(1500);
+  expect(await order(page)).toEqual(['Product launch', 'Home', 'Team rituals']);
+  await page.reload();
+  await expect.poll(() => order(page)).toEqual(['Product launch', 'Home', 'Team rituals']);
+});
+
+test('two quick alt+arrows never show the tabs going backwards', async ({ page }) => {
+  await tab(page, 'Product launch').focus();
+  await page.evaluate(() => ((window as unknown as MockWindow).__cluelessMockLatency = 400));
+  await page.keyboard.press('Alt+ArrowRight');
+  // The second key comes after the first save is applied but while the list it triggered is still
+  // on its way (400 ms latency each way), so that list lands while the second save is in flight.
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Alt+ArrowRight');
+  // From the second key on, neither the old order nor the first key's order may show again.
+  await watchOrders(page, [
+    ['Product launch', 'Home', 'Team rituals'],
+    ['Home', 'Product launch', 'Team rituals'],
+  ]);
+  await page.waitForTimeout(2000);
+  expect(await order(page)).toEqual(['Home', 'Team rituals', 'Product launch']);
+  expect(await page.evaluate(() => (window as unknown as MockWindow).__offOrder)).toBe(0);
+  await page.reload();
+  await expect.poll(() => order(page)).toEqual(['Home', 'Team rituals', 'Product launch']);
+});

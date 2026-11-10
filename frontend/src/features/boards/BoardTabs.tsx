@@ -66,10 +66,8 @@ export function BoardTabs({
 
   const moveFocusedTab = (id: string, delta: -1 | 1) => {
     if (!dnd) return;
-    const position = dnd.tabOrder.indexOf(id) + delta;
-    if (position < 0 || position >= dnd.tabOrder.length) return;
-    dnd.moveTab(id, delta);
-    setMoved({ id, position: position + 1 });
+    const position = dnd.tabOrder.indexOf(id) + delta + 1;
+    if (dnd.moveTab(id, delta)) setMoved({ id, position });
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number, id: string) => {

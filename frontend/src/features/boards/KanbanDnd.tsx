@@ -171,8 +171,8 @@ export interface KanbanDndState {
   tabOrder: string[];
   /** The board whose tab is being dragged. */
   activeTabId: string | null;
-  /** Moves a board's tab one place left (-1) or right (1) and saves it; no-op at either end. */
-  moveTab: (boardId: string, delta: -1 | 1) => void;
+  /** Moves a board's tab one place left (-1) or right (1) and saves it; false (and nothing done) at either end. */
+  moveTab: (boardId: string, delta: -1 | 1) => boolean;
 }
 
 const Ctx = createContext<KanbanDndState | null>(null);
@@ -240,6 +240,10 @@ export function KanbanDnd({
   // board list does (the board view refreshes separately).
   const [settling, settle] = useSettling(view);
   const [tabSettling, settleTabs] = useSettling(boards);
+  // Tab saves run one after the other. While any is outstanding the tabs keep the newest
+  // requested order, so a list from an older save never puts a tab back.
+  const tabSaves = useRef({ pending: 0, queue: Promise.resolve(), requested: null as string[] | null });
+  const [tabSaving, setTabSaving] = useState(false);
 
   // Follow the server state whenever no drag is in progress (or settling).
   useEffect(() => {
@@ -249,8 +253,8 @@ export function KanbanDnd({
     if (!activeColumnId && !settling) setColumnOrder(baseOrder);
   }, [baseOrder, activeColumnId, settling]);
   useEffect(() => {
-    if (!activeTabId && !tabSettling) setTabOrder(baseTabOrder);
-  }, [baseTabOrder, activeTabId, tabSettling]);
+    if (!activeTabId && !tabSettling && !tabSaving) setTabOrder(baseTabOrder);
+  }, [baseTabOrder, activeTabId, tabSettling, tabSaving]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -371,28 +375,39 @@ export function KanbanDnd({
   };
 
   /** Saves `order` (the shown tab order) for the board `id` that moved in it. */
-  const saveTabOrder = async (id: string, order: string[]) => {
-    if (baseTabOrder.indexOf(id) === order.indexOf(id)) return;
+  const saveTabOrder = (id: string, order: string[]) => {
+    const saves = tabSaves.current;
+    if ((saves.requested ?? baseTabOrder).indexOf(id) === order.indexOf(id)) return;
+    saves.requested = order;
+    saves.pending++;
+    setTabSaving(true);
     settleTabs(true);
-    if (!(await mutate(() => clueless.boards.reorder(id, placementIn(order, id))))) settleTabs(false);
+    saves.queue = saves.queue.then(async () => {
+      const saved = await mutate(() => clueless.boards.reorder(id, placementIn(order, id)));
+      if (--saves.pending === 0) saves.requested = null;
+      setTabSaving(saves.pending > 0);
+      // Success: the list is on its way. Failure: show the saved order again.
+      settleTabs(!!saved);
+    });
   };
 
   const moveTab = (id: string, delta: -1 | 1) => {
     const from = tabOrder.indexOf(id);
     const to = from + delta;
-    if (activeTabId || from < 0 || to < 0 || to >= tabOrder.length) return;
+    if (activeTabId || from < 0 || to < 0 || to >= tabOrder.length) return false;
     const next = arrayMove(tabOrder, from, to);
     setTabOrder(next);
-    void saveTabOrder(id, next);
+    saveTabOrder(id, next);
+    return true;
   };
 
   const onTabDragEnd = async (id: string, overId: string | null) => {
     reset();
     if (!overId) {
-      setTabOrder(baseTabOrder);
+      setTabOrder(tabSaves.current.requested ?? baseTabOrder);
       return;
     }
-    await saveTabOrder(id, tabOrder);
+    saveTabOrder(id, tabOrder);
   };
 
   const onDragEnd = async ({ active, over }: DragEndEvent) => {
@@ -487,7 +502,7 @@ export function KanbanDnd({
           reset();
           setLayout(base);
           setColumnOrder(baseOrder);
-          setTabOrder(baseTabOrder);
+          setTabOrder(tabSaves.current.requested ?? baseTabOrder);
         }}
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('board.dnd.instructions') } }}
       >
