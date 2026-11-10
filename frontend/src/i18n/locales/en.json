@@ -781,6 +781,7 @@
     "sheet": "This list",
     "switchBoard": "Switch board",
     "prevNextBoard": "Previous or next board",
+    "moveBoard": "Move the focused board tab",
     "kanban": "Kanban",
     "list": "List view",
     "boardSettings": "Board settings",

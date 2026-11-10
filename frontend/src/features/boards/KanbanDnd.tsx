@@ -241,7 +241,8 @@ export function KanbanDnd({
   const [settling, settle] = useSettling(view);
   const [tabSettling, settleTabs] = useSettling(boards);
   // Tab saves run one after the other. While any is outstanding the tabs keep the newest
-  // requested order, so a list from an older save never puts a tab back.
+  // requested order, so a list from an older save never puts a tab back. The requested
+  // order is dropped when the saved board list arrives, not when the last save resolves.
   const tabSaves = useRef({ pending: 0, queue: Promise.resolve(), requested: null as string[] | null });
   const [tabSaving, setTabSaving] = useState(false);
 
@@ -252,6 +253,9 @@ export function KanbanDnd({
   useEffect(() => {
     if (!activeColumnId && !settling) setColumnOrder(baseOrder);
   }, [baseOrder, activeColumnId, settling]);
+  useEffect(() => {
+    if (tabSaves.current.pending === 0) tabSaves.current.requested = null;
+  }, [baseTabOrder]);
   useEffect(() => {
     if (!activeTabId && !tabSettling && !tabSaving) setTabOrder(baseTabOrder);
   }, [baseTabOrder, activeTabId, tabSettling, tabSaving]);
@@ -374,21 +378,27 @@ export function KanbanDnd({
     if (!(await mutate(() => clueless.columns.reorder(id, placementIn(columnOrder, id))))) settle(false);
   };
 
-  /** Saves `order` (the shown tab order) for the board `id` that moved in it. */
-  const saveTabOrder = (id: string, order: string[]) => {
+  /** Saves `order` (the shown tab order) for the board `id` that moved in it; `moved`: it surely changed. */
+  const saveTabOrder = (id: string, order: string[], moved = false) => {
     const saves = tabSaves.current;
-    if ((saves.requested ?? baseTabOrder).indexOf(id) === order.indexOf(id)) return;
+    if (!moved && (saves.requested ?? baseTabOrder).indexOf(id) === order.indexOf(id)) return;
     saves.requested = order;
     saves.pending++;
     setTabSaving(true);
     settleTabs(true);
     saves.queue = saves.queue.then(async () => {
-      const saved = await mutate(() => clueless.boards.reorder(id, placementIn(order, id)));
-      if (--saves.pending === 0) saves.requested = null;
-      setTabSaving(saves.pending > 0);
-      // Success: the list is on its way. Failure: show the saved order again.
-      settleTabs(!!saved);
-    });
+      let saved: unknown;
+      try {
+        saved = await mutate(() => clueless.boards.reorder(id, placementIn(order, id)));
+      } finally {
+        // Success: the list is on its way and clears `requested`. Failure: no list comes.
+        if (--saves.pending === 0 && !saved) saves.requested = null;
+        setTabSaving(saves.pending > 0);
+        // Failure: show the saved order again.
+        settleTabs(!!saved);
+      }
+      // A rejected save must not break the chain for the saves after it.
+    }).catch(console.error);
   };
 
   const moveTab = (id: string, delta: -1 | 1) => {
@@ -397,7 +407,7 @@ export function KanbanDnd({
     if (activeTabId || from < 0 || to < 0 || to >= tabOrder.length) return false;
     const next = arrayMove(tabOrder, from, to);
     setTabOrder(next);
-    saveTabOrder(id, next);
+    saveTabOrder(id, next, true);
     return true;
   };
 

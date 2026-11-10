@@ -151,9 +151,11 @@ interface TabProps {
   onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
   /** This tab is being dragged: its place shows as a muted, empty tab of the same width. */
   slot?: boolean;
+  /** Alt+arrows move this tab (it is in the sortable tab order). */
+  sortable?: boolean;
 }
 
-function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown, buttonRef, dropOver, dropRef, bumped, sortStyle, onPointerDown, slot }: TabProps) {
+function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown, buttonRef, dropOver, dropRef, bumped, sortStyle, onPointerDown, slot, sortable }: TabProps) {
   const { t } = useTranslation();
   const height = active ? TAB_HEIGHT.active : TAB_HEIGHT.inactive;
   const text = active ? 'text-[14px] font-bold' : 'text-[13px] font-semibold';
@@ -170,6 +172,7 @@ function Tab({ board, index, active, count, open, focusable, onSelect, onKeyDown
         role="tab"
         aria-selected={active}
         aria-controls={active ? BOARD_PANEL_ID : undefined}
+        aria-keyshortcuts={sortable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
         tabIndex={focusable ? 0 : -1}
         title={`${board.name}, ${t('boards.openTasks', { count: open })}`}
         data-color={colorKey(board.colorKey)}
@@ -236,6 +239,7 @@ function SortableTab({ dropTarget, ...props }: TabProps & { dropTarget: boolean 
       // the sortable's attributes would replace the tab's role and roving tabindex.
       onPointerDown={sort.listeners?.onPointerDown as TabProps['onPointerDown']}
       slot={sort.isDragging}
+      sortable={!props.board.archivedAt}
     />
   );
 }

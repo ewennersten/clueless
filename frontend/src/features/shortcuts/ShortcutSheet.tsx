@@ -27,6 +27,7 @@ const GROUPS: { titleKey: string; rows: Row[] }[] = [
     rows: [
       [['⌘', '1–9'], 'shortcuts.switchBoard'],
       [['⌘', '[', '⌘', ']'], 'shortcuts.prevNextBoard'],
+      [['⌥', '←', '⌥', '→'], 'shortcuts.moveBoard'],
       [['V', 'K'], 'shortcuts.kanban'],
       [['V', 'L'], 'shortcuts.list'],
       [['⌘', ','], 'shortcuts.boardSettings'],

@@ -59,8 +59,9 @@ mirrored in the browser mock) but nothing in the UI calls it.
 
 - Pick-up: the tab is drawn in the existing `DragOverlay` (above everything): the same
   folder-tab shape at the inactive height plus the 4 px hover lift, tilted by −1.5°, with
-  the board-colored lift shadow a dragged column has (`shadow-lift` under the tab's
-  `data-color`), and a grabbing cursor.
+  the board-colored lift shadow a dragged column has, drawn as a `drop-shadow` filter
+  (5 px 5 px 0 `var(--board-mark)`, the `shadow-lift` token's offset) so it follows the
+  tab's outline, and a grabbing cursor.
 - Making room: the other tabs move with a 220 ms transform transition in `SETTLE`, the
   same as cards and columns. Their stacking follows the preview order (left over right),
   so overlapping shoulders stay correct while they slide.
@@ -119,3 +120,5 @@ mirrored in the browser mock) but nothing in the UI calls it.
   board" is inside and means last place.
 - The tabs' settling ends when the saved board list arrives (not the board view, which
   refreshes separately), so they never flick back to the old order.
+- The dragged tab's lift shadow is a board-colored `drop-shadow` filter, not the
+  `shadow-lift` box-shadow: a box-shadow drew an L-shaped glitch on the sloped shoulder.
