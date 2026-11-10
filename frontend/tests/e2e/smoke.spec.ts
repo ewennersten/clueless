@@ -13,6 +13,9 @@ async function drag(
   at?: { x: number; y: number },
   beforeDrop?: () => Promise<void>,
 ) {
+  // Hover first: it waits until the source is stable and receives the pointer (the board
+  // reveals itself with a clip-path), so the press below cannot land on nothing.
+  await source.hover();
   const from = await source.boundingBox();
   const to = await target.boundingBox();
   if (!from || !to) throw new Error('drag: element not visible');

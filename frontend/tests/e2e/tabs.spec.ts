@@ -141,6 +141,8 @@ test('neighbours slide while a tab is dragged', async ({ page }) => {
 test('neighbours do not slide with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const motion = await neighbourMotion(page);
+  // A sort is in progress (the neighbour moved), yet without the slide transition.
+  expect(motion.transform).not.toBe('none');
   expect(motion.transition).not.toContain('220ms');
 });
 
@@ -182,7 +184,9 @@ test('a card drag then a tab drag', async ({ page }) => {
   const firstColumn = page.getByRole('tabpanel').getByRole('region').first();
   const card = firstColumn.locator('article').first().getByRole('button');
   const title = ((await card.textContent()) ?? '').trim();
-  // Drop the card on the "Home" tab, as the smoke test does.
+  // Drop the card on the "Home" tab, as the smoke test does. Hover first: the board
+  // reveals itself with a clip-path, and a press before that hits nothing.
+  await card.hover();
   const from = await card.boundingBox();
   const to = await home.boundingBox();
   if (!from || !to) throw new Error('not visible');
