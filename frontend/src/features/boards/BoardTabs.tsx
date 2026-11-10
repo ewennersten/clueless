@@ -226,7 +226,8 @@ function SortableTab({ dropTarget, ...props }: TabProps & { dropTarget: boolean 
 export function TabOverlay({ board, open }: { board: Board; open: number }) {
   return (
     <span className="flex h-full items-end">
-      <span className="flex items-end shadow-lift [--tab-lift:4px] [transform:rotate(-1.5deg)]">
+      {/* shadow-lift's offset block as a drop shadow, so it follows the tab's outline, not its box. */}
+      <span className="flex items-end [filter:drop-shadow(5px_5px_0_var(--board-mark))] [--tab-lift:4px] [transform:rotate(-1.5deg)]">
         <TabShape height={TAB_HEIGHT.inactive} fill="fill-board" body="bg-board text-board-on text-[13px] font-semibold">
           <TabLabel board={board} open={open} />
         </TabShape>
