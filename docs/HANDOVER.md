@@ -333,6 +333,13 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
      (it is back on its boards and in All tasks); select another and Delete for good
      (the dialog asks, Cancel keeps it, Delete removes it). Empty trash asks once and
      leaves "The trash is empty." with the button disabled.
+   - **(m) Reorder boards** (design: `docs/superpowers/specs/2026-11-10-board-tab-reorder-design.md`;
+     browser mock and Tauri app): drag a board's folder tab to another place, in Kanban
+     and in list view; the order sticks after a reload and a plain click still selects the
+     board. Drop a card on a tab: it is added to that board as before. Esc during a drag,
+     or dropping below the tab row, cancels. Focus a tab and press ⌥→ / ⌥←: it moves one
+     place, keeps focus and is announced. With reduced motion on, tabs move without
+     sliding.
 
 ## Open items / follow-ups
 - Known limit of Hybrid meetings: with the link through the laptop but speaker mode not

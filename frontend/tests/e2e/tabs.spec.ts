@@ -203,3 +203,31 @@ test('a card drag then a tab drag', async ({ page }) => {
   await expect(home).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel').getByRole('button', { name: title, exact: true })).toBeVisible();
 });
+
+test('alt+arrow moves the focused tab', async ({ page }) => {
+  const home = tab(page, 'Home');
+  await home.focus();
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect.poll(() => order(page)).toEqual(['Product launch', 'Team rituals', 'Home']);
+  await expect(home).toBeFocused();
+  await expect(tab(page, 'Product launch')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Moved to place 3 of 3')).toBeAttached();
+  await page.reload();
+  await expect.poll(() => order(page)).toEqual(['Product launch', 'Team rituals', 'Home']);
+});
+
+test('alt+arrow stops at the ends', async ({ page }) => {
+  const calls = await countReorders(page);
+  await tab(page, 'Product launch').focus();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await page.waitForTimeout(100);
+  expect(await order(page)).toEqual(['Product launch', 'Home', 'Team rituals']);
+  expect(await calls()).toBe(0);
+});
+
+test('plain arrows still move focus', async ({ page }) => {
+  await tab(page, 'Product launch').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab(page, 'Home')).toBeFocused();
+  expect(await order(page)).toEqual(['Product launch', 'Home', 'Team rituals']);
+});

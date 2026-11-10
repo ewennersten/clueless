@@ -3,7 +3,7 @@
 import { useDroppable } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useCallback, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 
@@ -58,8 +58,23 @@ export function BoardTabs({
     refs.current[(index + count) % count]?.focus();
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    if (event.key === 'ArrowRight') focusTab(index + 1);
+  // Alt+arrows move the focused tab; its new place is announced and focus follows it.
+  const [moved, setMoved] = useState<{ id: string; position: number } | null>(null);
+  useEffect(() => {
+    if (moved) document.getElementById(tabId(moved.id))?.focus();
+  }, [moved]);
+
+  const moveFocusedTab = (id: string, delta: -1 | 1) => {
+    if (!dnd) return;
+    const position = dnd.tabOrder.indexOf(id) + delta;
+    if (position < 0 || position >= dnd.tabOrder.length) return;
+    dnd.moveTab(id, delta);
+    setMoved({ id, position: position + 1 });
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number, id: string) => {
+    if (event.altKey && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) moveFocusedTab(id, event.key === 'ArrowRight' ? 1 : -1);
+    else if (event.key === 'ArrowRight') focusTab(index + 1);
     else if (event.key === 'ArrowLeft') focusTab(index - 1);
     else if (event.key === 'Home') focusTab(0);
     else if (event.key === 'End') focusTab(boards.length - 1);
@@ -77,7 +92,7 @@ export function BoardTabs({
       open: openCounts[board.id] ?? 0,
       focusable: active || (activeId === null && index === 0),
       onSelect: () => onSelect(board.id),
-      onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => onKeyDown(event, index),
+      onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => onKeyDown(event, index, board.id),
       buttonRef: (el: HTMLButtonElement | null) => {
         refs.current[index] = el;
       },
@@ -109,6 +124,11 @@ export function BoardTabs({
       </button>
       <div className="flex-1" />
       {trailing}
+      {dnd && (
+        <div role="status" className="sr-only">
+          {moved && t('boards.moved', { position: moved.position, total: dnd.tabOrder.length })}
+        </div>
+      )}
     </div>
   );
 }

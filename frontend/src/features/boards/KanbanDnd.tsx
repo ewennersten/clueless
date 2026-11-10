@@ -63,6 +63,12 @@ const isTab = (id: UniqueIdentifier) => String(id).startsWith(TAB_PREFIX);
 /** Card and column targets: not a board drop, a lane, a tab or the tab row. */
 const isCardTarget = (id: UniqueIdentifier) => !isBoardDrop(id) && !isLane(id) && !isTab(id) && id !== TAB_ROW_ID;
 
+/** Where `id` sits in `order`, as the placement that puts it there (`order` has at least two ids). */
+const placementIn = (order: string[], id: string): Placement => {
+  const index = order.indexOf(id);
+  return index > 0 ? { kind: 'after', id: order[index - 1] } : { kind: 'before', id: order[1] };
+};
+
 /** Column id → task ids, in order. */
 export type Layout = Record<string, string[]>;
 
@@ -165,6 +171,8 @@ export interface KanbanDndState {
   tabOrder: string[];
   /** The board whose tab is being dragged. */
   activeTabId: string | null;
+  /** Moves a board's tab one place left (-1) or right (1) and saves it; no-op at either end. */
+  moveTab: (boardId: string, delta: -1 | 1) => void;
 }
 
 const Ctx = createContext<KanbanDndState | null>(null);
@@ -358,19 +366,24 @@ export function KanbanDnd({
     }
     const index = columnOrder.indexOf(id);
     if (baseOrder.indexOf(id) === index) return;
-    const placement: Placement =
-      index > 0 ? { kind: 'after', id: columnOrder[index - 1] } : { kind: 'before', id: columnOrder[1] };
     settle(true);
-    if (!(await mutate(() => clueless.columns.reorder(id, placement)))) settle(false);
+    if (!(await mutate(() => clueless.columns.reorder(id, placementIn(columnOrder, id))))) settle(false);
   };
 
   /** Saves `order` (the shown tab order) for the board `id` that moved in it. */
   const saveTabOrder = async (id: string, order: string[]) => {
-    const index = order.indexOf(id);
-    if (baseTabOrder.indexOf(id) === index) return;
-    const placement: Placement = index > 0 ? { kind: 'after', id: order[index - 1] } : { kind: 'before', id: order[1] };
+    if (baseTabOrder.indexOf(id) === order.indexOf(id)) return;
     settleTabs(true);
-    if (!(await mutate(() => clueless.boards.reorder(id, placement)))) settleTabs(false);
+    if (!(await mutate(() => clueless.boards.reorder(id, placementIn(order, id))))) settleTabs(false);
+  };
+
+  const moveTab = (id: string, delta: -1 | 1) => {
+    const from = tabOrder.indexOf(id);
+    const to = from + delta;
+    if (activeTabId || from < 0 || to < 0 || to >= tabOrder.length) return;
+    const next = arrayMove(tabOrder, from, to);
+    setTabOrder(next);
+    void saveTabOrder(id, next);
   };
 
   const onTabDragEnd = async (id: string, overId: string | null) => {
@@ -461,7 +474,7 @@ export function KanbanDnd({
   const activeTab = activeTabId ? boards.find((b) => b.id === activeTabId) : undefined;
 
   return (
-    <Ctx.Provider value={{ layout, columnOrder, activeId, activeColumnId, activeHeight, overBoardId, bumpedBoardId, tabOrder, activeTabId }}>
+    <Ctx.Provider value={{ layout, columnOrder, activeId, activeColumnId, activeHeight, overBoardId, bumpedBoardId, tabOrder, activeTabId, moveTab }}>
       <DndContext
         sensors={sensors}
         collisionDetection={collision}

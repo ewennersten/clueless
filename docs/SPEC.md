@@ -44,6 +44,7 @@ back.
 - The hierarchy is free: the user creates boards, and each board has its own
   user-created, named, reorderable columns. Columns are reordered by dragging their
   header on the board, in board settings, or with Move left/right in the column menu.
+  Boards are reordered by dragging their folder tab, or with ⌥←/⌥→ on a focused tab.
 - A column may be flagged **"marks complete"** and may have an optional WIP limit and
   color.
 - Archiving a board never deletes its tasks. Tasks that end up on no board remain

@@ -48,6 +48,7 @@
   "boards": {
     "tabs": "Tavlor",
     "newBoard": "Ny tavla",
+    "moved": "Flyttad till plats {{position}} av {{total}}",
     "newBoardTitle": "Ny tavla",
     "archivedCount_one": "{{count}} arkiverad",
     "archivedCount_other": "{{count}} arkiverade",

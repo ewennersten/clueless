@@ -48,6 +48,7 @@
   "boards": {
     "tabs": "Boards",
     "newBoard": "New board",
+    "moved": "Moved to place {{position}} of {{total}}",
     "newBoardTitle": "New board",
     "archivedCount_one": "{{count}} archived",
     "archivedCount_other": "{{count}} archived",
