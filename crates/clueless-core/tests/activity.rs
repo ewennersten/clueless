@@ -443,6 +443,10 @@ async fn every_mutation_writes_activity() {
         "property_set_archived",
         s.property_set_archived(est.id.clone(), true)
     );
+    // Deleting purges the property's rows, so the count may fall: check the newest.
+    s.property_delete(est.id.clone()).await.unwrap();
+    let (entity, action, _) = newest(&s).await;
+    assert_eq!((entity.as_str(), action.as_str()), ("property", "deleted"));
 
     // Checklist and comments
     let item = logged!(

@@ -191,6 +191,12 @@ impl Store {
     pub async fn property_set_archived(&self, id: String, archived: bool) -> Result<PropertyDef> {
         tx!(self, |c| properties::set_archived(c, &id, archived).await?)
     }
+    pub async fn property_value_count(&self, id: String) -> Result<u32> {
+        tx!(self, |c| properties::value_count(c, &id).await?)
+    }
+    pub async fn property_delete(&self, id: String) -> Result<()> {
+        tx!(self, |c| properties::delete(c, &id).await?)
+    }
     pub async fn option_create(
         &self,
         property_id: String,

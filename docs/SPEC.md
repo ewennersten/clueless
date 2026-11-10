@@ -148,6 +148,10 @@ back.
   position.
 - Deleting an option removes it from every task value in the same transaction.
 - Archiving a property hides it everywhere but keeps its values.
+- Deleting a property removes it and its values for good, after a confirmation that
+  says how many tasks (outside the trash) lose a value. It leaves every board, card
+  setting and list setting (a board grouped by it goes back to grouping by column);
+  its history goes with it, leaving one bare "deleted" entry (decided 2026-11-10).
 - A property's **type is fixed** when it is created; to change it, create a new
   property (decided 2026-10-18).
 - A property may have a **default value** (same shape as a task value). A task

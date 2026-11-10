@@ -1885,6 +1885,34 @@ export function commands(e: Engine): CommandImpl {
       return out(e.property(id));
     },
 
+    property_value_count: ({ id }) => {
+      e.property(id);
+      return db.values.filter((v) => v.propertyId === id && db.tasks.some((t) => t.id === v.taskId && t.deletedAt === null)).length;
+    },
+
+    /** properties::delete: the cascades and the list-settings cleanup, done by hand. */
+    property_delete: ({ id }) => {
+      e.property(id);
+      const field = `property:${id}`;
+      db.properties = db.properties.filter((p) => p.id !== id);
+      db.options = db.options.filter((o) => o.propertyId !== id);
+      db.boardProperties = db.boardProperties.filter((bp) => bp.propertyId !== id);
+      db.values = db.values.filter((v) => v.propertyId !== id);
+      for (const fields of Object.values(db.taskCardFields)) delete fields[field];
+      for (const [boardId, s] of Object.entries(db.listSettings)) {
+        db.listSettings[boardId] = {
+          sort: s.sort.filter((x) => x.field !== field),
+          filters: s.filters.filter((x) => x.field !== field),
+          groupBy: s.groupBy === field ? defaultListSettings().groupBy : s.groupBy,
+          hidden: s.hidden.filter((h) => h !== field),
+        };
+      }
+      const names = (p: JsonValue) => !!p && typeof p === 'object' && !Array.isArray(p) && p.propertyId === id;
+      db.activity = db.activity.filter((a) => !(a.entityType === 'property' && a.entityId === id) && !names(a.payload));
+      e.record(null, 'property', id, 'deleted', {});
+      return null;
+    },
+
     option_create: ({ propertyId, input, placement }) => out(e.createOption(propertyId, input, placement)),
 
     option_update: ({ id, input }) => {

@@ -103,6 +103,8 @@ export interface CluelessCommands {
   property_update: Cmd<Id & { input: UpdatePropertyInput }, PropertyDef>;
   property_reorder: Cmd<Id & Placed, PropertyDef>;
   property_set_archived: Cmd<Id & { archived: boolean }, PropertyDef>;
+  property_value_count: Cmd<Id, number>;
+  property_delete: Cmd<Id, null>;
   option_create: Cmd<{ propertyId: string; input: NewOptionSpec } & Placed, PropertyOption>;
   option_update: Cmd<Id & { input: UpdateOptionInput }, PropertyOption>;
   option_reorder: Cmd<Id & Placed, PropertyOption>;
@@ -173,7 +175,7 @@ export const COMMAND_NAMES = [
   'column_create', 'column_update', 'column_reorder', 'column_delete',
   'tasks_list', 'task_get', 'task_create', 'task_update', 'tasks_trash', 'tasks_restore', 'tasks_delete_forever', 'trash_list', 'trash_empty', 'task_set_completed',
   'task_add_to_board', 'task_remove_from_board', 'task_move', 'task_card_field_set',
-  'properties_list', 'property_create', 'property_update', 'property_reorder', 'property_set_archived',
+  'properties_list', 'property_create', 'property_update', 'property_reorder', 'property_set_archived', 'property_value_count', 'property_delete',
   'option_create', 'option_update', 'option_reorder', 'option_delete',
   'board_property_set', 'board_property_remove', 'board_property_reorder', 'property_value_set',
   'checklist_add', 'checklist_update_text', 'checklist_toggle', 'checklist_move', 'checklist_delete',
@@ -261,6 +263,8 @@ export const clueless = {
     update: (id: string, input: UpdatePropertyInput) => call('property_update', { id, input }),
     reorder: (id: string, placement: Placement) => call('property_reorder', { id, placement }),
     setArchived: (id: string, archived: boolean) => call('property_set_archived', { id, archived }),
+    valueCount: (id: string) => call('property_value_count', { id }),
+    delete: (id: string) => call('property_delete', { id }),
     createOption: (propertyId: string, input: NewOptionSpec, placement: Placement = END) =>
       call('option_create', { propertyId, input, placement }),
     updateOption: (id: string, input: UpdateOptionInput) => call('option_update', { id, input }),

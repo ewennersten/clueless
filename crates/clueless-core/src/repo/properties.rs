@@ -13,7 +13,7 @@ use crate::model::{
     UpdatePropertyInput,
 };
 use crate::order::{self, Placement};
-use crate::repo::{boards, color, people, required, siblings, tasks};
+use crate::repo::{boards, color, people, required, siblings, tasks, views};
 use crate::util::{new_id, now_iso};
 use crate::{CoreError, Result};
 
@@ -321,6 +321,45 @@ pub async fn set_archived(
     let action = if archived { "archived" } else { "unarchived" };
     activity::record(conn, None, "property", id, action, json!({})).await?;
     get(conn, id).await
+}
+
+/// How many tasks outside the trash have a value for the property.
+pub async fn value_count(conn: &mut SqliteConnection, id: &str) -> Result<u32> {
+    get(conn, id).await?;
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM task_property_values v JOIN tasks t ON t.id = v.task_id
+         WHERE v.property_id = ? AND t.deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(count as u32)
+}
+
+/// Delete a property for good: the cascades remove its options, its place on boards
+/// and every task's value; card overrides and list settings that name it are dropped.
+/// Its history (rows about it or naming it) goes too, leaving one bare "deleted" row.
+pub async fn delete(conn: &mut SqliteConnection, id: &str) -> Result<()> {
+    get(conn, id).await?;
+    let field = format!("property:{id}");
+    sqlx::query("DELETE FROM task_card_fields WHERE field = ?")
+        .bind(&field)
+        .execute(&mut *conn)
+        .await?;
+    views::drop_field(conn, &field).await?;
+    sqlx::query(
+        "DELETE FROM activity_log WHERE (entity_type = 'property' AND entity_id = ?1)
+         OR json_extract(payload_json, '$.propertyId') = ?1",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("DELETE FROM property_defs WHERE id = ?")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    activity::record(conn, None, "property", id, "deleted", json!({})).await?;
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

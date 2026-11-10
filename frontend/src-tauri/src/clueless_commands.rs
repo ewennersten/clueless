@@ -73,6 +73,8 @@ commands! {
     property_update(id: String, input: UpdatePropertyInput) -> PropertyDef;
     property_reorder(id: String, placement: Placement) -> PropertyDef;
     property_set_archived(id: String, archived: bool) -> PropertyDef;
+    property_value_count(id: String) -> u32;
+    property_delete(id: String) -> ();
     option_create(property_id: String, input: NewOptionSpec, placement: Placement) -> PropertyOption;
     option_update(id: String, input: UpdateOptionInput) -> PropertyOption;
     option_reorder(id: String, placement: Placement) -> PropertyOption;

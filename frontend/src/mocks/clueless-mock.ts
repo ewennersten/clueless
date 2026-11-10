@@ -134,6 +134,8 @@ export const cluelessMockHandlers: Handlers = {
   property_update: (a) => mutate((c) => c.property_update(a)),
   property_reorder: (a) => mutate((c) => c.property_reorder(a)),
   property_set_archived: (a) => mutate((c) => c.property_set_archived(a)),
+  property_value_count: (a) => query((c) => c.property_value_count(a)),
+  property_delete: (a) => mutate((c) => c.property_delete(a)),
   option_create: (a) => mutate((c) => c.option_create(a)),
   option_update: (a) => mutate((c) => c.option_update(a)),
   option_reorder: (a) => mutate((c) => c.option_reorder(a)),

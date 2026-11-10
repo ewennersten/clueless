@@ -3,14 +3,14 @@
 /**
  * The global property library: a searchable list on the left and an editor on the
  * right (name, type, options with colors, type settings, default value for new tasks,
- * where it is used, archive).
+ * where it is used, archive, delete).
  * Used in board settings and on its own page. A property's type is chosen when it is
  * created; values belong to the task and are shared on every board.
  */
 import * as Popover from '@radix-ui/react-popover';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Archive, ArchiveRestore, Plus, Search, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Plus, Search, Trash2, X } from 'lucide-react';
 
 import type { BoardView } from '@/bindings/BoardView';
 import type { PropertyDef } from '@/bindings/PropertyDef';
@@ -24,7 +24,7 @@ import { COLOR_KEYS, colorKey, DEFAULT_COLOR } from '@/features/colors';
 import { useCluelessQuery, useMutate } from '@/features/data';
 import { SortableList, SortableRow } from '@/features/SortableList';
 import { CHIP } from '@/features/tasks/PropertyValue';
-import { Button, Checkbox, TextInput } from '@/features/ui';
+import { Button, Checkbox, Modal, TextInput } from '@/features/ui';
 import { clueless } from '@/lib/api/clueless';
 
 export const PROPERTY_TYPES: PropertyType[] = ['select', 'multi_select', 'checkbox', 'slider', 'number', 'date', 'person', 'text', 'url'];
@@ -196,6 +196,7 @@ function Editor({ property, usedOn }: { property: PropertyDef; usedOn: BoardView
   const mutate = useMutate();
   const [name, setName] = useState(property.name);
   const [newOption, setNewOption] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   useEffect(() => setName(property.name), [property.id, property.name]);
   const hasOptions = property.type === 'select' || property.type === 'multi_select';
 
@@ -268,8 +269,46 @@ function Editor({ property, usedOn }: { property: PropertyDef; usedOn: BoardView
           {property.archivedAt ? <ArchiveRestore aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} /> : <Archive aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />}
           {property.archivedAt ? t('properties.unarchive') : t('properties.archive')}
         </Button>
+        <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>
+          <Trash2 aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+          {t('properties.delete')}
+        </Button>
       </div>
+      {confirmDelete && <ConfirmDeleteProperty property={property} onClose={() => setConfirmDelete(false)} />}
     </div>
+  );
+}
+
+/** Asks before a property and every task's value for it are deleted for good. */
+function ConfirmDeleteProperty({ property, onClose }: { property: PropertyDef; onClose: () => void }) {
+  const { t } = useTranslation();
+  const mutate = useMutate();
+  const { data: count } = useCluelessQuery(() => clueless.properties.valueCount(property.id), [property.id]);
+  // A ref, not state: a second click in the same frame must already see the first.
+  const busy = useRef(false);
+  const remove = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      // On success the library refetches and selects the first property left.
+      if ((await mutate(() => clueless.properties.delete(property.id))) !== undefined) onClose();
+    } finally {
+      busy.current = false;
+    }
+  };
+  return (
+    <Modal open onOpenChange={(open) => !open && onClose()} title={t('properties.deleteTitle', { name: property.name })} closeLabel={t('common.close')}>
+      <p className="text-fg-muted">
+        {count !== undefined && `${t('properties.deleteValues', { count })} `}
+        {t('properties.deleteBody')}
+      </p>
+      <div className="flex justify-end gap-2">
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant="danger" disabled={count === undefined} onClick={() => void remove()}>
+          {t('properties.delete')}
+        </Button>
+      </div>
+    </Modal>
   );
 }
 

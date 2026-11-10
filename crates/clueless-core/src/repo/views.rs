@@ -50,6 +50,35 @@ pub async fn list_settings(conn: &mut SqliteConnection, board_id: &str) -> Resul
         .unwrap_or_default())
 }
 
+/// Remove a field (a deleted property) from every board's saved list settings; a
+/// board grouped by it goes back to grouping by column.
+pub async fn drop_field(conn: &mut SqliteConnection, field: &str) -> Result<()> {
+    let boards: Vec<String> = sqlx::query_scalar("SELECT board_id FROM board_view_settings")
+        .fetch_all(&mut *conn)
+        .await?;
+    for board_id in boards {
+        let mut settings = list_settings(conn, &board_id).await?;
+        let before = settings.clone();
+        settings.sort.retain(|s| s.field != field);
+        settings.filters.retain(|f| f.field != field);
+        settings.hidden.retain(|h| h != field);
+        if settings.group_by.as_deref() == Some(field) {
+            settings.group_by = ListSettings::default().group_by;
+        }
+        if settings != before {
+            sqlx::query(
+                "UPDATE board_view_settings SET list_json = ?, updated_at = ? WHERE board_id = ?",
+            )
+            .bind(serde_json::to_string(&settings)?)
+            .bind(now_iso())
+            .bind(&board_id)
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 /// Save the board's list settings. Every field must be a built-in field or a
 /// property of the library; grouping needs a field with discrete values.
 pub async fn set_list_settings(

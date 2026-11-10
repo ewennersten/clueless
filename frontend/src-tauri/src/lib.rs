@@ -293,6 +293,8 @@ pub fn run() {
             clueless_commands::property_update,
             clueless_commands::property_reorder,
             clueless_commands::property_set_archived,
+            clueless_commands::property_value_count,
+            clueless_commands::property_delete,
             clueless_commands::option_create,
             clueless_commands::option_update,
             clueless_commands::option_reorder,
