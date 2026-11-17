@@ -1193,6 +1193,10 @@ pub struct MeetingPrefs {
     /// Models for every other language.
     #[serde(deserialize_with = "other_pair")]
     pub other: ModelPair,
+    /// Ask to record when another app starts using the microphone.
+    pub mic_prompt: bool,
+    /// Apps the mic prompt never asks about.
+    pub mic_prompt_ignored: Vec<IgnoredApp>,
 }
 
 impl Default for MeetingPrefs {
@@ -1204,8 +1208,36 @@ impl Default for MeetingPrefs {
             notify_ready: true,
             swedish: ModelPair::swedish(),
             other: ModelPair::other(),
+            mic_prompt: true,
+            mic_prompt_ignored: Vec::new(),
         }
     }
+}
+
+impl MeetingPrefs {
+    /// Adds an app to the mic prompt's ignore list unless its bundle id is already there.
+    pub fn ignore_app(&mut self, bundle_id: &str, name: &str) {
+        if self
+            .mic_prompt_ignored
+            .iter()
+            .any(|a| a.bundle_id == bundle_id)
+        {
+            return;
+        }
+        self.mic_prompt_ignored.push(IgnoredApp {
+            bundle_id: bundle_id.into(),
+            name: name.into(),
+        });
+    }
+}
+
+/// An app the mic prompt is silenced for; `name` is what the preferences list shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct IgnoredApp {
+    pub bundle_id: String,
+    pub name: String,
 }
 
 /// The running recording, if any. `started_at` is the meeting's start (ISO-8601).
@@ -1266,6 +1298,27 @@ mod tests {
         assert!(prefs.notify_ready);
         let off: MeetingPrefs = serde_json::from_str(r#"{"notifyReady":false}"#).unwrap();
         assert!(!off.notify_ready);
+    }
+
+    #[test]
+    fn mic_prompt_defaults_on_with_no_ignored_apps() {
+        let prefs: MeetingPrefs = serde_json::from_str(r#"{"neverKeepAudio":true}"#).unwrap();
+        assert!(prefs.mic_prompt);
+        assert!(prefs.mic_prompt_ignored.is_empty());
+    }
+
+    #[test]
+    fn ignoring_an_app_twice_keeps_one_entry() {
+        let mut prefs = MeetingPrefs::default();
+        prefs.ignore_app("com.apple.VoiceMemos", "Voice Memos");
+        prefs.ignore_app("com.apple.VoiceMemos", "Röstmemon");
+        assert_eq!(
+            prefs.mic_prompt_ignored,
+            vec![IgnoredApp {
+                bundle_id: "com.apple.VoiceMemos".into(),
+                name: "Voice Memos".into()
+            }]
+        );
     }
 
     #[test]
