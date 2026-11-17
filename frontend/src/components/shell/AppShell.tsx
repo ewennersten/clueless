@@ -116,8 +116,8 @@ function initials(name: string) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '/';
-  // The quick add window renders its page alone.
-  if (pathname === '/quick-add') return <>{children}</>;
+  // The quick add and mic prompt windows render their page alone.
+  if (pathname === '/quick-add' || pathname === '/mic-prompt') return <>{children}</>;
   return <Shell pathname={pathname}>{children}</Shell>;
 }
 

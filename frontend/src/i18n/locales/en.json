@@ -757,6 +757,14 @@
     "goLibrary": "Go to the property library",
     "goSettings": "Go to Settings"
   },
+  "micPrompt": {
+    "title": "{{app}} is using the microphone",
+    "titleUnknown": "The microphone is in use",
+    "question": "Record the meeting?",
+    "record": "Record",
+    "later": "Not now",
+    "ignore": "Don't ask for {{app}}"
+  },
   "quickAdd": {
     "title": "Quick add",
     "input": "New task",

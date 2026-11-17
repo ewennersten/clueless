@@ -104,6 +104,12 @@ const DESKTOP: Record<string, Stub> = {
   // Tests: window.__cluelessMockPlugged = [device, …] adds devices plugged in after the page loaded.
   get_audio_devices: () => [...MOCK_AUDIO_DEVICES, ...((globalThis as { __cluelessMockPlugged?: unknown[] }).__cluelessMockPlugged ?? [])],
   get_recording_preferences: () => mockDevicePrefs.current,
+  // Tests: the answers given on the mic prompt banner.
+  mic_prompt_answer: (args) => {
+    const w = globalThis as { __micPromptAnswers?: unknown[] };
+    (w.__micPromptAnswers ??= []).push(args.answer);
+    return null;
+  },
   // There is no tray in the browser.
   refresh_tray_menu: () => null,
   set_recording_preferences: (args) => {

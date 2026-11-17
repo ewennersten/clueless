@@ -11,9 +11,15 @@ const noop: UnlistenFn = () => {};
 /** Browser only: listeners that mocked commands can reach with `mockEmit`. */
 const listeners = new Map<string, Set<EventCallback<never>>>();
 
-export function mockEmit(event: string, payload: unknown): void {
-  listeners.get(event)?.forEach((handler) => (handler as EventCallback<unknown>)({ event, id: 0, payload }));
+/** True when a listener got it. */
+export function mockEmit(event: string, payload: unknown): boolean {
+  const set = listeners.get(event);
+  set?.forEach((handler) => (handler as EventCallback<unknown>)({ event, id: 0, payload }));
+  return !!set?.size;
 }
+
+// Tests: window.__mockEmit(event, payload) plays an event from Rust.
+if (typeof window !== 'undefined' && !inTauri()) (window as unknown as { __mockEmit: typeof mockEmit }).__mockEmit = mockEmit;
 
 export async function listen<T>(event: EventName, handler: EventCallback<T>, options?: Options): Promise<UnlistenFn> {
   if (inTauri()) return real.listen<T>(event, handler, options);

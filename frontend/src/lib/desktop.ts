@@ -64,6 +64,20 @@ export const quickAdd = {
   },
 };
 
+/** Emitted to the mic prompt window each time it is shown. */
+export const MIC_PROMPT_EVENT = 'clueless://mic-prompt';
+
+/** The app that started using the microphone; `name` is null when it has none. */
+export interface MicPromptShown {
+  bundleId: string;
+  name: string | null;
+}
+
+export const micPrompt = {
+  /** Rust hides the window on any answer. */
+  answer: (answer: 'record' | 'later' | 'ignore'): Promise<void> => invoke<void>('mic_prompt_answer', { answer }),
+};
+
 /** Meeting preferences (ui.json). Settings and the recorder read and write them here. */
 export const meetingPrefs = {
   get: (): Promise<MeetingPrefs> => invoke<MeetingPrefs>('meeting_prefs_get'),
