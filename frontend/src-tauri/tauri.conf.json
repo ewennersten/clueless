@@ -64,10 +64,11 @@
             "capabilities": [
                 {
                     "identifier": "main",
-                    "description": "Main and quick add windows: app, window, tray, store and notification access (no file system)",
+                    "description": "Main, quick add and mic prompt windows: app, window, tray, store and notification access (no file system)",
                     "windows": [
                         "main",
-                        "quick-add"
+                        "quick-add",
+                        "mic-prompt"
                     ],
                     "permissions": [
                         "core:path:default",

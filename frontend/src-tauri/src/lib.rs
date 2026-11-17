@@ -185,6 +185,9 @@ pub fn run() {
             // Quick add from any app on a global shortcut.
             quick_add::setup(_app.handle());
 
+            // Ask to record when another app starts using the microphone.
+            mic_prompt::setup(_app.handle());
+
             // Initialize system tray
             if let Err(e) = tray::create_tray(_app.handle()) {
                 log::error!("Failed to create system tray: {}", e);
@@ -260,6 +263,7 @@ pub fn run() {
             quick_add::quick_add_shortcut_get,
             quick_add::quick_add_shortcut_set,
             quick_add::quick_add_show,
+            mic_prompt::mic_prompt_answer,
             meetings::prefs::meeting_prefs_get,
             meetings::prefs::meeting_prefs_set,
             meetings::models::meeting_models_status,

@@ -569,20 +569,30 @@ fn start_failure_page(e: &CommandError) -> Option<&'static str> {
     (e.code == "model_missing").then_some("/settings#models")
 }
 
+fn show_start_failure<R: Runtime>(app: &AppHandle<R>, e: &CommandError) {
+    log::warn!("recording did not start ({}): {}", e.code, e.message);
+    match start_failure_page(e) {
+        Some(page) => crate::tray::show_main_window_at(app, page),
+        None => {
+            crate::tray::focus_main_window(app);
+            let _ = app.emit(RECORDING_START_FAILED_EVENT, e);
+        }
+    }
+}
+
 /// Start from the tray or the shortcut, and bring up the meeting page.
 pub async fn start_and_show<R: Runtime>(app: &AppHandle<R>) {
     match start(app, None).await {
         Ok(meeting) => crate::tray::show_main_window_at(app, &format!("/meeting?id={}", meeting.id)),
-        Err(e) => {
-            log::warn!("recording did not start ({}): {}", e.code, e.message);
-            match start_failure_page(&e) {
-                Some(page) => crate::tray::show_main_window_at(app, page),
-                None => {
-                    crate::tray::focus_main_window(app);
-                    let _ = app.emit(RECORDING_START_FAILED_EVENT, &e);
-                }
-            }
-        }
+        Err(e) => show_start_failure(app, &e),
+    }
+}
+
+/// Start from the mic prompt: a failure goes where [`start_and_show`]'s does, but a
+/// success leaves the main window alone so the meeting app keeps focus.
+pub(crate) async fn start_quietly<R: Runtime>(app: &AppHandle<R>) {
+    if let Err(e) = start(app, None).await {
+        show_start_failure(app, &e);
     }
 }
 
