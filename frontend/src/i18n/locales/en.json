@@ -506,7 +506,12 @@
       "notifyReady": "Notify when a meeting is ready",
       "notifyReadyHint": "Shows a notification once the transcript and summary are done. Do Not Disturb is respected by macOS.",
       "neverKeepAudio": "Never keep audio",
-      "neverKeepAudioHint": "Nothing is written to disk. The high-accuracy pass then can't run, so transcripts stay as rough as the live pass left them."
+      "neverKeepAudioHint": "Nothing is written to disk. The high-accuracy pass then can't run, so transcripts stay as rough as the live pass left them.",
+      "micPrompt": "Ask to record when the microphone is in use",
+      "micPromptHint": "A banner at the top of the screen when another app starts using the microphone.",
+      "micPromptIgnored": "Not asking for",
+      "micPromptRemove": "Remove",
+      "micPromptRemoveLabel": "Remove {{app}}"
     },
     "wordList": {
       "title": "Word list",

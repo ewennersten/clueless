@@ -59,6 +59,7 @@ Product behavior is specified in [SPEC.md](SPEC.md). Tick items as they land on 
 - [x] Cleanup: unused Meetily commands, modules, catalog models and npm/Rust packages removed
 - [x] Microphone picker in the meeting views
 - [x] Transcript corrections on the meeting page (replace everywhere, undo, outdated-analysis banner) and a word list in Settings that primes the fine pass
+- [x] Mic prompt: a banner asks to record when another app starts using the microphone (setting and per-app ignore list in Settings → Recording)
 - [ ] Manual check on a real ~1-hour Swedish meeting (HANDOVER "Manual checks"): fine-pass time, Pianissimo vs Parakeet, diarization threshold, "Who's who?" time, no invented suggestions, no audio left, the mic switch mid-recording
 
 ## Phase 3 — the rest

@@ -227,6 +227,11 @@ everywhere.** The full design and its reasoning are in
    preference for the next recording; while a recording runs it switches that
    recording's microphone live. (Settings → Recording only saves the preference for
    the next recording.)
+   - **Ask to record:** when another app (not Clueless) has used the microphone for 2 s
+     and nothing is recording, a banner at the top of the screen asks to record
+     (Record / Not now / Don't ask for <app>); it never takes focus, hides after 20 s,
+     asks once per call (a call ends 5 s after the app releases the mic) and can be
+     turned off or un-ignored in Settings → Recording (decided 2026-11-17).
 2. **During** the meeting the main window shows a recording view that works at
    360 px wide (next to Teams/Zoom): elapsed time (wall clock, pauses included),
    pause/resume, stop, a language picker, a **Meeting** choice (Remote or Hybrid,

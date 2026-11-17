@@ -127,6 +127,9 @@ async function mockInvoke(cmd: string, args: Args): Promise<unknown> {
   throw new Error(`[tauri-mock] no browser stub for command "${cmd}" (add it to DESKTOP or the Clueless mock)`);
 }
 
+// Tests: window.__mockInvoke(cmd, args) answers a command as the page would, e.g. to seed preferences.
+if (typeof window !== 'undefined' && !inTauri()) (window as unknown as { __mockInvoke: typeof mockInvoke }).__mockInvoke = mockInvoke;
+
 export async function invoke<T>(cmd: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
   if (inTauri()) return real.invoke<T>(cmd, args, options);
   const plain = args && !(args instanceof ArrayBuffer) && !ArrayBuffer.isView(args) && !Array.isArray(args) ? (args as Args) : {};

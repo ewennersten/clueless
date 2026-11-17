@@ -506,7 +506,12 @@
       "notifyReady": "Meddela när ett möte är klart",
       "notifyReadyHint": "Visar en avisering när transkript och sammanfattning är klara. Stör ej respekteras av macOS.",
       "neverKeepAudio": "Spara aldrig ljud",
-      "neverKeepAudioHint": "Inget skrivs till disk. Då kan passet med hög noggrannhet inte köras, så transkriptet blir lika grovt som efter livepasset."
+      "neverKeepAudioHint": "Inget skrivs till disk. Då kan passet med hög noggrannhet inte köras, så transkriptet blir lika grovt som efter livepasset.",
+      "micPrompt": "Fråga om inspelning när mikrofonen används",
+      "micPromptHint": "En ruta högst upp på skärmen när en annan app börjar använda mikrofonen.",
+      "micPromptIgnored": "Frågar inte för",
+      "micPromptRemove": "Ta bort",
+      "micPromptRemoveLabel": "Ta bort {{app}}"
     },
     "wordList": {
       "title": "Ordlista",

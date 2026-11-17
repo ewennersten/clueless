@@ -7,7 +7,7 @@ import type { MeetingPrefs } from '@/bindings/MeetingPrefs';
 import { MEETING_LANGUAGES } from '@/features/meetings/format';
 import { deviceOptions } from '@/features/meetings/MicPicker';
 import { useAudioDevices } from '@/features/meetings/useAudioDevices';
-import { Checkbox, Field, Select } from '@/features/ui';
+import { Button, Checkbox, Field, Select } from '@/features/ui';
 import { Section } from './Section';
 import { ShortcutRecorder } from './ShortcutRecorder';
 import { useMeetingPrefs } from './useMeetingPrefs';
@@ -102,6 +102,32 @@ export function RecordingSettings() {
             checked={prefs.neverKeepAudio}
             onChange={(neverKeepAudio) => void save((p) => ({ ...p, neverKeepAudio }))}
           />
+
+          <CheckRow
+            label={t('settings.recording.micPrompt')}
+            hint={t('settings.recording.micPromptHint')}
+            checked={prefs.micPrompt}
+            onChange={(micPrompt) => void save((p) => ({ ...p, micPrompt }))}
+          />
+          {prefs.micPromptIgnored.length > 0 && (
+            <div className="flex flex-col gap-1.5 text-sm">
+              <span className="font-semibold">{t('settings.recording.micPromptIgnored')}</span>
+              <ul className="flex flex-col gap-1">
+                {prefs.micPromptIgnored.map((app) => (
+                  <li key={app.bundleId} className="flex items-center justify-between gap-2">
+                    <span className="truncate">{app.name}</span>
+                    <Button
+                      size="sm"
+                      aria-label={t('settings.recording.micPromptRemoveLabel', { app: app.name })}
+                      onClick={() => void save((p) => ({ ...p, micPromptIgnored: p.micPromptIgnored.filter((a) => a.bundleId !== app.bundleId) }))}
+                    >
+                      {t('settings.recording.micPromptRemove')}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {error && <p className="text-sm text-danger">{t('settings.saveFailed')}</p>}
         </div>

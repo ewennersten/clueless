@@ -83,6 +83,32 @@ test('the ready notification can be turned off and stays off', async ({ page }) 
   await expect(recording.getByRole('checkbox', { name: 'Notify when a meeting is ready' })).not.toBeChecked();
 });
 
+test('mic prompt setting and ignored apps', async ({ page }) => {
+  const recording = page.getByRole('region', { name: 'Recording', exact: true });
+  const ask = recording.getByRole('checkbox', { name: 'Ask to record when the microphone is in use' });
+  await expect(ask).toBeChecked();
+  await expect(recording.getByText('Not asking for')).toHaveCount(0);
+
+  // An app ignored from the banner while Settings is open shows up when the window regains focus.
+  const prefs = () => page.evaluate(() => (window as unknown as { __mockInvoke: (cmd: string) => Promise<{ micPrompt: boolean; micPromptIgnored: unknown[] }> }).__mockInvoke('meeting_prefs_get'));
+  await page.evaluate(async () => {
+    const invoke = (window as unknown as { __mockInvoke: (cmd: string, args?: unknown) => Promise<unknown> }).__mockInvoke;
+    const current = (await invoke('meeting_prefs_get')) as object;
+    await invoke('meeting_prefs_set', { prefs: { ...current, micPromptIgnored: [{ bundleId: 'com.apple.VoiceMemos', name: 'Voice Memos' }] } });
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(recording.getByText('Not asking for')).toBeVisible();
+  await expect(recording.getByText('Voice Memos', { exact: true })).toBeVisible();
+
+  await ask.click();
+  await expect(ask).not.toBeChecked();
+  expect((await prefs()).micPrompt).toBe(false);
+
+  await recording.getByRole('button', { name: 'Remove Voice Memos' }).click();
+  await expect(recording.getByText('Not asking for')).toHaveCount(0);
+  expect((await prefs()).micPromptIgnored).toEqual([]);
+});
+
 test('warns about a non-local Ollama endpoint', async ({ page }) => {
   const summary = page.getByRole('region', { name: 'Summary model', exact: true });
   await pick(page, summary.getByRole('combobox', { name: 'Provider' }), 'Ollama');

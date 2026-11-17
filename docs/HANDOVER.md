@@ -341,6 +341,36 @@ Pianissimo, KB-Whisper large, both diarization models and Gemma 4 12B.
      place, keeps focus and is announced. With reduced motion on, tabs move without
      sliding.
 
+## Mic prompt (2026-11-17)
+Design: `docs/superpowers/specs/2026-11-17-mic-prompt-design.md`. Built; the manual
+checks below are still to be done with the maintainer in a release build (run
+`cargo test -p clueless --lib lists_mic_users -- --ignored --nocapture` during a Teams
+call to see the real bundle ids and names).
+
+Manual checks:
+- [ ] 1. Start a Teams or Zoom call while typing in its chat. The banner shows within
+  about 3 s, and keystrokes keep going to Teams.
+- [ ] 2. Click Spela in. Recording starts, the tray shows it, and Teams keeps focus.
+- [ ] 3. Mute and unmute in Teams. No second banner appears.
+- [ ] 4. Use a full-screen Zoom window. The banner is visible.
+- [ ] 5. Use Google Meet in Chrome and in Safari. Check which name shows, if any, and
+  that "Don't ask" silences only that browser.
+- [ ] 6. Use dictation (fn fn). The banner shows. "Don't ask" silences it next time.
+- [ ] 7. Start recording with ⌥⌘R while the banner shows. The banner hides.
+
+Known limits:
+- A browser counts as one app: Meet in Chrome cannot be told from other mic use there,
+  and "Don't ask" silences the whole browser.
+- Helper processes (a browser's "…Helper", `com.apple.WebKit.GPU`) may show no name
+  ("The microphone is in use"; no "Don't ask" button). Names are never guessed from
+  bundle ids; when an ignored app's name is unknown, Settings shows its bundle id.
+- After an answer, focus is handed back to the meeting app with `[NSApp deactivate]`.
+  Unverified until manual check 2.
+- Needs macOS 14 or later (the CoreAudio process list); older systems log once and
+  never ask.
+- Settings reloads the preferences when the window regains focus, so an app ignored
+  from the banner shows up in the list without reopening Settings.
+
 ## Open items / follow-ups
 - Known limit of Hybrid meetings: with the link through the laptop but speaker mode not
   triggered (mic overlap under 60 %), short echo lines of remote voices can survive as

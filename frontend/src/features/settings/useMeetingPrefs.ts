@@ -17,10 +17,15 @@ export function useMeetingPrefs() {
   const [prefs, setPrefs] = useState<MeetingPrefs>();
 
   useEffect(() => {
-    meetingPrefs.get().then(setPrefs).catch((e) => {
-      console.error(e);
-      toast.error(t('settings.loadFailed'));
-    });
+    const load = () =>
+      meetingPrefs.get().then(setPrefs).catch((e) => {
+        console.error(e);
+        toast.error(t('settings.loadFailed'));
+      });
+    void load();
+    // Rust changes prefs behind the page's back (the mic prompt's "Don't ask"): read them again on return.
+    window.addEventListener('focus', load);
+    return () => window.removeEventListener('focus', load);
   }, [t]);
 
   const update = useCallback(async (change: (current: MeetingPrefs) => MeetingPrefs) => {
