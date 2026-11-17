@@ -2,7 +2,7 @@
 
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@/features/ui';
 import { MIC_PROMPT_EVENT, micPrompt, type MicPromptShown } from '@/lib/desktop';
@@ -34,7 +34,7 @@ export function MicPrompt() {
       className="flex h-screen flex-col justify-between rounded-panel border border-line-hover bg-surface-1 px-3 py-2 text-fg motion-safe:animate-[palette-in_140ms_ease-out]"
     >
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 truncate font-semibold">{name ? t('micPrompt.title', { app: name }) : t('micPrompt.titleUnknown')}</p>
+        <p className="min-w-0 flex-1 truncate">{name ? <Trans i18nKey="micPrompt.title" values={{ app: name }} components={{ b: <b className="font-semibold" /> }} /> : t('micPrompt.titleUnknown')}</p>
         {name && (
           <Button variant="ghost" size="sm" className="min-w-0 max-w-[45%] text-fg-subtle" onClick={() => void micPrompt.answer('ignore')}>
             <span className="truncate">{t('micPrompt.ignore', { app: name })}</span>

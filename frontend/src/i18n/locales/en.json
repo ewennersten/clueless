@@ -758,7 +758,7 @@
     "goSettings": "Go to Settings"
   },
   "micPrompt": {
-    "title": "{{app}} is using the microphone",
+    "title": "<b>{{app}}</b> is using the microphone",
     "titleUnknown": "The microphone is in use",
     "question": "Record the meeting?",
     "record": "Record",

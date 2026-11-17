@@ -758,7 +758,7 @@
     "goSettings": "Gå till Inställningar"
   },
   "micPrompt": {
-    "title": "{{app}} använder mikrofonen",
+    "title": "<b>{{app}}</b> använder mikrofonen",
     "titleUnknown": "Mikrofonen används",
     "question": "Spela in mötet?",
     "record": "Spela in",
@@ -766,7 +766,7 @@
     "ignore": "Fråga inte för {{app}}"
   },
   "quickAdd": {
-    "title":"Snabbtillägg",
+    "title": "Snabbtillägg",
     "input": "Ny uppgift",
     "placeholder": "Uppgift, sedan #tavla !prioritet @person och ett datum",
     "noBoard": "Ingen tavla",
