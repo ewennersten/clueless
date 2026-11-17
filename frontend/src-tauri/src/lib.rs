@@ -42,6 +42,7 @@ pub mod ollama;
 pub mod parakeet_engine;
 pub mod quick_add;
 pub mod meetings;
+pub mod mic_prompt;
 pub mod state;
 pub mod summary;
 pub mod tray;
