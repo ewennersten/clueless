@@ -589,15 +589,10 @@ pub async fn start_and_show<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Start from the mic prompt: a failure goes where [`start_and_show`]'s does, but a
-/// success leaves the main window alone so the meeting app keeps focus. Returns
-/// whether it started.
-pub(crate) async fn start_quietly<R: Runtime>(app: &AppHandle<R>) -> bool {
-    match start(app, None).await {
-        Ok(_) => true,
-        Err(e) => {
-            show_start_failure(app, &e);
-            false
-        }
+/// success leaves the main window alone so the meeting app keeps focus.
+pub(crate) async fn start_quietly<R: Runtime>(app: &AppHandle<R>) {
+    if let Err(e) = start(app, None).await {
+        show_start_failure(app, &e);
     }
 }
 

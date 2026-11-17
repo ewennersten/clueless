@@ -26,6 +26,7 @@ export function MicPrompt() {
   }, []);
 
   if (!shown) return null;
+  const answer = (a: Parameters<typeof micPrompt.answer>[0]) => void micPrompt.answer(a).catch((e) => console.error(e));
   const { name } = shown.app;
   return (
     // The key restarts the slide-down each time the window is shown.
@@ -35,18 +36,16 @@ export function MicPrompt() {
     >
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate">{name ? <Trans i18nKey="micPrompt.title" values={{ app: name }} components={{ b: <b className="font-semibold" /> }} /> : t('micPrompt.titleUnknown')}</p>
-        {name && (
-          <Button variant="ghost" size="sm" className="min-w-0 max-w-[45%] text-fg-subtle" onClick={() => void micPrompt.answer('ignore')}>
-            <span className="truncate">{t('micPrompt.ignore', { app: name })}</span>
-          </Button>
-        )}
+        <Button variant="ghost" size="sm" className="min-w-0 max-w-[45%] text-fg-subtle" onClick={() => answer('ignore')}>
+          <span className="truncate">{name ? t('micPrompt.ignore', { app: name }) : t('micPrompt.ignoreUnknown')}</span>
+        </Button>
       </div>
       <div className="flex items-center gap-2">
         <p className="flex-1 text-fg-muted">{t('micPrompt.question')}</p>
-        <Button variant="secondary" size="sm" onClick={() => void micPrompt.answer('later')}>
+        <Button variant="secondary" size="sm" onClick={() => answer('later')}>
           {t('micPrompt.later')}
         </Button>
-        <Button variant="primary" size="sm" onClick={() => void micPrompt.answer('record')}>
+        <Button variant="primary" size="sm" onClick={() => answer('record')}>
           {t('micPrompt.record')}
         </Button>
       </div>

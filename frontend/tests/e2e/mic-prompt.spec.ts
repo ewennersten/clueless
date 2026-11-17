@@ -30,10 +30,9 @@ test("with a name, Don't ask for the app is answered as ignore", async ({ page }
   await expect.poll(() => answers(page)).toEqual(['ignore']);
 });
 
-test('without a name it hides the ignore button', async ({ page }) => {
+test('without a name the ignore button is still offered', async ({ page }) => {
   await emitMock(page, 'clueless://mic-prompt', { bundleId: 'com.apple.WebKit.GPU', name: null });
   await expect(page.getByText('The microphone is in use')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Don't ask/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Not now' }).click();
-  await expect.poll(() => answers(page)).toEqual(['later']);
+  await page.getByRole('button', { name: "Don't ask for this app" }).click();
+  await expect.poll(() => answers(page)).toEqual(['ignore']);
 });

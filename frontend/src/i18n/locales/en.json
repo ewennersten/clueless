@@ -768,7 +768,8 @@
     "question": "Record the meeting?",
     "record": "Record",
     "later": "Not now",
-    "ignore": "Don't ask for {{app}}"
+    "ignore": "Don't ask for {{app}}",
+    "ignoreUnknown": "Don't ask for this app"
   },
   "quickAdd": {
     "title": "Quick add",

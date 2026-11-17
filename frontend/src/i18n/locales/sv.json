@@ -768,7 +768,8 @@
     "question": "Spela in mötet?",
     "record": "Spela in",
     "later": "Inte nu",
-    "ignore": "Fråga inte för {{app}}"
+    "ignore": "Fråga inte för {{app}}",
+    "ignoreUnknown": "Fråga inte för den här appen"
   },
   "quickAdd": {
     "title": "Snabbtillägg",

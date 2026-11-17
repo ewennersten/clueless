@@ -88,18 +88,20 @@ pub async fn mic_prompt_answer<R: Runtime>(app: AppHandle<R>, answer: String) ->
         // Hide under the lock, so a tick can't show a new banner in between.
         let mut watch = state.lock().unwrap_or_else(|e| e.into_inner());
         watch.0.answered();
+        // Take the record before hiding, so a failed hide can't leave it set.
+        let shown = watch.1.take();
         hide(&app).map_err(|e| e.to_string())?;
-        watch.1.take()
+        shown
     };
     let Some(user) = shown else {
         return Ok(());
     };
     match answer {
-        // A failed start brings up the main window, so Clueless keeps activation then.
+        // Starting loads the model, so hand activation back first; a failed start
+        // focuses the main window again.
         Answer::Record => {
-            if recorder::start_quietly(&app).await {
-                give_back_activation(&app);
-            }
+            give_back_activation(&app);
+            recorder::start_quietly(&app).await;
         }
         Answer::Later => give_back_activation(&app),
         Answer::Ignore => {
