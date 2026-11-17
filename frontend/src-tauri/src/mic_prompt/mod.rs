@@ -65,6 +65,12 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
 #[cfg(not(target_os = "macos"))]
 pub fn setup<R: Runtime>(_app: &AppHandle<R>) {}
 
+#[cfg(target_os = "macos")]
+use banner::give_back_activation;
+
+#[cfg(not(target_os = "macos"))]
+fn give_back_activation<R: Runtime>(_app: &AppHandle<R>) {}
+
 fn hide<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     app.get_webview_window(WINDOW_LABEL)
         .map_or(Ok(()), |window| window.hide())
@@ -79,18 +85,25 @@ pub async fn mic_prompt_answer<R: Runtime>(app: AppHandle<R>, answer: String) ->
         return Ok(());
     };
     let shown = {
+        // Hide under the lock, so a tick can't show a new banner in between.
         let mut watch = state.lock().unwrap_or_else(|e| e.into_inner());
         watch.0.answered();
+        hide(&app).map_err(|e| e.to_string())?;
         watch.1.take()
     };
-    hide(&app).map_err(|e| e.to_string())?;
     let Some(user) = shown else {
         return Ok(());
     };
     match answer {
-        Answer::Record => recorder::start_quietly(&app).await,
-        Answer::Later => {}
+        // A failed start brings up the main window, so Clueless keeps activation then.
+        Answer::Record => {
+            if recorder::start_quietly(&app).await {
+                give_back_activation(&app);
+            }
+        }
+        Answer::Later => give_back_activation(&app),
         Answer::Ignore => {
+            give_back_activation(&app);
             let mut prefs = prefs::load(&app);
             // The list needs a label; an app without a name shows its bundle id.
             prefs.ignore_app(&user.bundle_id, user.name.as_deref().unwrap_or(&user.bundle_id));
@@ -102,13 +115,14 @@ pub async fn mic_prompt_answer<R: Runtime>(app: AppHandle<R>, answer: String) ->
 
 #[cfg(target_os = "macos")]
 mod banner {
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Instant;
 
     // `Message::send_message`, not `msg_send!`: objc 0.2's macros trip `unexpected_cfgs`.
-    use objc::runtime::{Object, Sel};
+    use objc::runtime::{Class, Object, Sel, BOOL, NO, YES};
     use objc::Message;
     use tauri::{
-        AppHandle, Emitter, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindow,
+        AppHandle, Emitter, LogicalPosition, Manager, Runtime, WebviewUrl, WebviewWindow,
         WebviewWindowBuilder,
     };
 
@@ -136,31 +150,58 @@ mod banner {
         };
         // Load the page while the watcher waits out its 2 s, so it hears the first
         // shown event.
-        if cx.enabled && !users.is_empty() {
+        if cx.enabled && !cx.recording && !users.is_empty() {
             if let Err(e) = window(app) {
                 log::warn!("mic prompt window: {e}");
             }
         }
-        let actions = {
-            let state = app.state::<Watch>();
-            let mut watch = state.lock().unwrap_or_else(|e| e.into_inner());
-            let actions = watch.0.tick(Instant::now(), users, &cx);
-            for action in &actions {
-                watch.1 = match action {
-                    Action::Show(user) => Some(user.clone()),
-                    Action::Hide => None,
-                };
-            }
-            actions
-        };
-        for action in actions {
+        // The window follows the state under the lock, so an answer can't slip in
+        // between (no main-thread code takes this lock).
+        let state = app.state::<Watch>();
+        let mut watch = state.lock().unwrap_or_else(|e| e.into_inner());
+        for action in watch.0.tick(Instant::now(), users, &cx) {
             let result = match action {
-                Action::Show(user) => show(app, &user),
-                Action::Hide => hide(app),
+                Action::Show(user) => {
+                    let shown = show(app, &user);
+                    watch.1 = Some(user);
+                    shown
+                }
+                Action::Hide => {
+                    watch.1 = None;
+                    hide(app)
+                }
             };
             if let Err(e) = result {
                 log::warn!("mic prompt window: {e}");
             }
+        }
+    }
+
+    /// Whether Clueless was the active app when the banner last showed.
+    static ACTIVE_WHEN_SHOWN: AtomicBool = AtomicBool::new(true);
+
+    /// `NSApp`; main thread only.
+    unsafe fn ns_app() -> Option<&'static Object> {
+        let class = Class::get("NSApplication")?;
+        let app: *mut Object = class
+            .send_message(Sel::register("sharedApplication"), ())
+            .ok()?;
+        app.as_ref()
+    }
+
+    /// After an answer: clicking the banner activated Clueless, so hand activation
+    /// back to the app that had it (the meeting app) unless that was Clueless.
+    pub fn give_back_activation<R: Runtime>(app: &AppHandle<R>) {
+        if ACTIVE_WHEN_SHOWN.load(Ordering::Relaxed) {
+            return;
+        }
+        let deactivate = app.run_on_main_thread(|| unsafe {
+            if let Some(ns_app) = ns_app() {
+                let _: Result<(), _> = ns_app.send_message(Sel::register("deactivate"), ());
+            }
+        });
+        if let Err(e) = deactivate {
+            log::warn!("mic prompt: {e}");
         }
     }
 
@@ -186,18 +227,18 @@ mod banner {
     }
 
     /// Centered below the menu bar of the screen with the pointer (else the main one).
-    fn position<R: Runtime>(app: &AppHandle<R>) -> Option<PhysicalPosition<i32>> {
+    /// In points (the monitor's own scale), so mixed-DPI screens line up.
+    fn position<R: Runtime>(app: &AppHandle<R>) -> Option<LogicalPosition<f64>> {
         let monitor = app
             .cursor_position()
             .ok()
             .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
             .or_else(|| app.primary_monitor().ok().flatten())?;
         let scale = monitor.scale_factor();
-        let width = (WIDTH * scale) as i32;
-        Some(PhysicalPosition::new(
-            monitor.position().x + (monitor.size().width as i32 - width) / 2,
-            monitor.work_area().position.y + (GAP * scale) as i32,
-        ))
+        let origin = monitor.position().to_logical::<f64>(scale);
+        let size = monitor.size().to_logical::<f64>(scale);
+        let top = monitor.work_area().position.to_logical::<f64>(scale).y;
+        Some(LogicalPosition::new(origin.x + (size.width - WIDTH) / 2.0, top + GAP))
     }
 
     fn show<R: Runtime>(app: &AppHandle<R>, user: &MicUser) -> tauri::Result<()> {
@@ -205,12 +246,23 @@ mod banner {
         if let Some(position) = position(app) {
             window.set_position(position)?;
         }
+        // Before it is ordered front, so the previous app's name doesn't flash.
+        window.emit_to(
+            WINDOW_LABEL,
+            SHOWN_EVENT,
+            serde_json::json!({ "bundleId": user.bundle_id, "name": user.name }),
+        )?;
         // Not Tauri's show(): it calls makeKeyAndOrderFront. orderFrontRegardless
         // shows the window without making it key, so the meeting app keeps the keyboard.
         let ns = window.clone();
         window.run_on_main_thread(move || {
             let Ok(ns_window) = ns.ns_window() else { return };
             unsafe {
+                let active: Result<BOOL, _> = match ns_app() {
+                    Some(ns_app) => ns_app.send_message(Sel::register("isActive"), ()),
+                    None => Ok(YES),
+                };
+                ACTIVE_WHEN_SHOWN.store(!matches!(active, Ok(NO)), Ordering::Relaxed);
                 let ns_window = &*(ns_window as *const Object);
                 // Tauri sets only canJoinAllSpaces; this also shows it over full-screen apps.
                 let behavior: Result<usize, _> =
@@ -224,12 +276,7 @@ mod banner {
                 let _: Result<(), _> =
                     ns_window.send_message(Sel::register("orderFrontRegardless"), ());
             }
-        })?;
-        window.emit_to(
-            WINDOW_LABEL,
-            SHOWN_EVENT,
-            serde_json::json!({ "bundleId": user.bundle_id, "name": user.name }),
-        )
+        })
     }
 }
 
