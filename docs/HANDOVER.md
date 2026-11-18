@@ -1,10 +1,31 @@
-# Handover — phase 2 (meetings) plus follow-ups; cleanup round done locally, manual check pending (2026-10-31)
+# Handover — phase 2 (meetings) plus follow-ups; mic prompt built, manual check pending (2026-11-18)
 
 Start here, then read CLAUDE.md, docs/SPEC.md (§4 is the meetings behavior) and
 docs/ROADMAP.md. This note covers what those don't: state, deviations, open items and
 gotchas. Replace it at the end of each phase.
 
 ## State
+- **Session 2026-11-17/18** (newest first):
+  - **Mic prompt** built (e2140c9…2312e0c, see "Mic prompt" below). The release app in
+    `/Applications` is built from 2312e0c. Its 7 manual checks are still open; the
+    maintainer tests in a real meeting on 2026-11-18. **Not pushed.**
+  - **Phase 3 designs and plans** for six projects (b7e8c19, not pushed):
+    calendar view, dependencies + time tracking, export/import, light mode,
+    reminders + recurrence, transcript retention
+    (`docs/superpowers/{specs,plans}/2026-11-10-*`). None is built. The calendar view
+    goes first; the maintainer has not yet OK'd its recommendations.
+  - **Delete a property for good** (965f954, pushed). A Delete button next to Archive
+    asks first and says how many tasks (outside the trash) lose a value. Deleting
+    removes options, board choices, values, card overrides and list settings that name
+    the property (a board grouped by it goes back to grouping by column), and its
+    history except one bare "deleted" row. SPEC §2 covers it; tests in
+    `crates/clueless-core/tests/property_delete.rs` and `properties.spec.ts`.
+  - Green at 2312e0c: `cargo test -p clueless-core`, `cargo test -p clueless --lib`
+    (213 passed, 5 ignored), clippy, lint, tsc, `check:i18n`, `check:style`,
+    `pnpm test:e2e` 135.
+  - Next: the mic prompt's manual checks, then push (ask first), then phase 3 starting
+    with the calendar view. The untracked `temp/` folder is the maintainer's; never
+    commit it.
 - **2026-10-31: the cleanup round (the six follow-ups) is done and pushed to
   `origin/main`.** The installed release app
   (`target/release/bundle/macos/Clueless.app`) is still c3fdfd5, so **rebuild and
@@ -362,7 +383,7 @@ Known limits:
 - A browser counts as one app: Meet in Chrome cannot be told from other mic use there,
   and "Don't ask" silences the whole browser.
 - Helper processes (a browser's "…Helper", `com.apple.WebKit.GPU`) may show no name
-  ("The microphone is in use"; no "Don't ask" button). Names are never guessed from
+  ("The microphone is in use"; the button reads "Don't ask for this app"). Names are never guessed from
   bundle ids; when an ignored app's name is unknown, Settings shows its bundle id.
 - After an answer, focus is handed back to the meeting app with `[NSApp deactivate]`.
   Unverified until manual check 2.
